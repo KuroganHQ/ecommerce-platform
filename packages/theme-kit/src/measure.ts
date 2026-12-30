@@ -23,13 +23,16 @@ import { addCookie, type Cookie, chromiumArgs, freshSubrequests, parseCookie } f
 import {
   advise,
   BUDGET,
+  type ComponentsPage,
+  type ComponentTexts,
+  componentsPageOf,
   type HomeText,
   judge,
   median,
   nearLimit,
   type PageResult,
 } from "./budget.ts";
-import { missingTexts } from "./home-texts.ts";
+import { missingSettings, missingTexts } from "./home-texts.ts";
 
 const { values } = parseArgs({
   options: {
@@ -45,11 +48,14 @@ const { values } = parseArgs({
     cookie: { type: "string" },
     "home-cookie": { type: "string" },
     "home-texts": { type: "string", default: "[]" },
+    /** `ComponentsPage[]`; each is one more page of `--pages`, `/#components-<n>`. */
+    components: { type: "string", default: "[]" },
   },
 });
 const cookie = parseCookie(values.cookie);
 const homeCookie = parseCookie(values["home-cookie"]) ?? cookie;
 const homeTexts = JSON.parse(values["home-texts"]) as HomeText[];
+const components = JSON.parse(values.components) as ComponentsPage[];
 const extraArgs = chromiumArgs();
 
 const base = new URL(values.base);
@@ -60,9 +66,20 @@ if (!Number.isInteger(runs) || runs < 1)
 // Local HTTPS (Caddy `tls internal`) to measure over TLS + HTTP/2 like production.
 const LOCAL_TLS = base.protocol === "https:" && base.hostname.endsWith(".localhost");
 const kindOf = (p: string): PageResult["kind"] =>
-  p === "/" ? "home" : p.startsWith("/c/") ? "category" : p.startsWith("/p/") ? "product" : "other";
+  new URL(p, base).pathname === "/"
+    ? "home"
+    : p.startsWith("/c/")
+      ? "category"
+      : p.startsWith("/p/")
+        ? "product"
+        : "other";
 
-const cookieOf = (p: string) => (p === "/" ? homeCookie : cookie);
+const componentsOf = (p: string) => components[componentsPageOf(p) ?? -1];
+const cookieOf = (p: string): Cookie | undefined => {
+  const own = componentsOf(p);
+  if (own && cookie) return { ...cookie, value: own.token };
+  return p === "/" ? homeCookie : cookie;
+};
 
 const MOBILE = {
   viewport: { width: 412, height: 823 },
@@ -91,7 +108,12 @@ async function settle(ctx: BrowserContext, quietMs = 800, maxMs = 15_000) {
 async function measureJs(
   browser: Browser,
   url: string,
-  opts: { withRum: boolean; cookie: Cookie | undefined; texts: HomeText[] },
+  opts: {
+    withRum: boolean;
+    cookie: Cookie | undefined;
+    texts?: HomeText[];
+    components?: ComponentTexts[] | undefined;
+  },
 ) {
   const ctx = await browser.newContext({ ...MOBILE, ignoreHTTPSErrors: LOCAL_TLS });
   await addCookie(ctx, base, opts.cookie);
@@ -137,7 +159,10 @@ async function measureJs(
   }
   await settle(ctx);
 
-  const missing = await missingTexts(page, opts.texts);
+  const missing = [
+    ...(await missingTexts(page, opts.texts ?? [])),
+    ...(await missingSettings(page, opts.components ?? [])),
+  ];
   const axe = opts.withRum ? [] : await scanAxe(page);
   // Inline <script> bodies are part of the HTML transfer; count them too (Astro bootstrap).
   const inline = await page.evaluate(() =>
@@ -228,8 +253,13 @@ const visits = await Promise.all(
     if (!browser) return { path: p, url, js: NOT_VISITED, rum: NOT_VISITED };
     const cookie = cookieOf(p);
     const [js, rum] = await Promise.all([
-      measureJs(browser, url, { withRum: false, cookie, texts: p === "/" ? homeTexts : [] }),
-      measureJs(browser, url, { withRum: true, cookie, texts: [] }),
+      measureJs(browser, url, {
+        withRum: false,
+        cookie,
+        texts: p === "/" ? homeTexts : [],
+        components: componentsOf(p)?.texts,
+      }),
+      measureJs(browser, url, { withRum: true, cookie }),
     ]);
     return { path: p, url, js, rum };
   }),

@@ -78,7 +78,7 @@ pub(crate) struct Filler {
 }
 
 impl Filler {
-    fn new(tenant: Uuid) -> Self {
+    pub(crate) fn new(tenant: Uuid) -> Self {
         Self {
             tenant,
             texts: 0,

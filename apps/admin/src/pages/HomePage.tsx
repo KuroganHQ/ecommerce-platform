@@ -31,8 +31,10 @@ import { ActionButton } from "../components/ActionButton.tsx";
 import { assetsQuery } from "../components/ContentAsset.tsx";
 import { type BesidePlace, EditorBeside, sameEditor } from "../components/home/EditorBeside.tsx";
 import {
+  componentName,
   detailOf,
   headingOf,
+  kindOf,
   nameOf as sectionName,
   sectionsOf,
   typeName,
@@ -56,10 +58,13 @@ import {
 } from "../lib/api.ts";
 import { autosave, type SaveState } from "../lib/autosave.ts";
 import type { Moved } from "../lib/beside.ts";
+import { placeProblem, untranslatedAt } from "../lib/component-form.ts";
 import { refusal } from "../lib/content-api.ts";
 import { moveItem } from "../lib/content-form.ts";
 import {
   blankSection,
+  componentOf,
+  componentSection,
   type Home,
   heroForm,
   heroInput,
@@ -73,7 +78,6 @@ import {
   refusedPlace,
   SECTION_TYPES,
   type SectionForm,
-  type SectionType,
   sameHero,
   sameRevision,
   sectionInput,
@@ -279,6 +283,10 @@ function Editor(props: { start: Home }) {
     equals: sameList,
   });
   const supported = (type: string) => server().supported_sections.includes(type);
+  const components = () => (supported("component") ? server().components : []);
+  const inTheme = (s: SectionForm) =>
+    s.type === "component" ? Boolean(componentOf(server(), s)) : supported(s.type);
+  const full = () => form().sections.length + 1 >= MAX_SECTIONS;
   const onlyHero = () => !SECTION_TYPES.some(supported);
   const ids = createMemo(() => form().sections.map((s) => s.id), [], { equals: sameList });
   const find = (id: string) => form().sections.find((s) => s.id === id);
@@ -287,7 +295,7 @@ function Editor(props: { start: Home }) {
   if (ids().length === 0 || onlyHero()) setOpened("hero");
 
   const languages = () => [language(), ...locales()];
-  const nameOf = (s: SectionForm) => sectionName(s, languages());
+  const nameOf = (s: SectionForm) => sectionName(s, languages(), server().components);
 
   const focus = (selector: string | undefined) =>
     selector ? document.querySelector<HTMLElement>(selector) : undefined;
@@ -315,12 +323,11 @@ function Editor(props: { start: Home }) {
     const stuck = by < 0 ? at === 0 : at === ids().length - 1;
     focus(`${row(id)} [data-move="${stuck ? -by : by}"]`)?.focus();
   };
-  const add = (type: SectionType) => {
+  const add = (section: SectionForm) => {
     if (replacing()) return;
-    const section = blankSection(type);
     change({ sections: [...form().sections, section] });
     setOpened(section.id);
-    setSaid(t("homePage.added", { name: typeName(type), position: ids().length + 1 }));
+    setSaid(t("homePage.added", { name: nameOf(section), position: ids().length + 1 }));
     focusNext = `${row(section.id)} button[aria-expanded]`;
   };
   const remove = (id: string) => {
@@ -364,6 +371,11 @@ function Editor(props: { start: Home }) {
     const error = refused();
     const s = find(section ?? "");
     if (pictureOnItsWay()) return t("homePage.pictureComing");
+    const component = componentOf(server(), s);
+    if (component) {
+      const why = codeOf(error) !== "unknown_reference" && placeProblem(component, field ?? "");
+      return why ? t(why.key, why.limits) : refusal(error);
+    }
     if (field && field in TEXT_LIMITS) {
       const texts = { ...form().hero, ...s }[field as "alt"];
       const { key, max } = textProblem(field, texts?.[locale ?? ""] ?? "");
@@ -384,8 +396,10 @@ function Editor(props: { start: Home }) {
     if (at?.section !== section || at.field !== field) return undefined;
     return locale && at.locale && at.locale !== locale ? undefined : problem();
   };
+  const [reveal, setReveal] = createSignal<string | undefined>(undefined, { equals: false });
   const goTo = ({ section, field, locale }: Place) => {
     setOpened(section);
+    setReveal(field);
     if (locale) speak(locale);
     const inside = field && focus(`${row(section)} [data-field="${field}"] ${CONTROL}`);
     (inside || focus(`${row(section)} button[aria-expanded]`))?.focus();
@@ -393,9 +407,13 @@ function Editor(props: { start: Home }) {
   const missing = createMemo(() =>
     server().missing_translations.flatMap(({ section, locale }) => {
       const s = find(section);
-      if (s && !supported(s.type)) return [];
+      if (s && !inTheme(s)) return [];
       const texts = section === "hero" ? form().hero : s;
-      const field = texts && untranslated(texts, locale);
+      const component = componentOf(server(), s);
+      const field =
+        s && component
+          ? untranslatedAt(component, s.settings, locale)
+          : texts && untranslated(texts, locale);
       if (!field) return [];
       const title = headingOf(form().hero.title, languages());
       const name = s ? nameOf(s) : [typeName("hero"), title].filter(Boolean).join(": ");
@@ -568,8 +586,8 @@ function Editor(props: { start: Home }) {
   const [pointedSection, setPointedSection] = createSignal<string>();
   const typeAt = (id: string) => {
     if (id === "hero") return id;
-    const type = find(id)?.type;
-    return type && supported(type) ? type : undefined;
+    const s = find(id);
+    return s && inTheme(s) ? s.type : undefined;
   };
   const [beside, setBeside] = createSignal<BesidePlace>();
   const [besideUnsaved, setBesideUnsaved] = createSignal(false);
@@ -665,7 +683,7 @@ function Editor(props: { start: Home }) {
     const sections = previewTexts(
       {
         hero: locked() ? saved.hero : now.hero,
-        sections: now.sections.filter((s) => supported(s.type)),
+        sections: now.sections.filter(inTheme),
       },
       saved,
       locale() ?? "",
@@ -708,7 +726,7 @@ function Editor(props: { start: Home }) {
                       <Show when={v().author_email}>{(email) => <> · {email()}</>}</Show>
                     </p>
                     <p class="text-muted-foreground wrap-anywhere">
-                      {sectionsOf(v(), languages())}
+                      {sectionsOf(v(), languages(), server().components)}
                     </p>
                   </div>
                   <Show when={i() > 0}>
@@ -863,8 +881,8 @@ function Editor(props: { start: Home }) {
                     {(s) => (
                       <Row
                         id={id}
-                        title={typeName(s().type)}
-                        detail={detailOf(s(), languages())}
+                        title={kindOf(s(), server().components)}
+                        detail={detailOf(s(), languages(), server().components)}
                         note={
                           <>
                             <Show when={s().hidden}>
@@ -874,7 +892,7 @@ function Editor(props: { start: Home }) {
                               <span>{t("homePage.onlyIn", { markets: onlyIn(s()) })}</span>
                             </Show>
                             <Show
-                              when={supported(s().type)}
+                              when={inTheme(s())}
                               fallback={<span>{t("homePage.notInTheme")}</span>}
                             >
                               <For each={emptyIn(id)}>{(text) => <span>{text}</span>}</For>
@@ -934,6 +952,8 @@ function Editor(props: { start: Home }) {
                         <SectionFields
                           {...shared}
                           section={s()}
+                          component={componentOf(server(), s())}
+                          reveal={opened() === id ? reveal() : undefined}
                           markets={markets.data?.items ?? []}
                           problem={problemIn(id)}
                           onChange={(patch) => update(id, patch)}
@@ -970,13 +990,21 @@ function Editor(props: { start: Home }) {
                   }
                   triggerLabel={t("homePage.add")}
                   returnFocus={returnFocus}
-                  items={SECTION_TYPES.filter(supported).map((type) => ({
-                    label: t("homePage.atMost", { name: typeName(type), max: MOST[type] }),
-                    disabled:
-                      form().sections.length + 1 >= MAX_SECTIONS ||
-                      form().sections.filter((s) => s.type === type).length >= MOST[type],
-                    onSelect: () => add(type),
-                  }))}
+                  items={[
+                    ...SECTION_TYPES.filter(supported).map((type) => ({
+                      label: t("homePage.atMost", { name: typeName(type), max: MOST[type] }),
+                      disabled:
+                        full() ||
+                        form().sections.filter((s) => s.type === type).length >= MOST[type],
+                      onSelect: () => add(blankSection(type)),
+                    })),
+                    ...components().map((component, i) => ({
+                      label: componentName(component),
+                      disabled: full(),
+                      separatorBefore: i === 0,
+                      onSelect: () => add(componentSection(component)),
+                    })),
+                  ]}
                 />
                 <p class="mt-2 text-sm text-muted-foreground">
                   {t("homePage.sectionsHint", { max: MAX_SECTIONS })}

@@ -1,5 +1,6 @@
 import type { Schemas } from "./api.ts";
 import { ApiError } from "./authed-fetch.ts";
+import type { Component, Values } from "./component-form.ts";
 import { HERO_FIELDS } from "./experiments.ts";
 import { compactI18n } from "./product-form.ts";
 
@@ -41,6 +42,8 @@ export interface SectionForm extends PictureForm {
   source: Source["kind"];
   sourceId: string;
   productIds: string[];
+  component: string;
+  settings: Values;
 }
 
 export interface PageForm {
@@ -60,14 +63,20 @@ export const MAX_PARAGRAPHS = 4;
 export const MAX_PRODUCTS = 8;
 export const MAX_CATEGORIES = { large: 3, small: 12 };
 export const MAX_SECTIONS = 12;
-export const MOST: Record<SectionType, number> = {
+export type BuiltInType = Exclude<SectionType, "component">;
+export const MOST: Record<BuiltInType, number> = {
   categories: 2,
   products: 3,
   for_you: 1,
   blog: 1,
   text_picture: 4,
 };
-export const SECTION_TYPES = Object.keys(MOST) as SectionType[];
+export const SECTION_TYPES = Object.keys(MOST) as BuiltInType[];
+
+export const componentOf = (home: Pick<Home, "components">, section: SectionForm | undefined) =>
+  section?.type === "component"
+    ? home.components.find((c) => c.key === section.component)
+    : undefined;
 
 const pictureForm = (image: Image | null | undefined): PictureForm => ({
   image: image?.asset_id ?? "",
@@ -112,6 +121,13 @@ export const blankSection = (type: SectionType): SectionForm => ({
   source: "automatic",
   sourceId: "",
   productIds: [],
+  component: "",
+  settings: {},
+});
+
+export const componentSection = ({ key }: Component): SectionForm => ({
+  ...blankSection("component"),
+  component: key,
 });
 
 export function sectionForm(section: Section): SectionForm {
@@ -126,6 +142,10 @@ export function sectionForm(section: Section): SectionForm {
     form.source = source.kind;
     if ("id" in source) form.sourceId = source.id;
     if ("product_ids" in source) form.productIds = source.product_ids;
+  }
+  if (section.type === "component") {
+    form.component = section.component;
+    form.settings = section.settings ?? {};
   }
   if (section.type === "text_picture") {
     Object.assign(form, pictureForm(section.image));
@@ -187,6 +207,8 @@ export function sectionInput(form: SectionForm): Section {
       return { ...base, type };
     case "blog":
       return { ...base, ...heading, type };
+    case "component":
+      return { ...base, type, component: form.component, settings: form.settings };
     case "text_picture": {
       const href = form.href.trim();
       const button = (filled(form.label) || href) && {
@@ -226,14 +248,18 @@ export function emptyShows(texts: Texts, locale: string): "standard" | "other" |
 
 export interface Place {
   section: string;
+  /** In a component the place of a setting: `logos.2.image.alt`. */
   field?: string;
   locale?: string;
 }
 
+const LANGUAGE = /^[a-z]{2}(-[A-Z]{2})?$/;
+
 export function refusedPlace(error: unknown): Place | undefined {
   if (!(error instanceof ApiError) || !error.field) return undefined;
-  const [section = "", field, locale] = error.field.split(".");
-  return { section, ...(field && { field }), ...(locale && { locale }) };
+  const [section = "", ...path] = error.field.split(".");
+  const locale = path.length > 1 && LANGUAGE.test(path.at(-1) ?? "") ? path.pop() : undefined;
+  return { section, ...(path.length > 0 && { field: path.join(".") }), ...(locale && { locale }) };
 }
 
 export const textLength = (text: string) => [...text.trim()].length;

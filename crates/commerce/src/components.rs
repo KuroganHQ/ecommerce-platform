@@ -9,6 +9,6 @@ mod schema;
 pub(crate) mod settings;
 pub(crate) mod show;
 
-pub(crate) use schema::{is_key, parse_manifest};
 pub use schema::{Category, Component, Setting, SettingKind, SettingOption, parse};
+pub(crate) use schema::{is_key, parse_manifest};
 pub(crate) use settings::Settings;

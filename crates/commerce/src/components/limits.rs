@@ -89,9 +89,14 @@ fn fill(
             SettingKind::Select { default, .. } => Some(json!(default)),
             SettingKind::Toggle { .. } => Some(json!(true)),
             SettingKind::Number { max, .. } => Some(json!(max)),
-            SettingKind::Products { max } => {
-                json_of(samples.products.iter().cycle().take(*max).collect::<Vec<_>>())
-            }
+            SettingKind::Products { max } => json_of(
+                samples
+                    .products
+                    .iter()
+                    .cycle()
+                    .take(*max)
+                    .collect::<Vec<_>>(),
+            ),
             SettingKind::Category {} => samples.tiles.first().and_then(json_of),
             SettingKind::List { max, item } => {
                 let items = (0..*max).map(|i| {
@@ -105,4 +110,62 @@ fn fill(
         }
     }
     filled
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use serde_json::json;
+    use uuid::Uuid;
+
+    use super::*;
+
+    #[test]
+    fn every_text_picture_and_address_has_to_be_on_the_page() {
+        let label = json!({ "en": "A" });
+        let of = |id: &str, kind: &str| json!({ "id": id, "type": kind, "label": label });
+        let component = crate::components::parse(
+            "ab",
+            &json!({ "name": label, "category": "text", "settings": [
+                of("title", "text"), of("story", "multiline"), of("body", "rich_text"),
+                of("photo", "image"), of("more", "button"), of("goods", "products"),
+                { "id": "logos", "type": "list", "label": label, "max": 2, "item": [
+                    of("link", "url"), of("image", "image"),
+                ]},
+            ]}),
+        )
+        .unwrap();
+        let samples = Samples {
+            products: &[],
+            tiles: &[],
+        };
+        let filled = component.at_limits(&mut Filler::new(Uuid::nil()), &samples);
+        let places: Vec<&str> = filled.texts.keys().map(String::as_str).collect();
+        assert_eq!(
+            places,
+            [
+                "body",
+                "logos.0.image",
+                "logos.0.link",
+                "logos.1.image",
+                "logos.1.link",
+                "more",
+                "photo",
+                "story.0",
+                "story.1",
+                "story.2",
+                "story.3",
+                "title",
+            ]
+        );
+        let shown = json!(filled.settings).to_string();
+        assert!(filled.texts.values().all(|text| shown.contains(text)));
+        let all: BTreeSet<&String> = filled.texts.values().collect();
+        assert_eq!(
+            all.len(),
+            filled.texts.len(),
+            "each can be told from the others"
+        );
+    }
 }

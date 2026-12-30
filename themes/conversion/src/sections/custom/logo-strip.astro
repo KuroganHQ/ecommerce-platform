@@ -1,0 +1,27 @@
+---
+import type { ComponentProps } from "theme:components";
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import SectionHeading from "../../components/SectionHeading.astro";
+
+type Props = ComponentProps<"logo-strip">;
+const { id, settings } = Astro.props;
+const { heading, logos } = settings;
+---
+
+<div class="container-shop">
+  {heading && <SectionHeading id={`${id}-title`} title={heading} />}
+  <ul class="flex flex-wrap items-center justify-center gap-x-8 gap-y-6 md:gap-x-14 md:gap-y-8">
+    {
+      logos.map(({ image, link }) => {
+        const Box = link ? "a" : "div";
+        return (
+          <li>
+            <Box href={link} class="block h-11 w-24 md:h-14 md:w-32">
+              <img {...imageAttrs(image, { sizes: "(min-width: 48rem) 8rem, 6rem", width: 256 })} class="size-full object-contain" />
+            </Box>
+          </li>
+        );
+      })
+    }
+  </ul>
+</div>

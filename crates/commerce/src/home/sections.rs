@@ -9,8 +9,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{CODE, HomeHero, HomeImage};
-use crate::components::{self, Component, Settings};
 use crate::catalog::{I18n, check_i18n, check_text};
+use crate::components::{self, Component, Settings};
 use crate::content::blocks::href_ok;
 use crate::markets::invalid;
 use crate::themes;
@@ -316,10 +316,8 @@ impl HomeSectionKind {
             Self::ForYou {} => {}
             Self::Component { component, .. } => {
                 if !components::is_key(component) {
-                    return Err(
-                        refuse("a component is named like its file in the theme")
-                            .in_field("component"),
-                    );
+                    return Err(refuse("a component is named like its file in the theme")
+                        .in_field("component"));
                 }
             }
             Self::TextPicture {

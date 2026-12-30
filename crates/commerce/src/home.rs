@@ -68,11 +68,10 @@ impl HomeImage {
         check_i18n("picture description", CODE, &self.alt, 300, false)
             .map_err(|e| e.in_field("alt"))?;
         if self.decorative && !self.alt.is_empty() {
-            return Err(invalid(
-                CODE,
-                "a picture that is only decoration has no description",
-            )
-            .in_field("alt"));
+            return Err(
+                invalid(CODE, "a picture that is only decoration has no description")
+                    .in_field("alt"),
+            );
         }
         Ok(())
     }

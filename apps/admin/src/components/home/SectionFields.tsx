@@ -1,25 +1,8 @@
-import {
-  Checkbox,
-  errorClass,
-  hintClass,
-  labelClass,
-  Radio,
-  SelectField,
-  Tabs,
-  TextField,
-} from "@platform/ui";
-import {
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  type JSX,
-  Match,
-  Show,
-  Switch,
-} from "solid-js";
+import { Checkbox, errorClass, hintClass, SelectField, Tabs, TextField } from "@platform/ui";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { contentLocales, languageName, t } from "../../i18n/index.ts";
 import type { Schemas } from "../../lib/api.ts";
+import type { Component } from "../../lib/component-form.ts";
 import {
   emptyShows,
   type HeroForm,
@@ -36,7 +19,9 @@ import {
   toggleMarket,
 } from "../../lib/home-page.ts";
 import { categoryOptions, useCategoryTree, useCollections } from "../../lib/queries.ts";
+import { ComponentForm } from "../ComponentForm.tsx";
 import { ContentAsset } from "../ContentAsset.tsx";
+import { Choice, Group } from "../FieldParts.tsx";
 import { ProductPicker } from "../ProductPicker.tsx";
 
 const sameList = (a: string[], b: string[]) => a.join() === b.join();
@@ -59,56 +44,6 @@ interface Shared {
   language: string;
   onLanguage: (locale: string) => void;
   problem: Problem;
-}
-
-function Group(props: {
-  legend: string;
-  field: string;
-  hint?: string;
-  error?: string;
-  children: JSX.Element;
-}) {
-  const id = createUniqueId();
-  return (
-    <fieldset data-field={props.field} aria-describedby={id} class="flex min-w-0 flex-col gap-2">
-      <legend class={`mb-2 ${labelClass}`}>{props.legend}</legend>
-      {props.children}
-      <div id={id} class="flex flex-col gap-1 empty:hidden">
-        <Show when={props.hint}>
-          <p class={hintClass}>{props.hint}</p>
-        </Show>
-        <Show when={props.error}>
-          <p class={errorClass}>{props.error}</p>
-        </Show>
-      </div>
-    </fieldset>
-  );
-}
-
-function Choice<T extends string>(props: {
-  legend: string;
-  field: string;
-  value: string;
-  options: readonly { value: T; label: string }[];
-  onChange: (value: T) => void;
-}) {
-  const name = createUniqueId();
-  return (
-    <Group legend={props.legend} field={props.field}>
-      <div class="flex flex-wrap gap-x-6 gap-y-2">
-        <For each={props.options}>
-          {(o) => (
-            <Radio
-              name={name}
-              label={o.label}
-              checked={props.value === o.value}
-              onChange={() => props.onChange(o.value)}
-            />
-          )}
-        </For>
-      </div>
-    </Group>
-  );
 }
 
 function TextsByLanguage(
@@ -257,6 +192,9 @@ export function HeroFields(
 export function SectionFields(
   props: Shared & {
     section: SectionForm;
+    /** What the live theme says about the component of the section. */
+    component?: Component;
+    reveal?: string;
     markets: readonly Schemas["Market"][];
     onChange: (patch: Partial<SectionForm>) => void;
   },
@@ -288,6 +226,23 @@ export function SectionFields(
         <Match when={s().type === "blog"}>
           <p class="text-sm">{t("homePage.blogHint")}</p>
           <SectionTexts fields={["heading"]} empty={t("homePage.ownHeading")} />
+        </Match>
+        <Match when={s().type === "component" && props.component}>
+          {(component) => (
+            <ComponentForm
+              settings={component().settings}
+              values={s().settings}
+              onChange={(settings) => props.onChange({ settings })}
+              locales={props.locales}
+              language={props.language}
+              onLanguage={props.onLanguage}
+              problem={props.problem}
+              reveal={props.reveal}
+            />
+          )}
+        </Match>
+        <Match when={s().type === "component"}>
+          <p class="text-sm">{t("homePage.notInTheme")}</p>
         </Match>
         <Match when={s().type === "text_picture"}>
           <PictureFields picture={s()} problem={props.problem} onChange={props.onChange} />

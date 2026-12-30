@@ -6126,6 +6126,19 @@ export const sk: Dictionary = {
       missingBody: "Patrí inému obchodu, alebo je medzi staršími.",
     },
   },
+  components: {
+    needed: "Treba vyplniť: bez toho sa sekcia neukáže.",
+    neededInItem: "Treba vyplniť: bez toho sa táto položka neukáže.",
+    lines: "Každý riadok je jeden odsek.",
+    linkHint: "Stránka vášho obchodu, napríklad /c/tricka, alebo celá adresa s https://.",
+    numberRange: "Celé číslo od {{min}} do {{max}}.",
+    listHint: "{{used}} z najviac {{max}}.",
+    emptyItem: "Zatiaľ nevyplnené",
+    add: "Pridať ďalšie",
+    addTo: "Pridať ďalšie: {{name}}",
+    moved: "{{name}}: presunuté. V zozname je {{count}}.",
+    removed: "{{name}}: odstránené.",
+  },
   homePage: {
     pageTitle: "Úvodná stránka",
     intro:
@@ -6231,6 +6244,7 @@ export const sk: Dictionary = {
       collection_closed: "neukáže sa, kolekcia teraz nebeží.",
       no_posts: "neukáže sa, nie sú tu žiadne články.",
       picks_too_high: "neukáže sa, nad ňou musia byť dve sekcie.",
+      incomplete: "sa neukazuje, chýba v nej niečo, čo potrebuje.",
     },
     saving: "Ukladá sa…",
     savedDraft: "Návrh je uložený. Zákazníci ho zatiaľ nevidia.",

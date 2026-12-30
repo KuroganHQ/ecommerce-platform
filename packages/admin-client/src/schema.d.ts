@@ -8748,6 +8748,8 @@ export interface components {
         /** @description What the builder needs to run the browser gates against the preview. */
         CheckSpec: {
             artifact_id: string;
+            /** @description The components of the theme at their limits, on as many pages as they need. */
+            components: components["schemas"]["ComponentsPage"][];
             /** @description What that page has to show; empty for a theme without section files. */
             home_texts: components["schemas"]["SectionText"][];
             /**
@@ -9000,6 +9002,98 @@ export interface components {
              *     number of another EU country.
              */
             vat_number?: string | null;
+        };
+        /** @description A section that the theme brings itself, and what a shop can set in it. */
+        Component: {
+            category: components["schemas"]["ComponentCategory"];
+            description?: components["schemas"]["BTreeMap"] | null;
+            /** @description Its file name in the theme. */
+            key: string;
+            /** @description By language; `en` is always there and stands in for a missing one. So with every label. */
+            name: components["schemas"]["BTreeMap"];
+            settings: components["schemas"]["ComponentSetting"][];
+        };
+        /**
+         * @description What a component is for.
+         * @enum {string}
+         */
+        ComponentCategory: "banner" | "text" | "media" | "products" | "trust" | "contact" | "other";
+        ComponentSetting: components["schemas"]["ComponentSettingKind"] & {
+            id: string;
+            label: components["schemas"]["BTreeMap"];
+            /** @description Without it the section, or the item of a list, does not show. */
+            required?: boolean;
+        };
+        ComponentSettingKind: {
+            max: number;
+            /** @enum {string} */
+            type: "text";
+        } | {
+            max: number;
+            /** @enum {string} */
+            type: "multiline";
+        } | {
+            /** @enum {string} */
+            type: "rich_text";
+        } | {
+            /** @enum {string} */
+            type: "image";
+        } | {
+            /** @enum {string} */
+            type: "url";
+        } | {
+            /** @enum {string} */
+            type: "button";
+        } | {
+            default: string;
+            options: components["schemas"]["ComponentSettingOption"][];
+            /** @enum {string} */
+            type: "select";
+        } | {
+            default: boolean;
+            /** @enum {string} */
+            type: "toggle";
+        } | {
+            /** Format: int64 */
+            default: number;
+            /** Format: int64 */
+            max: number;
+            /** Format: int64 */
+            min: number;
+            /** @enum {string} */
+            type: "number";
+        } | {
+            max: number;
+            /** @enum {string} */
+            type: "products";
+        } | {
+            /** @enum {string} */
+            type: "category";
+        } | {
+            /** @description The settings of one item; never a list. */
+            item: components["schemas"]["ComponentSetting"][];
+            max: number;
+            /** @enum {string} */
+            type: "list";
+        };
+        ComponentSettingOption: {
+            label: components["schemas"]["BTreeMap"];
+            value: string;
+        };
+        /** @description What the page has to contain when it shows a component with everything set. */
+        ComponentTexts: {
+            component: string;
+            /** @description The start of a text, a description of a picture or an address, by the place of its setting. */
+            texts: {
+                [key: string]: string;
+            };
+        };
+        /** @description A home page with components of the theme at their limits. */
+        ComponentsPage: {
+            /** @description What it has to show. */
+            texts: components["schemas"]["ComponentTexts"][];
+            /** @description Shows it, as `home_token` does. */
+            token: string;
         };
         /** @description One allowlisted condition; `field` selects it. */
         Condition: {
@@ -9924,9 +10018,10 @@ export interface components {
          * @description Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones
          *     are gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not
          *     started or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.
+         *     `incomplete`: a setting that the component needs is not filled in, or what it names is gone.
          * @enum {string}
          */
-        EmptyReason: "no_categories" | "no_products" | "sold_out" | "collection_closed" | "no_posts" | "picks_too_high";
+        EmptyReason: "no_categories" | "no_products" | "sold_out" | "collection_closed" | "no_posts" | "picks_too_high" | "incomplete";
         /** @description A section that shoppers of a market do not see. */
         EmptySection: {
             /** Format: uuid */
@@ -10624,6 +10719,8 @@ export interface components {
              *     change and for people who left the team. A discarded draft leaves no name.
              */
             changed_by?: string | null;
+            /** @description The components of the live theme. */
+            components: components["schemas"]["Component"][];
             draft?: components["schemas"]["StoredDraft"] | null;
             /** @description Of the draft, else of the live page, for every market with a domain. */
             empty_sections: components["schemas"]["EmptySection"][];
@@ -10771,6 +10868,14 @@ export interface components {
             title: string;
             /** @enum {string} */
             type: "text_picture";
+        } | {
+            component: string;
+            /** @description By setting, for this market and language: `ComponentProps` in the theme has its type. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            type: "component";
         };
         /** @description A heading that is left out is the built-in one. At most 60 characters per language. */
         HomeSectionKind: (components["schemas"]["HomeHero"] & {
@@ -10805,6 +10910,19 @@ export interface components {
             text: components["schemas"]["BTreeMap"];
             /** @enum {string} */
             type: "text_picture";
+        } | {
+            /** @description The key of the component. */
+            component: string;
+            /**
+             * @description The values by setting, checked against the component of the live theme. Values it does
+             *     not know are kept, but not shown. A picture has the fields of `HomeImage`, a button
+             *     those of `HomeButton`, a list holds an object of values per item.
+             */
+            settings?: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            type: "component";
         };
         /** @description One section of the home page, ready to render. Sections without content are left out. */
         HomeSectionView: components["schemas"]["HomeSectionContent"] & {

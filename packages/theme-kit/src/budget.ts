@@ -28,6 +28,24 @@ export interface HomeText {
   text: string;
 }
 
+/** A component on a page of components at their limits, and what the page has to contain. */
+export interface ComponentTexts {
+  component: string;
+  /** Place of the setting (`logos.11.image`) → the start of its text, or its address. */
+  texts: Record<string, string>;
+}
+
+/** The home page with components of the theme at their limits; more than one page if many. */
+export interface ComponentsPage {
+  token: string;
+  texts: ComponentTexts[];
+}
+
+const COMPONENTS = "/#components-";
+export const componentsPath = (page: number) => `${COMPONENTS}${page + 1}`;
+export const componentsPageOf = (path: string) =>
+  path.startsWith(COMPONENTS) ? Number(path.slice(COMPONENTS.length)) - 1 : undefined;
+
 export interface PageResult {
   path: string;
   kind: "home" | "category" | "product" | "other";

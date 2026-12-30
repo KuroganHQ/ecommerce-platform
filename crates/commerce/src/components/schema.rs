@@ -392,10 +392,7 @@ mod tests {
     use super::*;
 
     fn fixtures() -> Value {
-        serde_json::from_str(include_str!(
-            "../../../../fixtures/components/schemas.json"
-        ))
-        .unwrap()
+        serde_json::from_str(include_str!("../../../../fixtures/components/schemas.json")).unwrap()
     }
 
     #[test]

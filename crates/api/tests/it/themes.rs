@@ -23,13 +23,20 @@ fn tokens(buy: &str) -> Value {
 }
 
 pub(crate) fn artifact_files(id: &str) -> Vec<(String, Vec<u8>)> {
-    let manifest = json!({
+    artifact_with(id, json!({}))
+}
+
+/// An artifact whose manifest has `more` fields.
+pub(crate) fn artifact_with(id: &str, more: Value) -> Vec<(String, Vec<u8>)> {
+    let mut manifest = json!({
         "schema": 1, "id": id, "kind": "theme",
         "runtime": { "compatibility_date": "2026-09-21", "compatibility_flags": [],
                      "main": "entry.mjs", "modules": ["entry.mjs"] },
         "assets": {}, "tokens": tokens("#123456"),
         "csp": { "script_hashes": [], "style_hashes": [] }
     });
+    let fields = manifest.as_object_mut().unwrap();
+    fields.extend(more.as_object().unwrap().clone());
     vec![
         (
             "manifest.json".into(),

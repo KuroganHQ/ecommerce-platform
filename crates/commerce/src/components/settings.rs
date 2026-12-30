@@ -47,8 +47,14 @@ fn parsed<T: DeserializeOwned>(value: &Value, what: &str) -> Result<T, Error> {
     serde_json::from_value(value.clone()).map_err(|_| refuse(format!("expected {what}")))
 }
 
+/// An editor sends a field that was emptied again as a blank text.
+fn filled(texts: I18n) -> I18n {
+    let trimmed = texts.into_iter().map(|(l, t)| (l, t.trim().to_owned()));
+    trimmed.filter(|(_, t)| !t.is_empty()).collect()
+}
+
 fn texts(value: &Value, max: usize) -> Result<Option<I18n>, Error> {
-    let texts: I18n = parsed(value, "a text per language")?;
+    let texts = filled(parsed(value, "a text per language")?);
     for (locale, text) in &texts {
         check_text("the text", CODE, text, 1, max).map_err(|e| e.in_field(locale))?;
     }
@@ -67,17 +73,21 @@ pub(super) fn read(setting: &Setting, value: &Value) -> Result<Option<Given>, Er
         }
         SettingKind::RichText {} => return Ok(texts(value, MAX_HTML)?.map(Given::Html)),
         SettingKind::Image {} => {
-            let image: HomeImage = parsed(value, "a picture")?;
+            let mut image: HomeImage = parsed(value, "a picture")?;
+            image.alt = filled(image.alt);
             image.check()?;
             Given::Image(image)
         }
         SettingKind::Url {} => {
             let href: String = parsed(value, "an address")?;
+            let href = href.trim().to_owned();
             check_href(&href)?;
             return Ok((!href.is_empty()).then_some(Given::Url(href)));
         }
         SettingKind::Button {} => {
-            let button: HomeButton = parsed(value, "a button")?;
+            let mut button: HomeButton = parsed(value, "a button")?;
+            button.label = filled(button.label);
+            button.href = button.href.trim().to_owned();
             check_i18n("the button", CODE, &button.label, MAX_BUTTON, false)
                 .map_err(|e| e.in_field("label"))?;
             check_href(&button.href).map_err(|e| e.in_field("href"))?;
@@ -186,7 +196,7 @@ impl Component {
         named
     }
 
-    /// Where a picture is that `asset` belongs to, for an error about it.
+    /// The place of the setting that names a record of the shop.
     pub(crate) fn place_of(&self, settings: &Settings, id: Uuid) -> Option<String> {
         self.valid(settings).find_map(|(path, given)| {
             let names = match given {
