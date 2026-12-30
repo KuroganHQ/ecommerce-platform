@@ -70,6 +70,26 @@ test("a font named in single quotes keeps its rule", async () => {
   expect(out).toContain("Bold Fallback");
 });
 
+test.each([
+  ["src/styles/own.css", ".sign { font-family: Other, serif }"],
+  ["src/components/Sign.astro", "<p style=\"font-family: 'Other'\">Sign</p>"],
+  ["src/islands/Sign.tsx", '<p class="font-[Other]">Sign</p>'],
+])("a font that %s uses keeps its rule, whatever the look names", async (file, text) => {
+  const { root, css } = await theme();
+  await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+  await writeFile(path.join(root, file), text);
+  for (const sheet of ["global", "fonts"])
+    expect(await css(`src/styles/${sheet}.css`, FONTS)).toContain("other.woff2");
+});
+
+test("a comment and the rule itself are no use of a font", async () => {
+  const { root, css } = await theme();
+  const sheet = `/* Other is here for later */\n${FONTS}`;
+  await mkdir(path.join(root, "src/styles"), { recursive: true });
+  await writeFile(path.join(root, "src/styles/global.css"), sheet);
+  expect(await css("src/styles/global.css", sheet)).not.toContain("other.woff2");
+});
+
 test("a theme from before the presets keeps its stylesheet", async () => {
   const { root, css } = await theme();
   await rm(path.join(root, "src/theme"), { recursive: true });

@@ -17,15 +17,16 @@ const dark = tone === "dark";
     {text.map((line) => <p class:list={["max-w-lg leading-relaxed", !dark && "text-muted-foreground"]}>{line}</p>)}
     {
       outcome === "ok" ? (
-        <p class="font-semibold">{t("newsletter.done")}</p>
+        <p role="status" class="font-semibold">{t("newsletter.done")}</p>
       ) : (
         <form method="post" action="/_p/newsletter" class="mt-1 flex w-full max-w-lg flex-col gap-2 sm:flex-row">
+          <input type="hidden" name="section" value={id} />
           <label for={`${id}-email`} class="sr-only">{t("newsletter.email")}</label>
           <input id={`${id}-email`} name="email" type="email" required autocomplete="email" placeholder={t("newsletter.placeholder")} aria-invalid={invalid ? "true" : undefined} aria-describedby={invalid ? `${id}-error` : undefined} class="h-12 min-w-0 rounded-full border border-input bg-card px-5 text-base text-foreground placeholder:text-muted-foreground sm:flex-1" />
           <button type="submit" class:list={["btn h-12", dark ? "bg-panel-ink text-panel hover:bg-panel-foreground" : "btn-primary"]}>{t("newsletter.submit")}</button>
         </form>
       )
     }
-    {invalid && <p id={`${id}-error`}>{t("newsletter.invalid")}</p>}
+    {invalid && <p id={`${id}-error`} role="alert">{t("newsletter.invalid")}</p>}
   </div>
 </div>

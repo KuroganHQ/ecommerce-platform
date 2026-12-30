@@ -16,10 +16,13 @@ const components = readdirSync(dir)
     parseComponent(file.slice(0, -5), JSON.parse(readFileSync(new URL(file, dir), "utf8"))),
   );
 
-async function show(component: Component, settings: object) {
+async function show(component: Component, settings: object, request?: Request) {
   const container = await AstroContainer.create();
   const section = { id: "s-1", type: "component", component: component.key, settings };
-  return container.renderToString(Section, { props: { section, shop } });
+  return container.renderToString(Section, {
+    props: { section, shop },
+    ...(request && { request }),
+  });
 }
 
 const [product] = SAMPLES["shop-the-look"].products;
@@ -57,9 +60,7 @@ test.each(components.map((c) => [c.key, c] as const))(
     const page = await show(component, least(component.settings));
     const html = page.replace(/<article[\s\S]*?<\/article>/g, "");
     expect(html).not.toMatch(/undefined|null|NaN|\[object/);
-    expect(html).not.toMatch(
-      /<(h2|h3|p|a|div|span|button|figcaption|dl|ul|ol)\b[^>]*>\s*<\/\1>/,
-    );
+    expect(html).not.toMatch(/<(h2|h3|p|a|div|span|button|figcaption|dl|ul|ol)\b[^>]*>\s*<\/\1>/);
     for (const link of html.match(/<a\b[\s\S]*?<\/a>/g) ?? [])
       expect(link.replace(/<[^>]*>/g, "").trim() || /alt="[^"]+"/.exec(link)).toBeTruthy();
   },
@@ -84,4 +85,16 @@ test("a video opens on its own site, and the page says on which", async () => {
   expect(html).toMatch(/<a href="https:\/\/www\.youtube\.com[^>]*rel="noopener"/);
   expect(html).toContain("youtube.com</p>");
   expect(html).not.toMatch(/<iframe|<video|<script/);
+});
+
+test("a sign-up comes back to its own section, which says how it went", async () => {
+  const newsletter = components.find((c) => c.key === "newsletter");
+  if (!newsletter) throw new Error("no newsletter");
+  expect(await show(newsletter, SAMPLES.newsletter)).toMatch(
+    /<input type="hidden" name="section" value="s-1"/,
+  );
+  const outcome = (query: string) =>
+    show(newsletter, SAMPLES.newsletter, new Request(`https://shop.example/${query}`));
+  expect(await outcome("?newsletter=ok")).toMatch(/<p role="status"[^>]*>[^<]+<\/p>/);
+  expect(await outcome("?newsletter=invalid")).toMatch(/<p id="s-1-error" role="alert"[^>]*>[^<]+/);
 });

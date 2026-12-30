@@ -267,6 +267,7 @@ const LEGACY_CHECKOUT_PAGES = new Map([
   ["/_p/flows/unsubscribe", "/flows/unsubscribe"],
 ]);
 
+const SECTION_ID = /^s-[a-z0-9]{1,62}$/;
 const MAX_JSON_BODY = 16 * 1024;
 /** A review form: 4000 characters of body, URL-encoded (up to 6 bytes per character). */
 const MAX_REVIEW_FORM = 64 * 1024;
@@ -1794,7 +1795,7 @@ ${
   }
 
   /**
-   * 303 back to the shop page a plain HTML form was posted from, with `?<param>=<outcome>#<param>`
+   * 303 back to the shop page a plain HTML form was posted from, with `?<param>=<outcome>#<anchor>`
    * for the theme to render. Same shop only (never an open redirect); the query keeps its other
    * parameters.
    */
@@ -1804,6 +1805,7 @@ ${
     port: string,
     param: string,
     outcome: string,
+    anchor = param,
   ): Response {
     let back = new URL("/", `${scheme}://${host}${port}`);
     const referer = URL.parse(req.headers.get("referer") ?? "");
@@ -1813,7 +1815,7 @@ ${
     const path = /^\/(?![/\\])/.test(back.pathname) ? back.pathname : "/";
     return new Response(null, {
       status: 303,
-      headers: { location: `${path}${back.search}#${param}`, "cache-control": "no-store" },
+      headers: { location: `${path}${back.search}#${anchor}`, "cache-control": "no-store" },
     });
   }
 
@@ -1827,11 +1829,14 @@ ${
     if (req.method !== "POST") return text(405, "Method not allowed", { allow: "POST" });
     if (!sameOrigin(req, host, port)) return problem(403, "cross_origin", "cross-origin request");
     // A plain HTML form (works without JS): subscribe, then 303 back to the page it came from
-    // with `?newsletter=ok|invalid#newsletter` for the theme to render the outcome.
+    // with `?newsletter=ok|invalid#newsletter` for the theme to render the outcome, or to the
+    // section of the page whose form it was (`section`).
     if ((req.headers.get("content-type") ?? "").startsWith("application/x-www-form-urlencoded")) {
       const raw = await readCapped(req.body, MAX_JSON_BODY).catch(() => null);
       if (!raw) return problem(413, "payload_too_large", `body over ${MAX_JSON_BODY} bytes`);
-      const email = new URLSearchParams(new TextDecoder().decode(raw)).get("email") ?? "";
+      const sent = new URLSearchParams(new TextDecoder().decode(raw));
+      const email = sent.get("email") ?? "";
+      const section = sent.get("section") ?? "";
       const res = await upstream(
         new Request(`${opts.apiOrigin}/storefront/v1/newsletter/subscribe`, {
           method: "POST",
@@ -1840,7 +1845,9 @@ ${
         }),
       );
       await res.body?.cancel();
-      return backToPage(req, host, port, "newsletter", res.ok ? "ok" : "invalid");
+      const outcome = res.ok ? "ok" : "invalid";
+      const anchor = SECTION_ID.test(section) ? section : undefined;
+      return backToPage(req, host, port, "newsletter", outcome, anchor);
     }
     const body = await readJsonBody(req, MAX_JSON_BODY);
     if (body instanceof Response) return body;

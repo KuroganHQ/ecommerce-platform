@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { COMPONENT_TYPES_FILE, componentTypes, readComponents } from "./components.ts";
 import { otherVariants } from "./presets.ts";
@@ -10,12 +10,27 @@ const RESOLVED = "/__theme-tokens.css";
 const STYLES = "src/styles";
 const CODE_NOT_CLASSES = '@source not inline("filter");';
 
-function namedFonts(css: string, tokens: ThemeTokens): string {
+const FACE = /@font-face\s*\{[^}]*\}/g;
+
+async function whereFontsAreUsed(root: string): Promise<string> {
+  const files = await readdir(path.join(root, "src"), { recursive: true }).catch(() => []);
+  const texts = files
+    .filter((file) => /\.(css|astro|tsx)$/.test(file))
+    .map(async (file) => {
+      const text = await readFile(path.join(root, "src", file), "utf8");
+      return file.endsWith(".css") ? text.replace(/\/\*[\s\S]*?\*\//g, "").replace(FACE, "") : text;
+    });
+  return (await Promise.all(texts)).join("\n");
+}
+
+async function fontsInUse(css: string, tokens: ThemeTokens, root: string): Promise<string> {
   const plain = (family: string) => family.replace(/["']/g, "").trim();
   const named = new Set(Object.values(tokens.fonts).flatMap((list) => list.split(",").map(plain)));
-  return css.replace(/@font-face\s*\{[^}]*\}/g, (rule) =>
-    named.has(plain(/font-family:([^;}]*)/.exec(rule)?.[1] ?? "")) ? rule : "",
-  );
+  const sources = await whereFontsAreUsed(root);
+  return css.replace(FACE, (rule) => {
+    const family = plain(/font-family:([^;}]*)/.exec(rule)?.[1] ?? "");
+    return named.has(family) || sources.includes(family) ? rule : "";
+  });
 }
 
 async function writeComponentTypes(root: string) {
@@ -61,12 +76,14 @@ export function themeTokens(file = "theme.tokens.json") {
       order: "pre" as const,
       async handler(code: string, id: string): Promise<string | undefined> {
         const style = path.relative(path.join(root, STYLES), id.split("?")[0] ?? id);
-        if (style === "fonts.css") return namedFonts(code, await tokens());
+        if (style === "fonts.css") return fontsInUse(code, await tokens(), root);
         if (style !== "global.css") return undefined;
         const others = (await otherVariants(root)).map(
           (variant) => `@source not "${path.relative(STYLES, variant)}";`,
         );
-        return [namedFonts(code, await tokens()), CODE_NOT_CLASSES, ...others].join("\n");
+        return [await fontsInUse(code, await tokens(), root), CODE_NOT_CLASSES, ...others].join(
+          "\n",
+        );
       },
     },
   };
