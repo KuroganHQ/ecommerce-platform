@@ -29,8 +29,11 @@
     padding-inline: 0 0.75rem;
     overflow-wrap: anywhere;
   }
+  .sl-markdown-content td code {
+    word-break: break-word;
+  }
   .sl-markdown-content td:nth-child(2):not(:last-child) {
-    overflow-wrap: normal;
+    min-width: 6rem;
   }
   .sl-markdown-content :is(th, td):first-child {
     min-width: 6rem;
