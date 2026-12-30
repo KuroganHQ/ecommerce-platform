@@ -25,7 +25,7 @@ You can change what is in them:
 
 The platform opens these pages in a real browser that behaves like a phone on a slow network:
 
-- a home page with samples: every kind of section, filled up to its limits. It is not the home page that the shop has now
+- a home page with samples: every kind of section that a home page can have, filled up to its limits. It is not the home page that the shop has now
 - pages with your [components](/themes/components/), with long sample texts and full lists
 - a category of the shop and a product in it, when the platform finds a suitable pair
 

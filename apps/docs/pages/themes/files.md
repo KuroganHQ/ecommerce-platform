@@ -9,7 +9,7 @@ description: The files of a theme, where its data comes from, and how to send a 
 | `src/layouts/Base.astro` | what is around every page: head, header, footer, consent banner |
 | `src/components/` | parts drawn on the server, without JavaScript |
 | `src/islands/` | the parts that need JavaScript, in Solid: search, cart, variants of a product and others |
-| `src/sections/` | one file for each kind of section of the home page |
+| `src/sections/` | one file for each kind of section of the home page and of content pages. `page_text.astro` shows the text of a content page |
 | `src/sections/custom/` | [components](/themes/components/) |
 | `src/variants/` | the layouts that the ready-made themes choose from |
 | `src/styles/global.css` | Tailwind and the shared classes: `container-shop`, `btn`, `chip` and others |

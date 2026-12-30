@@ -3,7 +3,7 @@ title: Make a component
 description: Two files make a new kind of section with a form that the shop fills in.
 ---
 
-A component is a section of the home page that you invent. You write two files. The platform makes a form in the admin from them, so the shop fills in the texts and pictures itself.
+A component is a section that you invent, for the home page and for content pages such as About us. You write two files. The platform makes a form in the admin from them, so the shop fills in the texts and pictures itself.
 
 At the end of this page the shop has a section **Opening hours** on its home page.
 
@@ -28,6 +28,8 @@ Click **Check**, then **Save as a version**. When the version is ready, publish 
 ## 3. Add it to the home page
 
 Go to **Online store → Home page** and click **Add section**. Choose **Opening hours**. In a Czech admin it is **Otevírací doba**, the Czech `name` from your file. Write a heading, add a day and fill in both **Day** and **Hours**: the section shows only when one day has both. Then publish the home page.
+
+A content page has the same editor, with sections, a draft and the same **Add section**. Open the page under **Online store → Pages**. For this the theme needs `src/sections/page_text.astro`, which shows the text of a page as a section. Without that file a content page shows only its title and text, as before.
 
 ## The .json file
 
