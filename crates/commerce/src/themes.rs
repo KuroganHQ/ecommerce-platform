@@ -43,6 +43,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::audit;
+use crate::components::parse_manifest;
 use crate::markets::invalid;
 
 pub const DEFAULT_THEME: &str = "default-theme";
@@ -172,17 +173,22 @@ pub fn check_artifact(
     Ok(tokens)
 }
 
-fn section_types(files: &[(String, Vec<u8>)]) -> Result<Option<Vec<String>>, Error> {
+type OwnSections = (Option<Vec<String>>, Option<Value>);
+
+fn own_sections(files: &[(String, Vec<u8>)]) -> Result<OwnSections, Error> {
     #[derive(Deserialize)]
     struct Manifest {
         sections: Option<Vec<String>>,
+        components: Option<Vec<Value>>,
     }
+    let bad = |e: String| invalid("invalid_artifact", format!("manifest.json: {e}"));
     let Some((_, manifest)) = files.iter().find(|(p, _)| p == "manifest.json") else {
-        return Ok(None);
+        return Ok((None, None));
     };
-    serde_json::from_slice::<Manifest>(manifest)
-        .map(|m| m.sections)
-        .map_err(|e| invalid("invalid_artifact", format!("manifest.json: {e}")))
+    let manifest: Manifest = serde_json::from_slice(manifest).map_err(|e| bad(e.to_string()))?;
+    let components = manifest.components.map(parse_manifest).transpose();
+    let components = components.map_err(bad)?.map(|components| json!(components));
+    Ok((manifest.sections, components))
 }
 
 /// Uploads an unpacked artifact (`(relative path, bytes)` pairs, incl. `manifest.json`) to the
@@ -210,7 +216,7 @@ pub async fn register_artifact(
             format!("unexpected artifact file {path:?}"),
         ));
     }
-    let sections = section_types(&files)?;
+    let (sections, components) = own_sections(&files)?;
     let total: usize = files.iter().map(|(_, b)| b.len()).sum();
     if total > MAX_ARTIFACT_BYTES {
         return Err(invalid("invalid_artifact", "artifact is larger than 50 MB"));
@@ -256,12 +262,13 @@ pub async fn register_artifact(
     }
     // Registered only after every file is stored, so a registered artifact is complete.
     sqlx::query!(
-        "INSERT INTO platform.theme_artifacts (id, kind, tokens, sections)
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO platform.theme_artifacts (id, kind, tokens, sections, components)
+         VALUES ($1, $2, $3, $4, $5)",
         id,
         kind.as_str(),
         tokens,
-        sections.as_deref()
+        sections.as_deref(),
+        components
     )
     .execute(&mut *lock)
     .await?;

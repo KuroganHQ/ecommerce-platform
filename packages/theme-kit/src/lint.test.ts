@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,25 @@ test("a theme renders every home page section or none from its own files", async
   ]);
   await rm(path.join(dir, "src/sections"), { recursive: true });
   expect(await lintTheme(dir)).toEqual([]);
+});
+
+test("a component with a bad schema, or without the file that shows components, is refused", async () => {
+  const dir = await copyTheme();
+  await rm(path.join(dir, "src/sections/component.astro"), { force: true });
+  await mkdir(path.join(dir, "src/sections/custom"), { recursive: true });
+  await writeFile(path.join(dir, "src/sections/custom/bad-one.astro"), "");
+  await writeFile(
+    path.join(dir, "src/sections/custom/bad-one.json"),
+    JSON.stringify({ name: { en: "A" }, category: "text", settings: [{ id: "a", type: "html" }] }),
+  );
+  expect(await lintTheme(dir)).toMatchObject([
+    { file: "src/sections/component.astro", rule: "required-section" },
+    {
+      file: "src/sections/custom/bad-one.json",
+      rule: "component",
+      message: expect.stringMatching(/^settings\[0\]\.type: expected one of/),
+    },
+  ]);
 });
 
 test("platform-owned files and tokens are locked (A6, §9.1)", async () => {

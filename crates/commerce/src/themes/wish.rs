@@ -141,11 +141,11 @@ impl Shop {
         let mut languages = ai::market_locales(tx).await?;
         languages.sort_by_key(|l| Some(l) != main.as_ref());
 
-        let shown = super::supported_sections(tx, None).await?;
+        let theme = super::shows(tx, super::Version::Live).await?;
         let (hero, below) = home::page(tx, Shown::Live).await?;
         let sections = std::iter::once(HomeSection::hero(hero))
             .chain(below)
-            .filter(|s| !s.hidden && shown.iter().any(|name| name == s.kind.name()))
+            .filter(|s| !s.hidden && theme.section(&s.kind))
             .collect();
         let waiting = waiting.cloned().unwrap_or(DirectChange {
             made_for: version,

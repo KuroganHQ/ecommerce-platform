@@ -51,8 +51,12 @@ static METHODS: LazyLock<Vec<Method>> = LazyLock::new(|| {
     ]
 });
 
+const COMPONENTS: &str = "components";
+const GUIDE: &str = include_str!("components.md");
+
 pub fn methods() -> Vec<&'static str> {
-    METHODS.iter().map(|m| m.name).collect()
+    let methods = METHODS.iter().map(|m| m.name);
+    methods.chain([COMPONENTS]).collect()
 }
 
 pub fn describe(asked: &[String]) -> Value {
@@ -62,7 +66,11 @@ pub fn describe(asked: &[String]) -> Value {
         returned.insert(method.name, &method.returns);
         types.extend(&method.types);
     }
-    json!({ "methods": returned, "types": types })
+    let mut said = json!({ "methods": returned, "types": types });
+    if asked.iter().any(|a| a == COMPONENTS) {
+        said[COMPONENTS] = json!(GUIDE);
+    }
+    said
 }
 
 fn type_text(schema: &Value) -> String {
@@ -130,6 +138,17 @@ fn type_text(schema: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_guide_to_components_shows_an_example_that_the_build_takes() {
+        assert!(describe(&["home".into()]).get(COMPONENTS).is_none());
+        let said = describe(&[COMPONENTS.into()]);
+        let guide = said[COMPONENTS].as_str().unwrap();
+        let (_, rest) = guide.split_once("```json\n").unwrap();
+        let (example, _) = rest.split_once("```").unwrap();
+        let example = serde_json::from_str(example).unwrap();
+        crate::components::parse("opening-hours", &example).unwrap();
+    }
 
     const SDK: &str = include_str!("../../../../../packages/storefront-sdk/src/server.ts");
     const SDK_TYPES: &str = include_str!("../../../../../packages/storefront-sdk/src/types.ts");

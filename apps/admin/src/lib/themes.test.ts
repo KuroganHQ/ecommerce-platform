@@ -6,6 +6,7 @@ import {
   builtVersions,
   chainSteps,
   colorSections,
+  componentsPage,
   diffLines,
   hexOf,
   isPagePath,
@@ -25,6 +26,12 @@ import {
   tokenGroups,
   waitingVersion,
 } from "./themes.ts";
+
+test("knows the pages that show the components of a theme", () => {
+  expect(componentsPage("/#components-2")).toBe("2");
+  expect(componentsPage("/")).toBeUndefined();
+  expect(componentsPage("/p/components-2")).toBeUndefined();
+});
 
 test("parses the builder report defensively", () => {
   const r = parseReport({

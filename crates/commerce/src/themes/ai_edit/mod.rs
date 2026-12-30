@@ -1372,7 +1372,19 @@ impl Agent<'_> {
                 && p.ends_with(".spec.ts")
                 && self.started_from.get(p) != Some(b)
         });
-        if !has_check {
+        let changed = |(p, b): &(&String, &Vec<u8>)| self.started_from.get(*p) != Some(*b);
+        let gone = self
+            .started_from
+            .keys()
+            .filter(|p| !self.files.contains_key(*p));
+        let mut touched = self
+            .files
+            .iter()
+            .filter(changed)
+            .map(|(p, _)| p)
+            .chain(gone);
+        let only_components = touched.all(|p| p.starts_with(tools::COMPONENTS_DIR));
+        if !has_check && !only_components {
             return Some(tools::Outcome::err(
                 "write a functional check for this change at checks/<name>.spec.ts first",
             ));

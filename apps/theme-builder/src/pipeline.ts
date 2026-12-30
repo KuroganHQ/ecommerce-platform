@@ -9,7 +9,16 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { verifyArtifact } from "@platform/theme-kit";
-import { advise, BUDGET, type HomeText, judge, type PageResult } from "@platform/theme-kit/budget";
+import {
+  advise,
+  BUDGET,
+  type ComponentsPage,
+  componentsPageOf,
+  componentsPath,
+  type HomeText,
+  judge,
+  type PageResult,
+} from "@platform/theme-kit/budget";
 import type { Docker, SandboxSpec, StepResult } from "./docker.ts";
 
 export const SCREENSHOTS = [
@@ -38,6 +47,7 @@ export interface CheckSpec {
   preview_token: string;
   home_token: string;
   home_texts: HomeText[];
+  components: ComponentsPage[];
   pages: string[];
   nothing_for_sale: boolean;
 }
@@ -247,19 +257,24 @@ export async function quickCheck(
   }
 }
 
-const isFullestHome = (page: string) => page === "/";
+const atLimits = (page: string) => {
+  if (page === "/") return " (home page with every section at its limits)";
+  return componentsPageOf(page) === undefined
+    ? ""
+    : " (home page with components of the theme at their limits)";
+};
 
 const speedOf = (r: PageResult) => ({
   lcp_ms: Math.round(r.lcpMs),
   tbt_ms: Math.round(r.tbtMs),
   cls: r.cls,
-  ...(!isFullestHome(r.path) && advise(r).length
-    ? { missed_lcp_target_ms: BUDGET.lcpTargetMs }
-    : {}),
+  ...(!atLimits(r.path) && advise(r).length ? { missed_lcp_target_ms: BUDGET.lcpTargetMs } : {}),
 });
 
 const budgetFailure = (page: string, failure: string) =>
-  `budget ${page}: ${failure}${isFullestHome(page) ? " (home page with every section at its limits)" : ""}`;
+  `budget ${page}: ${failure}${atLimits(page)}`;
+
+const componentPages = (check: CheckSpec) => check.components.map((_, i) => componentsPath(i));
 
 export async function runPipeline(cfg: PipelineConfig, tenant: string, revision: string) {
   const log = cfg.log ?? ((e) => console.log(JSON.stringify(e)));
@@ -300,6 +315,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
   const fail = (m: string) => report.failures.push(m);
 
   const browserChecks = async (check: CheckSpec, lighthouse: "run" | "skip" | "only") => {
+    await writeFile(path.join(dir, "in/components.json"), JSON.stringify(check.components));
     const c = await step({
       step: "check",
       env: {
@@ -317,7 +333,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         HOME: "/tmp",
       },
       network: cfg.checkNetwork,
-      mounts: [{ target: "/out", subpath: `${job}/out/check` }],
+      mounts: [inMount(job), { target: "/out", subpath: `${job}/out/check` }],
       memoryBytes: 3 * GiB,
       cpus: 2,
       pids: 1024,
@@ -342,7 +358,8 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
         })
       : {};
     const measuredPaths = new Set(results.map((r) => r.path));
-    for (const p of check.pages) if (!measuredPaths.has(p)) fail(`budget: ${p} was not measured`);
+    for (const p of [...check.pages, ...componentPages(check)])
+      if (!measuredPaths.has(p)) fail(`budget: ${p} was not measured`);
     if (!parsed.measure?.ok)
       fail(
         `budget: the measurement did not finish (${parsed.measure?.log.slice(-400) ?? "no report"})`,
@@ -356,7 +373,10 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
       const pages = (budget?.pages ?? []) as { path: string; failures: string[] }[];
       if (!pages.length) fail("budget: the fast check measured no page");
       const { c, results, timings } = await browserChecks(
-        { ...full.preview, pages: pages.map((p) => p.path) },
+        {
+          ...full.preview,
+          pages: pages.map((p) => p.path).filter((p) => componentsPageOf(p) === undefined),
+        },
         "only",
       );
       for (const r of results) {
@@ -459,7 +479,7 @@ export async function runPipeline(cfg: PipelineConfig, tenant: string, revision:
       name: "budget",
       status:
         results.length &&
-        check.pages.every((p) => measuredPaths.has(p)) &&
+        [...check.pages, ...componentPages(check)].every((p) => measuredPaths.has(p)) &&
         pages.every((p) => p.failures.length === 0)
           ? "passed"
           : "failed",

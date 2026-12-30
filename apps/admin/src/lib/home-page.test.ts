@@ -93,6 +93,12 @@ describe("home page sections", () => {
       source,
     })),
     { id: "for-you", type: "for_you" as const },
+    {
+      id: "s-logos",
+      type: "component" as const,
+      component: "logo-strip",
+      settings: { heading: { cs: "Značky" }, later: 5 },
+    },
     { id: "home-blog", type: "blog" as const },
   ])("keeps a saved section as it is: $id", (section) => {
     expect(sectionInput(sectionForm(section))).toEqual(section);
@@ -125,6 +131,11 @@ describe("home page sections", () => {
   it.each([
     ["s-a.text.sk", { section: "s-a", field: "text", locale: "sk" }],
     ["s-a.markets", { section: "s-a", field: "markets" }],
+    ["s-a.logos.2.image", { section: "s-a", field: "logos.2.image" }],
+    [
+      "s-a.logos.0.image.alt.pt-BR",
+      { section: "s-a", field: "logos.0.image.alt", locale: "pt-BR" },
+    ],
     ["s-f", { section: "s-f" }],
   ])("reads where a refusal belongs from %s", (field, place) => {
     expect(refusedPlace(new ApiError(422, "invalid_home", "", field))).toEqual(place);

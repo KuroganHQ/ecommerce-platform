@@ -54,6 +54,7 @@ The theme decides how a home page section looks; the shop owns what it says. Sta
 
 - A section file `src/sections/<type>.astro` shows what its `section` prop carries. Never write a section's text, link or picture into the theme, and never leave one out: the next edit in the admin would not show.
 - A request to change the text, picture, order or number of sections, or to hide one, is not a theme change. Make no change for it and tell the merchant where to do it.
+- A new kind of section is a component in `src/sections/custom/`: ask `page_data` for `components` first.
 - Section files cannot be deleted. Keep the loop over `home.sections` in `src/pages/index.astro`.
 - The checks measure the home page with every section at its limits: 12 sections, the longest texts, 24 product cards, heavy pictures. They fail when a text or a button of a section is missing from it. `run_checks` pictures show the shop's own home page.
 
@@ -87,7 +88,7 @@ test("size guide opens from the product page", async ({ page }) => {
 # Theme map (default theme; a merchant's copy may differ)
 
 - `src/layouts/Base.astro`: `<head>` (SEO, LCP preload, font preload if the theme has one), skip link, header, main, footer, consent banner, RUM.
-- `src/pages/`: `index.astro` (home: loops over the sections of the page data, each rendered by `src/sections/<type>.astro`), `c/[...slug].astro` (category), `p/[slug].astro` (product), `search.astro`, `pages/[slug].astro`, `blog/`, `404.astro`. All of these routes are required.
+- `src/pages/`: `index.astro` (home), `c/[...slug].astro` (category), `p/[slug].astro` (product), `search.astro`, `pages/[slug].astro`, `blog/`, `404.astro`. All of these routes are required.
 - `src/components/`: server-rendered parts (Footer, ProductGrid, Facets, ProductDetails, TrustRow, Breadcrumbs, RecommendationSlot, Prose, Icon).
 - `src/variants/<part>/`: how this shop's theme lays out the header, product card, product page top (`gallery`), home sections and listing. `files` has only the variants it shows; edit those, not the component or section file that picks them. Choosing another theme is not a theme change: staff do it under Online store > Theme.
 - `src/islands/`: SearchBox, MiniCart/CartDrawer, BuyBox, Gallery, FacetForm, RecentlyViewed, ForYou, Sheets, Rum.

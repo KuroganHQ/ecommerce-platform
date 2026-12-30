@@ -91,6 +91,7 @@ const CREDENTIAL_HEADERS = [
   "x-experiment",
   "x-preview-token",
   "x-shop-origin",
+  "x-theme-artifact",
 ];
 
 // Encoded separators/dots would let a path smuggle segments past the allowlist.
@@ -209,6 +210,7 @@ export function restrictedBinding(opts: {
       "x-market": ctx.site.market_id,
       "x-locale": ctx.site.locale,
       "x-storefront-token": ctx.site.storefront_token,
+      "x-theme-artifact": ctx.artifactId,
     });
     if (ctx.cartToken) headers.set("x-cart-token", ctx.cartToken);
     if (ctx.linkGrant) headers.set("x-link-grant", ctx.linkGrant);

@@ -191,6 +191,8 @@ async function checkStep() {
       required("HOME_COOKIE"),
       "--home-texts",
       required("HOME_TEXTS"),
+      "--components",
+      "/in/components.json",
       "--out",
       "/out/report.json",
       "--no-fail",

@@ -155,6 +155,7 @@ pub struct Context {
     /// The exact shop origin the edge served (`X-Shop-Origin`); `None` outside storefront
     /// requests, where checkout capability operations fail closed.
     pub origin: Option<crate::checkout_access::ShopOrigin>,
+    pub artifact: Option<String>,
 }
 
 /// The checkout origin (A1) of a shop base URL: `http://demo.localhost:8080` →
@@ -400,6 +401,7 @@ pub async fn context(
         account_base,
         now,
         origin: None,
+        artifact: None,
     })
 }
 
@@ -577,6 +579,7 @@ mod tests {
             markets,
             now: Utc::now(),
             origin: None,
+            artifact: None,
         }
     }
 

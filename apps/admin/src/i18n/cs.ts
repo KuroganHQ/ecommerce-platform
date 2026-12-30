@@ -2097,6 +2097,7 @@ export const cs: Dictionary = {
       budgetShort: "Přístupnost a velikost skriptů",
     },
     measured: "Zobrazit naměřené hodnoty",
+    componentsPage: "Vlastní sekce vzhledu se vším vyplněným, stránka {{page}}",
     shots: {
       "home-mobile": "Úvodní stránka na telefonu",
       "home-desktop": "Úvodní stránka na počítači",
@@ -6281,6 +6282,22 @@ export const cs: Dictionary = {
       missingBody: "Patří jinému obchodu, nebo je mezi staršími.",
     },
   },
+  components: {
+    needed: "Je potřeba vyplnit, jinak se sekce neukáže.",
+    neededInItem: "Je potřeba vyplnit, jinak se tato položka neukáže.",
+    lines: "Každý řádek je jeden odstavec, nejvýše {{max}}.",
+    describeLink:
+      "Je potřeba vyplnit, protože obrázek je odkaz: napište, čí je to logo nebo kam vede.",
+    tooMany: "Odeberte {{extra}}, vejde se jich sem nejvýše {{max}}.",
+    linkHint: "Stránka vašeho obchodu, například /c/tricka, nebo celá adresa s https://.",
+    numberRange: "Celé číslo od {{min}} do {{max}}.",
+    listHint: "{{used}} z nejvýše {{max}}.",
+    emptyItem: "Zatím nevyplněno",
+    add: "Přidat další",
+    addTo: "Přidat další: {{name}}",
+    moved: "{{name}}: přesunuto. V seznamu je {{count}}.",
+    removed: "{{name}}: odebráno.",
+  },
   homePage: {
     pageTitle: "Úvodní stránka",
     intro: "První, co zákazníci uvidí. Změny se ukládají samy a v obchodě jsou, až je zveřejníte.",
@@ -6385,6 +6402,7 @@ export const cs: Dictionary = {
       collection_closed: "neukáže se, kolekce teď neběží.",
       no_posts: "neukáže se, nejsou tu žádné články.",
       picks_too_high: "neukáže se, nad ní musí být dvě sekce.",
+      incomplete: "se neukazuje, chybí v ní něco, co potřebuje.",
     },
     saving: "Ukládá se…",
     savedDraft: "Návrh je uložený. Zákazníci ho zatím nevidí.",
