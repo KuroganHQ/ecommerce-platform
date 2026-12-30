@@ -27,14 +27,14 @@ Click **Check**, then **Save as a version**. When the version is ready, publish 
 
 ## 3. Add it to the home page
 
-Go to **Online store → Home page** and click **Add section**. Choose **Opening hours**, write a heading, add a day and publish the home page.
+Go to **Online store → Home page** and click **Add section**. Choose **Opening hours**. In a Czech admin it is **Otevírací doba**, the Czech `name` from your file. Write a heading, add a day and fill in both **Day** and **Hours**: the section shows only when one day has both. Then publish the home page.
 
 ## The .json file
 
 | Field | Holds |
 |---|---|
-| `name` | The name in the admin, a text for each language, at most 60 characters. `en` is required and stands in for a missing one |
-| `description` | A short text for the person who chooses a section, at most 200 characters. You can leave it out |
+| `name` | The name in the admin, `{ "en": "...", "cs": "..." }`, at most 60 characters each. `en` is required and stands in for a missing language |
+| `description` | A short text for the person who chooses a section, by language like `name`, at most 200 characters. You can leave it out |
 | `category` | {{categories}} |
 | `settings` | What the shop fills in, in the order of the form |
 
@@ -42,13 +42,16 @@ The name of both files is the key of the component: 2 to 40 of `a-z`, `0-9` and 
 
 ## Settings
 
-Every setting has an `id`, a `type` and a `label`. The `id` has 1 to 32 of `a-z`, `0-9` and `_` and starts with a letter. Two letters alone are refused, because they are the short name of a language. So is an `id` that ends with `_html`.
+Every setting has an `id`, a `type` and a `label`. The `label` is a text by language like `name`, at most 60 characters. The `id` has 1 to 32 of `a-z`, `0-9` and `_` and starts with a letter. Exactly two characters are refused, `h1` too, because languages have such short names. So is an `id` that ends with `_html`.
 
 {{settings}}
 
+- `options` and `default` of a `select`, `min`, `max` and `default` of a `number` and `item` of a `list` have to be there. You can leave out the others.
+- An option is `{ "value": "left", "label": { "en": "Left" } }`.
 - `"required": true` means that the section does not show without a value. In a list, the item does not show.
 - `select`, `toggle` and `number` always have a value. `multiline`, `products` and `list` are an empty list when nothing is filled in. Any other setting that is not required can be missing: leave its markup out, as the sample does with the heading.
-- The types come from your `.json` file. A wrong name in the `.astro` file is a problem in **Check**.
+- `Image`, `ProductCard` and `ComponentProps` are types. With `type Props = ComponentProps<"opening-hours">`, as in the sample, **Check** finds a setting that your `.json` file does not have.
+- A category without a picture has `image: null`.
 - Where a picture and a `url` stand together without a text, the picture is all that the link has. The form then asks for a description of the picture.
 
 ## Limits
@@ -65,7 +68,7 @@ A list cannot hold another list.
 ## Rules for the .astro file
 
 - Take every text from a setting. A text in the `.astro` file has one language, and the shop cannot change it.
-- Show every setting. The checks fill in everything up to its limit. They fail when the component shows nothing, leaves out a text, a product, a link or the description of a picture, or when a button is not a link.
+- Show every setting. The checks fill in everything up to its limit. They fail when the component shows nothing, or leaves out a text, the name of a product, an address or the description of a picture. The label of a `button` has to be in a link that can be seen. For a `url` it is enough that the address is somewhere, so look in the preview whether it is a link.
 - Start with `container-shop`. `src/sections/component.astro` puts your component into a `<section>` and keeps the distance to the sections around it. Do not change how it does that.
 - Use `h2` for the heading of the section, or `SectionHeading`, and `h3` inside.
 - Build the `id` of your own elements from `id`: the same component can be on the page twice.

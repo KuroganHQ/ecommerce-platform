@@ -86,13 +86,57 @@ describe("the sample component", () => {
   });
 });
 
+describe("the chapters on themes", () => {
+  it("name every rule that Check can report, also those of the builder", () => {
+    for (const rule of ["foreign-fetch", "set-html", "required-section", "content-config"])
+      expect(page("themes/checks")).toContain(`| \`${rule}\` |`);
+  });
+
+  it("give the types that the theme gets", () => {
+    const text = page("themes/components");
+    expect(text).toContain("`{ label: string, href: string }`");
+    expect(text).toContain("`{ label: string, href: string, image?: Image \\| null }`");
+  });
+
+  it("describe a component as the platform reads it", () => {
+    const label = { en: "Title" };
+    const takes = (setting: object, more: object = {}) => {
+      const settings = [{ id: "title", type: "text", label, ...setting }];
+      try {
+        parseComponent("note", { name: label, category: "text", settings, ...more });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(takes({})).toBe(true);
+    expect(takes({ label: "Title" })).toBe(false);
+    expect(takes({}, { description: "A note" })).toBe(false);
+    expect(takes({ id: "h1" })).toBe(false);
+    expect(takes({ id: "h" })).toBe(true);
+    expect(takes({ type: "list" })).toBe(false);
+    expect(takes({ type: "list", item: [] })).toBe(false);
+    expect(takes({ type: "number", min: 1, max: 5 })).toBe(false);
+    expect(takes({ type: "toggle" })).toBe(true);
+    const options = [
+      { value: "left", label },
+      { value: "right", label },
+    ];
+    expect(takes({ type: "select", options })).toBe(false);
+    expect(takes({ type: "select", options, default: "left" })).toBe(true);
+    const text = page("themes/components");
+    expect(text).toContain("Exactly two characters are refused");
+    expect(text).toContain("`item` (1 to 8 settings)");
+  });
+});
+
 describe("the image", () => {
   it("copies every file of the platform that the docs are made from", () => {
     const read = readFileSync(path.join(import.meta.dirname, "../scripts/facts.ts"), "utf8");
     const dockerfile = readFileSync(path.join(import.meta.dirname, "../Dockerfile"), "utf8");
-    const files = [...read.matchAll(/"((?:crates|packages|themes|examples)\/[^"]+)"/g)].map(
-      ([, f]) => f,
-    );
+    const files = [
+      ...read.matchAll(/"((?:crates|packages|themes|examples|apps)\/[^"]+|openapi[^"]*)"/g),
+    ].map(([, f]) => f);
     expect(files.length).toBeGreaterThan(5);
     for (const file of [...files, "packages/theme-kit/src"]) expect(dockerfile).toContain(file);
   });
@@ -208,6 +252,12 @@ describe("the reference", () => {
       const schema = ok?.[1].content?.["application/json"]?.schema ?? {};
       expect(schemaProblems(schema, sampleAnswer(route, schema), route.path)).toEqual([]);
     }
+  });
+
+  it("shows files of a theme with the size of their text", () => {
+    const { items } = answers.theme_code as { items: { size: number; text: string | null }[] };
+    const texts = items.filter((f) => f.text !== null);
+    expect(texts.map((f) => Buffer.byteLength(f.text ?? ""))).toEqual(texts.map((f) => f.size));
   });
 
   it("says which files a change of the code cannot delete", () => {

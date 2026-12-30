@@ -11,33 +11,41 @@ A version can be published only after it passed the checks. They exist so that a
 
 {{rules}}
 
-`set:html` is allowed only for `description_html` and `content_html`, which the platform cleaned, and for `jsonLd()`.
+When it finds none of them, **Check** also looks at the types.
 
-These files have to stay. You can change what is in them:
+### Files that have to stay
 
-- {{requiredRoutes}}
-- {{requiredSections}}
-- `src/sections/component.astro`, when the theme has components
+You can change what is in them:
 
-When there is nothing of this kind, **Check** also looks at the types.
+- every theme: {{requiredRoutes}}
+- a theme with files in `src/sections/`: {{requiredSections}}
+- a theme with components: `src/sections/component.astro`
 
 ## How fast it has to be
 
-The platform opens the home page, a category and a product in a real browser that behaves like a phone on a slow network. Each page has to stay within these limits:
+The platform opens these pages in a real browser that behaves like a phone on a slow network:
+
+- a home page with samples: every kind of section, filled up to its limits. It is not the home page that the shop has now
+- pages with your [components](/themes/components/), also filled up to their limits
+- a category of the shop and a product in it. A shop with nothing to sell skips them
+
+Each page has to stay within these limits:
 
 {{budget}}
 
-A shop without a category or a product to open is measured on the pages it has. When only colours, fonts or corners change, a shorter check is enough.
+The JavaScript is counted twice: once as it is, and once with the small script by which the platform measures the visits of those who agreed. Both have to fit.
+
+Colours, fonts and corners that the shop changes in the admin without code make no version. The platform only checks the values and the contrast. The same change in `theme.tokens.json` makes a version, which goes through everything on this page.
 
 ## What else is tried
 
-- A visitor opens a category and a product, puts the product into the cart and goes on to the checkout. A shop with nothing to sell skips this.
-- Every [component](/themes/components/) is shown with its settings filled in up to their limits.
-- Your own tests in `checks/` run too.
+- A visitor opens a category and a product, puts the product into the cart and clicks through to the checkout. A preview has no real checkout, only a page that says so, and there the test ends. A shop with nothing to sell skips this.
+- Every component has to show what was filled in.
+- Your own tests run too. Put them directly into `checks/` and name them with letters, digits, `_` and `-`, for example `footer-mobile.spec.ts`. A test called `footer.mobile.spec.ts` or in a folder inside `checks/` does not run.
 
 ## When a version did not pass
 
-Click **Show why** at the version, or choose **Show the checks** in **Version history**. You see the page and the number.
+Click **Show why** at the version. In **Version history** it is among the actions of the version. The report says what is wrong and on which page. **Show measured values** has the numbers of every page, when the version got as far as the measuring.
 
 | It says | Usually helps |
 |---|---|
@@ -47,5 +55,6 @@ Click **Show why** at the version, or choose **Show the checks** in **Version hi
 | `axe: ...` | A label, a better contrast, or the right order of headings. The name is a rule of [axe](https://dequeuniversity.com/rules/axe/) |
 | `third-party origins` | Put the file into `public/` |
 | `... storefront calls per render` | Do not ask for data in a loop |
+| `the component ... does not show ...` | Show that setting in the `.astro` file |
 
 At most {{themes.builds}} versions of a shop are built and checked at a time. While they are, a new one is refused with `409 builds_in_progress`. A push from GitHub waits instead.

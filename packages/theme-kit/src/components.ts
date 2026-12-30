@@ -229,7 +229,7 @@ export async function readComponents(
 
 const quoted = (s: string) => JSON.stringify(s);
 
-const TS_TYPE: Record<Exclude<SettingType, "select" | "list">, string> = {
+export const TS_TYPE: Record<Exclude<SettingType, "select" | "list">, string> = {
   text: "string",
   multiline: "string[]",
   rich_text: "{ content_html: string }",

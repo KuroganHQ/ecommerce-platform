@@ -15,9 +15,12 @@ description: The files of a theme, where its data comes from, and how to send a 
 | `src/styles/global.css` | Tailwind and the shared classes: `container-shop`, `btn`, `chip` and others |
 | `theme.tokens.json` | colours, fonts and corners |
 | `public/` | files that are sent as they are |
-| `checks/` | your own browser tests, `<name>.spec.ts` |
+| `checks/` | [your own browser tests](/themes/checks/#what-else-is-tried) |
 
-`package.json`, `astro.config.mjs`, `tsconfig.json` and the two files in `src/theme/` belong to the platform. You can read them, not change them. A theme cannot have packages of its own.
+## Files of the platform
+
+- `package.json`, `astro.config.mjs` and `tsconfig.json`: the platform always builds with its own. You can leave them out of a repository or an archive. If they are there, they have to be the same as the platform's. Only the `name` in `package.json` can differ. So a theme cannot have packages of its own.
+- `src/theme/presets.json` and `src/theme/active.json`: the ready-made themes and the chosen one. You cannot change them in the code editor, nor when you save single files over the API. From GitHub or in an archive they can change, and the checks look whether they are right.
 
 ## Colours, fonts and corners
 
@@ -40,9 +43,9 @@ const [shop, home] = await Promise.all([sf.shop(), sf.home()]);
 
 The others are `category`, `product`, `search`, `suggest`, `cms`, `blog`, `blogPost` and `recommendations`. The answer is already in the right language, market and currency. A theme has no other source of data and no access to other sites.
 
-- Show an address from the data as it is. Build your own with `href("/search")` from `src/lib/i18n.ts`.
+- Show an address from the data as it is. For your own, import `i18n` from `src/lib/i18n.ts` and write `const { href } = i18n(shop)`. Then `href("/search")` is right in every language.
 - Show a struck-through price only when the data has `reference_price`. The law says which price that may be, and the platform works it out.
-- Do not store anything on the visitor's device. The consent of the visitor is the platform's job.
+- To keep something on the visitor's device, use `consentStorage("personalization")` from `@platform/storefront-sdk/client`. It keeps nothing until the visitor agrees, and deletes it when they change their mind. See `src/islands/RecentlyViewedList.tsx`.
 
 ## Send an archive
 
@@ -56,11 +59,11 @@ curl "$API/admin/v1/themes/revisions/upload" \
   --data-binary @theme.tar.gz
 ```
 
-The answer is the new version. Read it again until its `status` is `ready` or `failed`:
+Take the `id` from the answer. Then ask for the version until `revision.status` is `ready` or `failed`:
 
 ```bash
-curl "$API/admin/v1/themes/revisions/REVISION_ID" \
-  -H "Authorization: Bearer $KEY"
+curl -s "$API/admin/v1/themes/revisions/REVISION_ID" \
+  -H "Authorization: Bearer $KEY" | jq -r .revision.status
 ```
 
 To start from what the shop has, [read the files of a version](/reference/themes/#read-the-files-of-a-version).

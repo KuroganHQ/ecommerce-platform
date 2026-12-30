@@ -2,7 +2,7 @@
 FROM node:24.21.0-alpine AS build
 WORKDIR /repo
 RUN corepack enable
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml openapi.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml openapi.json openapi.storefront.json ./
 COPY packages/config/package.json packages/config/
 COPY apps/docs/package.json apps/docs/
 RUN pnpm install --frozen-lockfile --filter "@platform/docs..."
@@ -30,6 +30,8 @@ COPY --parents \
   crates/commerce/src/themes/code.rs \
   crates/commerce/src/themes/files.rs \
   packages/theme-kit/src \
+  apps/theme-builder/src \
+  themes/conversion/tsconfig.json \
   ./
 COPY apps/docs apps/docs
 ARG DOCS_ORIGIN

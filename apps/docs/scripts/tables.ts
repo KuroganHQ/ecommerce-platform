@@ -2,14 +2,25 @@ import { BUDGET } from "../../../packages/theme-kit/src/budget.ts";
 import {
   CATEGORIES,
   FIELDS,
+  MAX_ITEM_SETTINGS,
   MAX_NUMBER,
   MAX_OPTIONS,
   MOST,
   type SettingType,
+  TS_TYPE,
   TYPES,
 } from "../../../packages/theme-kit/src/components.ts";
-import { BASELINE_SECTIONS, REQUIRED_ROUTES, RULES } from "../../../packages/theme-kit/src/lint.ts";
-import { bodyLimit, events, limits, mediaTypes, personalData, sharedErrors } from "./facts.ts";
+import { BASELINE_SECTIONS, REQUIRED_ROUTES } from "../../../packages/theme-kit/src/lint.ts";
+import {
+  bodyLimit,
+  events,
+  fieldsOf,
+  limits,
+  mediaTypes,
+  personalData,
+  ruleNames,
+  sharedErrors,
+} from "./facts.ts";
 import { bodyOf, exchange, repeatable, routes, scopes } from "./reference.ts";
 
 function rows(names: string[], words: Record<string, string>, what: string): [string, string][] {
@@ -153,48 +164,50 @@ export const personalList = () =>
 
 const listed = (names: readonly string[]) => names.map((n) => `\`${n}\``).join(", ");
 
-const TYPE_WORDS: Record<SettingType, [fills: string, gets: string]> = {
-  text: ["One line for each language", "`string`"],
+const TYPE_WORDS: Record<SettingType, [fills: string, use?: string]> = {
+  text: ["One line for each language"],
   multiline: [
     `Plain text for each language, at most ${limits["components.lines"]} lines`,
-    "`string[]`, one for each line",
+    "one for each line",
   ],
   rich_text: [
     `Formatted text for each language, at most ${limits["components.html"]} characters with its HTML`,
-    "`{ content_html }`, show it with `Prose`",
+    "show it with `Prose`",
   ],
   image: [
     "A picture, and a description or a note that it is only decoration",
-    "`Image`, show it with `imageAttrs()`",
+    "show it with `imageAttrs()`",
   ],
-  url: ["A page of the shop, or an `https:`, `mailto:` or `tel:` address", "`string`"],
+  url: ["A page of the shop, or an `https:`, `mailto:` or `tel:` address"],
   button: [
     `A label for each language, at most ${limits["components.button"]} characters, and an address`,
-    "`{ label, href }`",
   ],
   select: [`One of 2 to ${MAX_OPTIONS} options`, "the chosen `value`"],
-  toggle: ["On or off", "`boolean`"],
+  toggle: ["On or off"],
   number: [
     `A whole number from your \`min\` to your \`max\`, both within ${MAX_NUMBER} below and above zero`,
-    "`number`",
   ],
-  products: [
-    "Products",
-    "`ProductCard[]`, those that can be bought now. Show them with `ProductGrid`",
-  ],
-  category: ["A category of the shop", "`{ label, href, image }`"],
+  products: ["Products", "those that can be bought now. Show them with `ProductGrid`"],
+  category: ["A category of the shop"],
   list: ["Items with settings of their own", "an array of objects"],
 };
+const SPELLED_OUT = ["Link", "CategoryTile"];
+
+function ownField(type: SettingType, field: string): string {
+  if (field === "item") return `\`item\` (1 to ${MAX_ITEM_SETTINGS} settings)`;
+  if (field !== "max" || !MOST[type]) return `\`${field}\``;
+  const unit = type === "text" || type === "multiline" ? " characters" : "";
+  return `\`max\` (at most ${MOST[type]}${unit})`;
+}
 
 export function settingTable(): string {
   const body = TYPES.map((type) => {
-    const [fills, gets] = TYPE_WORDS[type];
-    const own = FIELDS[type].map((f) =>
-      f === "max" && MOST[type]
-        ? `\`max\` (at most ${MOST[type]}${type === "text" || type === "multiline" ? " characters" : ""})`
-        : `\`${f}\``,
-    );
-    return `| \`${type}\` | ${fills} | ${own.join(", ")} | ${gets} |`;
+    const [fills, use] = TYPE_WORDS[type];
+    const code = type === "select" || type === "list" ? undefined : TS_TYPE[type];
+    const spelled = code && SPELLED_OUT.includes(code) ? fieldsOf(code) : code;
+    const gets = [spelled && `\`${spelled.replaceAll("|", "\\|")}\``, use].filter(Boolean);
+    const own = FIELDS[type].map((field) => ownField(type, field));
+    return `| \`${type}\` | ${fills} | ${own.join(", ")} | ${gets.join(", ")} |`;
   });
   return [
     "| Type | What the shop fills in | Its own fields | What your file gets |",
@@ -218,12 +231,24 @@ const RULE_WORDS: Record<string, string> = {
   "cloudflare-env": "`cloudflare:` modules, except `cloudflare:workers`",
   "client-visible": "`client:visible`. Use `client:idle`",
   "cookie-access": "`document.cookie`. The platform looks after consent",
+  "set-html":
+    "`set:html` with anything else than `description_html` or `content_html`, which the platform cleaned, or `jsonLd()`",
+  "required-route": "A page that has to stay is missing",
+  "required-section": "A section that has to stay is missing",
+  tokens: "`theme.tokens.json` is missing or has a wrong value",
+  component: "The two files of a [component](/themes/components/) are not right",
+  presets:
+    "A layout or a picture that a ready-made theme needs is missing, or a file in `src/theme/` is wrong",
+  "locked-deps": "`package.json` differs from the platform's in more than its `name`",
+  "locked-files": "`astro.config.mjs` or `tsconfig.json` differs from the platform's",
+  "content-config": "A content collection of Astro. Data comes from `@platform/storefront-sdk`",
 };
 
 export function ruleTable(): string {
-  const names = RULES.map((r) => r.id);
-  const body = rows(names, RULE_WORDS, "theme rule").map(([id, text]) => `| \`${id}\` | ${text} |`);
-  return ["| Rule | Not allowed |", "|---|---|", ...body].join("\n");
+  const body = rows(ruleNames(), RULE_WORDS, "theme rule").map(
+    ([id, text]) => `| \`${id}\` | ${text} |`,
+  );
+  return ["| Rule | What it finds |", "|---|---|", ...body].join("\n");
 }
 
 export function budgetTable(): string {

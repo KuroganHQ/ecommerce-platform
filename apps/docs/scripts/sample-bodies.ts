@@ -1,3 +1,5 @@
+import { tsconfig } from "./facts.ts";
+
 const category = { translations: [{ locale: "cs", name: "Trička", slug: "tricka" }] };
 const collection = { kind: "manual", name: "Summer picks", product_ids: ["PRODUCT_ID"] };
 const coupon = { code: "SUMMER10", discount: { type: "percent", basis_points: 1000 } };
@@ -142,11 +144,11 @@ export const answers: Record<string, object> = {
         digest: "9f2b1c4e7a60d3851b0c9e2f4a7d6853c1e0b9f8a7d6c5b4a39281706f5e4d3c",
       },
       {
-        path: "package.json",
-        size: 679,
+        path: "tsconfig.json",
+        size: Buffer.byteLength(tsconfig),
         locked: true,
         unused: false,
-        text: "{ ... }",
+        text: tsconfig,
         digest: null,
       },
     ],
