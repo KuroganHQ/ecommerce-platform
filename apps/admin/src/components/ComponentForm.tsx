@@ -363,7 +363,7 @@ function NumberField(props: {
       <TextField
         type="number"
         label={props.label}
-        description={range()}
+        description={wrong() || props.error ? undefined : range()}
         error={wrong() ? range() : props.error}
         value={typed() ?? String(stored())}
         onChange={(text) => {
