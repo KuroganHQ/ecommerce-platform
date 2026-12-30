@@ -6677,7 +6677,6 @@ export const cs: Dictionary = {
     version: "Verze {{number}}",
     onlyText:
       "Na stránce zobrazuje jen nadpis a text. Vaše sekce zůstávají uložené. Aby je zákazníci viděli, vraťte se k základnímu vzhledu, nebo požádejte AI, ať je do vašeho vzhledu přidá.",
-    previewHidden: "Tuto stránku vidíte jen vy. V obchodě bude, až ji zveřejníte.",
     noTitle:
       "Stránka ještě nemá v tomto jazyce nadpis. Napište ho jako první, vznikne z něj i adresa stránky.",
     writeTitle: "Napsat nadpis",
@@ -6694,6 +6693,9 @@ export const cs: Dictionary = {
     publish: "Zveřejnit stránku",
     publishChanges: "Zveřejnit změny",
     published: "Stránka je zveřejněná.",
+    publishedLater: "Zákazníci stránku uvidí od {{date}}.",
+    previewHidden: "Tuto stránku vidíte jen vy. V obchodě bude, až ji zveřejníte.",
+    previewWaits: "Toto zákazníci uvidí od {{date}}.",
     onlyYou: "Uloženo. Dokud stránku nezveřejníte, vidíte ji jen vy.",
     waits: "Uloženo. Zákazníci stránku uvidí od {{date}}.",
     lost: "Poslední změna stránky se neuložila.",

@@ -32,8 +32,8 @@ export interface SectionDocument {
     draft: Sections & Pick<Schemas["HomeDraft"], "winner_since"> & { revision: Home["revision"] },
   ) => Promise<string>;
   discard: () => Promise<unknown>;
-  /** `draft` is null when only the page itself is not in the shop yet. */
-  publish: (draft: string | null, from?: string) => Promise<unknown>;
+  /** Says what happened. `draft` is null when only the page itself is not in the shop yet. */
+  publish: (draft: string | null, from?: string) => Promise<string>;
   versions: () => Promise<Version[]>;
   restore: (version: string) => Promise<unknown>;
   preview: (at: Schemas["HomePreview"]) => Promise<string>;
@@ -52,8 +52,9 @@ export interface SectionDocument {
   liveChanged: () => void;
   texts: () => {
     publish: string;
-    published: string;
     nothingToPublish: string;
+    /** What the preview shows while there is nothing to publish. */
+    seen: string;
     lost: string;
     theirsTitle: string;
   };

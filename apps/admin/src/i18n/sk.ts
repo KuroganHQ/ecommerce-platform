@@ -6701,7 +6701,6 @@ export const sk: Dictionary = {
     version: "Verzia {{number}}",
     onlyText:
       "Na stránke zobrazuje len nadpis a text. Vaše sekcie zostávajú uložené. Aby ich zákazníci videli, vráťte sa k základnému vzhľadu alebo požiadajte AI, aby ich do vášho vzhľadu pridala.",
-    previewHidden: "Túto stránku vidíte len vy. V obchode bude, keď ju zverejníte.",
     noTitle:
       "Stránka ešte nemá v tomto jazyku nadpis. Napíšte ho ako prvý, vznikne z neho aj adresa stránky.",
     writeTitle: "Napísať nadpis",
@@ -6717,6 +6716,9 @@ export const sk: Dictionary = {
     publish: "Zverejniť stránku",
     publishChanges: "Zverejniť zmeny",
     published: "Stránka je zverejnená.",
+    publishedLater: "Zákazníci stránku uvidia od {{date}}.",
+    previewHidden: "Túto stránku vidíte len vy. V obchode bude, keď ju zverejníte.",
+    previewWaits: "Toto zákazníci uvidia od {{date}}.",
     onlyYou: "Uložené. Kým stránku nezverejníte, vidíte ju len vy.",
     waits: "Uložené. Zákazníci stránku uvidia od {{date}}.",
     lost: "Posledná zmena stránky sa neuložila.",

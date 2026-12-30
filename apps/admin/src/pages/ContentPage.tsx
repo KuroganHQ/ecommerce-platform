@@ -106,6 +106,9 @@ function PageOfSections(props: { start: Page }) {
       await unsavedTitle?.();
       const url = "/admin/v1/pages/{id}/sections/publish";
       await unwrap(api.POST(url, { params, body: { draft, from } }));
+      return from
+        ? t("pageEditor.publishedLater", { date: formatDateTime(from) })
+        : t("pageEditor.published");
     },
     versions: async () => {
       const url = "/admin/v1/pages/{id}/sections/versions";
@@ -126,17 +129,23 @@ function PageOfSections(props: { start: Page }) {
       if (place.kind === "section") return { kind: "home" };
       if (place.kind !== "page" || !Object.values(by("slug")).includes(place.slug ?? ""))
         return place;
-      if (place.section)
-        return { kind: "section", id: place.section, part: place.at, block: place.block };
-      openTitle(locale);
-      return undefined;
+      if (!place.section && place.part === "title") {
+        openTitle(locale);
+        return undefined;
+      }
+      const { section: id = "page-text", at: part, block } = place;
+      return { kind: "section", id, part, block };
     },
     notInShop: () => page().status !== "published",
     titleFor: (locale) => (by("title")[locale] ? undefined : () => openTitle(locale)),
     liveChanged: () => void changed(),
     texts: () => ({
       publish: t(state() === "draft" ? "pageEditor.publish" : "pageEditor.publishChanges"),
-      published: t("pageEditor.published"),
+      seen: {
+        draft: t("pageEditor.previewHidden"),
+        scheduled: t("pageEditor.previewWaits", { date: date() }),
+        published: t("homePage.previewLive"),
+      }[state()],
       nothingToPublish: {
         draft: t("pageEditor.onlyYou"),
         scheduled: t("pageEditor.waits", { date: date() }),

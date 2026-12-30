@@ -6726,7 +6726,6 @@ export const en = {
     version: "Version {{number}}",
     onlyText:
       "On a page it shows only the title and the text. Your sections stay saved. To show them, go back to the standard theme, or ask AI to add them to your theme.",
-    previewHidden: "Only you see this page. It goes into the shop when you publish it.",
     noTitle:
       "The page has no title in this language yet. Write it first: the title also makes the address of the page.",
     writeTitle: "Write the title",
@@ -6743,6 +6742,9 @@ export const en = {
     publish: "Publish page",
     publishChanges: "Publish changes",
     published: "The page is published.",
+    publishedLater: "Shoppers will see the page from {{date}}.",
+    previewHidden: "Only you see this page. It goes into the shop when you publish it.",
+    previewWaits: "Shoppers will see this from {{date}}.",
     onlyYou: "Saved. Only you see the page until you publish it.",
     waits: "Saved. Shoppers will see the page from {{date}}.",
     lost: "The last change of the page was not saved.",
