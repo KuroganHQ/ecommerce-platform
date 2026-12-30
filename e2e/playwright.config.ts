@@ -5,6 +5,11 @@ import { defineConfig, devices } from "@playwright/test";
 const port = process.env.HTTP_PORT ?? "8080";
 // These suites mutate/read the demo tenant's flow clock, flow definitions or
 // newsletter confirmation template. File-local serial mode cannot isolate them.
+const publishesThemes = [
+  "admin/theme-ai.spec.ts",
+  "admin/theme-github.spec.ts",
+  "admin/themes.spec.ts",
+];
 const sharedState = [
   "admin/flows.spec.ts",
   "checkout/flows.spec.ts",
@@ -48,7 +53,7 @@ export default defineConfig({
     },
     {
       name: "chromium",
-      testIgnore: [...sharedState, "admin/themes.spec.ts", "admin/theme-ai.spec.ts"],
+      testIgnore: [...sharedState, ...publishesThemes],
       dependencies: ["chromium-setup"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
@@ -79,11 +84,8 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },
     },
     {
-      // Both suites publish/reset the demo shop and derive revision numbers from
-      // its latest revision. Keep those mutations exclusive, including storefront
-      // readers in the regular project. Global concurrency remains capped at four.
       name: "chromium-themes",
-      testMatch: ["admin/themes.spec.ts", "admin/theme-ai.spec.ts"],
+      testMatch: publishesThemes,
       dependencies: ["chromium-shared-state"],
       workers: 1,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } },

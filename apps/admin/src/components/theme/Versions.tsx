@@ -7,6 +7,7 @@ import {
   Collapse,
   Dialog,
   Icon,
+  linkClass,
   Menu,
   type MenuItem,
   Spinner,
@@ -43,6 +44,25 @@ const changeName = (r: Version) => t(`themes.changes.${r.change as "fork"}`);
 export const publishable = (r: Version) =>
   !r.active && (r.status === "ready" || r.status === "superseded");
 
+export function CommitLine(props: { commit: Schemas["GithubCommit"] | null | undefined }) {
+  return (
+    <Show when={props.commit}>
+      {(commit) => (
+        <p class="text-sm wrap-anywhere">
+          <a href={commit().url} target="_blank" rel="noopener noreferrer" class={linkClass}>
+            {commit().message || commit().sha.slice(0, 7)}
+            <span class="sr-only"> ({t("themeGithub.newWindow")})</span>
+          </a>
+          <span class="text-muted-foreground">
+            {" · "}
+            {commit().author || t("themeGithub.fromShop")}
+          </span>
+        </p>
+      )}
+    </Show>
+  );
+}
+
 export function NewVersion(
   props: VersionActions & { version: Version; loadingPreview: boolean; canPublish: boolean },
 ) {
@@ -70,6 +90,7 @@ export function NewVersion(
           <Show when={r().note}>
             <p class="max-w-prose text-sm wrap-anywhere">{r().note}</p>
           </Show>
+          <CommitLine commit={r().github} />
           <Show
             when={state() === "pending"}
             fallback={<p class="max-w-prose text-sm">{t(`themes.${state()}Text`)}</p>}
@@ -199,7 +220,10 @@ export function VersionHistory(
                         {formatDateTime(r().created_at)}
                       </span>
                     </td>
-                    <td class={`${tdClass} ${wide}`}>{changeName(r())}</td>
+                    <td class={`${tdClass} ${wide}`}>
+                      {changeName(r())}
+                      <CommitLine commit={r().github} />
+                    </td>
                     <td class={tdClass}>
                       <Show
                         when={inReview(r())}

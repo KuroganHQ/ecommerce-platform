@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_github_attempts SET state_hash = NULL\n         WHERE staff_id = $1 AND state_hash = $2 AND expires_at > now()\n         RETURNING code_verifier",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "code_verifier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_attempts",
+            "name": "code_verifier"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a22ef46c9c627f91b7c3a4705fe90be4917aceeeab5ff3333643a92970dd827c"
+}

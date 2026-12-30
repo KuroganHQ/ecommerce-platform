@@ -1876,6 +1876,7 @@ export const cs: Dictionary = {
       ai: "Úprava pomocí AI",
       preset: "Jiné téma",
       code: "Úprava kódu",
+      github: "Z GitHubu",
     },
     presets: {
       title: "Vybrat jiné téma",
@@ -2696,6 +2697,17 @@ export const cs: Dictionary = {
   errors: {
     invalid_search_console_property:
       "Zadejte službu tak, jak ji ukazuje Google, například https://www.obchod.cz/ nebo obchod.cz.",
+    theme_github_start_again:
+      "Tato cesta na GitHub už byla použita, nebo trvala příliš dlouho. Začněte znovu.",
+    theme_github_no_access:
+      "GitHub nás do tohoto repozitáře nepustí. Zkontrolujte tam, že ho naše aplikace smí používat.",
+    theme_github_busy: "GitHub nás požádal, abychom počkali. Zkuste to za pár minut.",
+    theme_github_unreachable: "GitHub neodpověděl. Zkuste to za chvíli.",
+    theme_github_platform_key:
+      "GitHub odmítá náš vlastní přístup. Není to vaše chyba, musí to opravit provozovatel platformy.",
+    theme_github_refused:
+      "GitHub odmítl. Podívejte se, co píše, a povolte tam naši aplikaci, nebo vyberte jinou větev.",
+    theme_github_no_branch: "Repozitář nemá větev s tímto názvem.",
     search_console_not_covered:
       "Tato služba nepatří k ověřené adrese tohoto obchodu. Zadejte službu vlastní domény obchodu nebo jeho adresy na naší platformě.",
     search_console_no_access:
@@ -4115,6 +4127,8 @@ export const cs: Dictionary = {
         published: "Zveřejněn vzhled obchodu,",
         rolled_back: "Obnoven dřívější vzhled obchodu,",
         revision_created: "Uložen nový vzhled obchodu,",
+        github_connected: "Vzhled obchodu propojen s repozitářem na GitHubu",
+        github_disconnected: "Vzhled obchodu odpojen od repozitáře na GitHubu",
         ai_run_started: "Zadána změna vzhledu obchodu pomocí AI",
         ai_run_accepted: "Přijat vzhled navržený AI",
         ai_run_cancelled: "Zastavena změna vzhledu pomocí AI",
@@ -6086,6 +6100,80 @@ export const cs: Dictionary = {
       other: "Zkoušelo se {{count}}krát, zkusí se znovu",
     },
     stillGoes: "Odejde i tak, přestože dřívější e-mail nedorazil.",
+  },
+  themeGithub: {
+    title: "Kód na GitHubu",
+    description: "Mějte kód vzhledu obchodu ve vlastním repozitáři na GitHubu.",
+    cardHint:
+      "Pro obchody s vývojářem: on pracuje na GitHubu, vy tady rozhodujete, co uvidí zákazníci.",
+    open: "Otevřít",
+    connectTitle: "Připojte repozitář",
+    how1: "Z každé změny, kterou vývojář pošle do repozitáře, tu vznikne nová verze. Zkontrolujeme ji jako každou jinou.",
+    how2: "Zákazníci ji uvidí, až když ji zveřejníte. Změna na GitHubu nikdy nic nezveřejní.",
+    how3: "Verze, kterou zveřejníte tady, se pošle i do repozitáře a nikdy nepřepíše práci vývojáře.",
+    connect: "Pokračovat na GitHub",
+    connectNote:
+      "Na GitHubu se přihlásíte a vyberete, které repozitáře smíme vidět. Vaše heslo nikdy neuvidíme.",
+    askAdmin: "Připojit repozitář může jen vlastník nebo správce obchodu.",
+    returning: "Ptáme se GitHubu na vaše repozitáře…",
+    refused: "Nic se nepřipojilo, protože jste na GitHubu nedali souhlas.",
+    chooseTitle: "Vyberte repozitář",
+    chooseHint: "Toto jsou repozitáře, které můžete měnit a které jste nám dovolili vidět.",
+    repository: "Repozitář",
+    branch: "Větev",
+    branchHelp: "Větev, kterou má obchod sledovat, obvykle {{ name }}.",
+    chooseNote:
+      "Když v repozitáři ještě žádný vzhled není, vložíme do něj ten současný. Jinak z jeho obsahu vytvoříme novou verzi. Pro zákazníky se nic nezmění.",
+    choose: "Připojit",
+    missing: "Můj repozitář tu není",
+    missingHint:
+      "Povolte ho na GitHubu, pak se vraťte na tuto stránku a pokračujte na GitHub ještě jednou.",
+    none: "GitHub nám neukazuje žádný repozitář, který můžete měnit.",
+    allow: "Vybrat repozitáře na GitHubu",
+    connected: "Připojeno",
+    reading: "Načítá se",
+    later: "Čeká",
+    broken: "Vyžaduje pozornost",
+    lastRead: "Naposledy načteno",
+    never: "Zatím ne",
+    lastCommit: "Poslední změna",
+    fromShop: "Posláno z vašeho obchodu",
+    version: "Verze v obchodě",
+    noVersion: "Zatím žádná",
+    leftOut: {
+      one: "{{ count }} soubor v repozitáři do vzhledu nepatří, takže si ho nevšímáme.",
+      few: "{{ count }} soubory v repozitáři do vzhledu nepatří, takže si jich nevšímáme.",
+      other: "{{ count }} souborů v repozitáři do vzhledu nepatří, takže si jich nevšímáme.",
+    },
+    proposedTitle: "Verze {{ number }} odešla na GitHub jako návrh",
+    proposedText:
+      "V repozitáři jsou jiné změny než v této verzi, a tak jsme nic nepřepsali. Vývojář může obojí spojit v pull requestu.",
+    openProposal: "Otevřít pull request",
+    problem: {
+      no_access:
+        "GitHub nás už do repozitáře nepustí. Někdo ho smazal, nebo z něj odebral naši aplikaci. Připojte ho znovu.",
+      no_branch:
+        "Větev {{ branch }} už neexistuje. Vytvořte ji na GitHubu znovu, nebo připojte jinou.",
+      bad_files:
+        "Z poslední změny jsme nemohli vytvořit verzi. Vývojář musí toto opravit a poslat znovu:",
+      waiting:
+        "Právě se kontrolují tři jiné verze. Tato je další na řadě, zkoušíme to každou minutu.",
+      busy: "GitHub nás požádal, abychom zpomalili. Za chvíli budeme sami pokračovat.",
+      unreachable: "GitHub neodpovídá. Zkusíme to sami znovu.",
+      platform_key:
+        "GitHub odmítá náš vlastní přístup. Není to vaše chyba, musí to opravit provozovatel platformy.",
+      protected_branch:
+        "GitHub nám nedovolil zapsat do větve {{ branch }}, protože to zakazují její pravidla. Povolte naší aplikaci zápis v pravidlech repozitáře a klikněte na „Načíst teď“, nebo repozitář odpojte a vyberte jinou větev. GitHub píše:",
+      refused:
+        "GitHub odmítl přijmout verzi, kterou jste zveřejnili. Povolte to v nastavení repozitáře, pak klikněte na „Načíst teď“ a pošleme ji znovu. GitHub píše:",
+    },
+    sync: "Načíst teď",
+    disconnect: "Odpojit",
+    disconnectTitle: "Odpojit repozitář?",
+    disconnectHint:
+      "Změny na GitHubu se už do obchodu nedostanou. Repozitář, vaše verze i živý obchod zůstanou, jak jsou.",
+    disconnected: "Repozitář je odpojený",
+    newWindow: "otevře se v novém okně",
   },
   searchConsole: {
     title: "Hledání na Googlu",
