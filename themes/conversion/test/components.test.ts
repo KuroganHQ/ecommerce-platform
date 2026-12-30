@@ -58,7 +58,7 @@ test.each(components.map((c) => [c.key, c] as const))(
     const html = page.replace(/<article[\s\S]*?<\/article>/g, "");
     expect(html).not.toMatch(/undefined|null|NaN|\[object/);
     expect(html).not.toMatch(
-      /<(h2|h3|p|a|span|button|figcaption|address|dl|ul|ol)\b[^>]*>\s*<\/\1>/,
+      /<(h2|h3|p|a|div|span|button|figcaption|dl|ul|ol)\b[^>]*>\s*<\/\1>/,
     );
     for (const link of html.match(/<a\b[\s\S]*?<\/a>/g) ?? [])
       expect(link.replace(/<[^>]*>/g, "").trim() || /alt="[^"]+"/.exec(link)).toBeTruthy();
