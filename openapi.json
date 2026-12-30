@@ -22590,6 +22590,377 @@
         ]
       }
     },
+    "/admin/v1/themes/github": {
+      "get": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "The repository with the code of the theme, and how the last reading of its branch went.",
+        "operationId": "get_theme_github",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeGithubState"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "this installation has no GitHub App",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Connects a repository and a branch, in place of the present ones. A repository without a theme\ngets the live one as its first commit; otherwise the branch is read as a new version. Nothing\nis published.",
+        "operationId": "connect_theme_github",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThemeGithubChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeGithubState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a repository GitHub showed to this person",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "theme_github_start_again | theme_github_no_access | theme_github_busy | theme_github_unreachable | theme_github_platform_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "theme_github_no_branch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Ends the connection. The repository and the versions made from it stay.",
+        "operationId": "disconnect_theme_github",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/github/return": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "What GitHub put into the address of the way back. The answer has the repositories this person\ncan push to and that let the app in.",
+        "operationId": "return_from_github",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThemeGithubReturn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeGithubReturned"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "theme_github_start_again | theme_github_no_access | theme_github_busy | theme_github_unreachable | theme_github_platform_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/github/start": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "The way to GitHub. GitHub sends the browser back to `/themes/github/return` of the admin.",
+        "operationId": "start_theme_github",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThemeGithubStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeGithubAddress"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/github/sync": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Reads the branch now.",
+        "operationId": "sync_theme_github",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThemeGithubState"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/look": {
       "get": {
         "tags": [
@@ -38904,6 +39275,8 @@
               "theme.published",
               "theme.rolled_back",
               "theme.revision_created",
+              "theme.github_connected",
+              "theme.github_disconnected",
               "look.published",
               "look.restored",
               "theme.ai_run_started",
@@ -47043,6 +47416,33 @@
           "labels"
         ]
       },
+      "GithubCommit": {
+        "type": "object",
+        "required": [
+          "sha",
+          "url",
+          "message"
+        ],
+        "properties": {
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for a commit the shop sent."
+          },
+          "message": {
+            "type": "string",
+            "description": "The first line."
+          },
+          "sha": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "Glossary": {
         "type": "object",
         "required": [
@@ -50989,7 +51389,8 @@
           "email",
           "memberships",
           "is_superadmin",
-          "search_console"
+          "search_console",
+          "theme_github"
         ],
         "properties": {
           "email": {
@@ -51009,6 +51410,10 @@
           "search_console": {
             "type": "boolean",
             "description": "Whether this installation can read Google Search Console."
+          },
+          "theme_github": {
+            "type": "boolean",
+            "description": "Whether this installation can connect a theme to GitHub."
           },
           "user_id": {
             "type": "string"
@@ -58500,7 +58905,7 @@
           },
           "change": {
             "type": "string",
-            "description": "`default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset` or `code`."
+            "description": "`default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code` or `github`."
           },
           "created_at": {
             "type": "string",
@@ -58515,6 +58920,17 @@
               "type": "string"
             },
             "description": "Why the gates failed (from the check report), empty otherwise."
+          },
+          "github": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GithubCommit",
+                "description": "The commit it was made from, or else the last one it was sent to the shop's repository as."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "has_source": {
             "type": "boolean",
@@ -62136,6 +62552,249 @@
           "state": {
             "type": "string",
             "description": "What the files and the live version were when they were read. A save sends it back."
+          }
+        }
+      },
+      "ThemeGithubAddress": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "At GitHub; good once, for 30 minutes and for this person only."
+          }
+        }
+      },
+      "ThemeGithubChoice": {
+        "type": "object",
+        "required": [
+          "repository_id",
+          "branch"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "repository_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`id` of one of the repositories GitHub showed to this person."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ThemeGithubConnection": {
+        "type": "object",
+        "required": [
+          "repository",
+          "repository_url",
+          "branch",
+          "connected_at",
+          "syncing",
+          "left_out",
+          "problem_details"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the branch was last read."
+          },
+          "commit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GithubCommit",
+                "description": "The newest commit of the branch that was read, and its version."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connected_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "left_out": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Files of the repository that are no part of a theme."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ThemeGithubProblem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem_details": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "proposed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ThemeGithubProposal",
+                "description": "The version that went to the repository as a pull request, until the branch gets another\ncommit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repository": {
+            "type": "string",
+            "description": "`owner/name`"
+          },
+          "repository_url": {
+            "type": "string"
+          },
+          "syncing": {
+            "type": "boolean",
+            "description": "The branch is being read or written, or waits for it."
+          },
+          "version": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RevisionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ThemeGithubProblem": {
+        "type": "string",
+        "enum": [
+          "no_access",
+          "no_branch",
+          "bad_files",
+          "waiting",
+          "busy",
+          "unreachable",
+          "platform_key",
+          "protected_branch",
+          "refused"
+        ]
+      },
+      "ThemeGithubProposal": {
+        "type": "object",
+        "required": [
+          "revision_id",
+          "number",
+          "pull_request"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pull_request": {
+            "type": "string"
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ThemeGithubRepository": {
+        "type": "object",
+        "description": "A repository the person can push to.",
+        "required": [
+          "id",
+          "name",
+          "default_branch"
+        ],
+        "properties": {
+          "default_branch": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "description": "`owner/name`"
+          }
+        }
+      },
+      "ThemeGithubReturn": {
+        "type": "object",
+        "required": [
+          "state",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ThemeGithubReturned": {
+        "type": "object",
+        "required": [
+          "repositories"
+        ],
+        "properties": {
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThemeGithubRepository"
+            },
+            "description": "Good for 30 minutes; at most 500."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where to go next: the person has not let the app into any account yet."
+          }
+        }
+      },
+      "ThemeGithubStart": {
+        "type": "object",
+        "properties": {
+          "choose_repositories": {
+            "type": "boolean",
+            "description": "Go where one chooses which repositories the app may see, instead of only signing in."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ThemeGithubState": {
+        "type": "object",
+        "properties": {
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ThemeGithubConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

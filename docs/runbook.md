@@ -253,6 +253,19 @@ where `SAMPLE_APP_URL` is set; do not set it in production.
 | A leaked key | It reads every connected property until it is revoked: delete the key in Google Cloud (IAM → Service accounts → Keys), create a new one, replace `SEARCH_CONSOLE_PRIVATE_KEY`, restart the API and the worker. Merchants do nothing. |
 | Local | `apps/mocks` stands in for Google. `PUT http://mocks.localhost:<port>/google/test/sites/<encoded property>` with `{"rows": [{"page", "query", "clicks", "impressions", "position"}], "days": 90}` lets our account in and sets the numbers of each day; `refuse: {"status", "reason", "retryAfter", "times"}` refuses; `DELETE` takes the access away. |
 
+### The theme's code on GitHub (SHOP-298)
+
+| Aspect | Behaviour |
+|---|---|
+| Access | One GitHub App of the platform. An admin of a shop lets it into repositories and connects one of them with a branch (Admin → Theme → Code on GitHub). Without the settings `GITHUB_APP_*` the feature does not exist: no card, 404. |
+| Whose repository | The way to GitHub carries a random `state`, stored as a hash, good once, for 30 minutes and only for the staff member who started. On return GitHub says to that person's own login which repositories they can push to; only those can be connected. The `installation_id` in the return address is ignored. The person's token is used for this one question and never stored. |
+| A push | `POST /webhooks/github` checks `X-Hub-Signature-256` over the raw body, finds the shops with exactly this installation, repository and branch, and queues `themes.github_sync`. The job reads what the branch holds now, so a repeated, late or replayed message changes nothing and of several pushes the newest wins. A commit makes at most one version of a connection. Reading and sending of one shop take turns (a Postgres advisory lock held by the job); a job that finds the turn taken fails with "another job works with this repository" and is tried again seconds later. Nothing is ever published by a push. |
+| Files | The archive goes through the reader of uploaded themes with the same limits (20 MB packed, 50 MB and 5,000 files unpacked, files outside a theme included). Files outside a theme are left out and counted. A file inside `src/`, `public/` or `checks/` that breaks a rule refuses the push; the reason is on the page and in the status of the commit. |
+| A published version | The connection remembers the version that was published last and is not on GitHub yet (`theme_github_connections.owed`). Publishing sets it, also when somebody goes back to an earlier version; a newer publication replaces it; only the job clears it, once the branch has the commit or a pull request for it is open. The job `themes.github_sync` reads the branch and then settles this, by the real head of the branch: (1) its commit belongs to the owed version: nothing to send; (2) it belongs to a version customers had, or one the owed version was made from: a commit on the branch, on top of it; (3) anything else is a change nobody published, so it stays and a pull request on top of it asks. The same when the branch is protected. A proposal is found again by its branch as long as the files at its tip are still those of the version; once somebody worked on it, it is theirs, and the version gets a new one. The commit has exactly the files of the version; everything outside a theme stays, and `README.md` belongs to the repository: it is never read, written or deleted, except that an empty repository gets one with the first commit. The platform never forces a branch. A change of the look alone makes no version and is not sent. |
+| Failures | While three builds run, a push is tried again every minute. A spent limit of GitHub waits as long as GitHub says. No answer: the job's usual retries. If the rules of a branch refuse the first commit, or GitHub refuses a pull request, the page shows GitHub's own words and what to do. The version stays owed, whatever is pushed meanwhile, and "Read now" tries again. `platform_key` on the page is yours: the client secret, the private key or the client id. GitHub's status and message are in the log, never a token. |
+| A leaked key | The private key or the client secret: create a new one in the settings of the app, set it, restart the API and the worker, then delete the old one there. The private key reaches every repository the app is in until it is deleted, so delete it first if somebody uses it: until the new one is set, pushes wait and merchants see `platform_key`. The webhook secret: set a new one in the app and in the settings at the same time; whoever has the old one could only make us read a branch again. Merchants do nothing. |
+| Local | `apps/mocks` stands in for GitHub with real commits and branches. `POST http://mocks.localhost:<port>/github/test/push/acme-studio/shop-theme` with `{"files": {"src/x.ts": "...", "src/old.ts": null}, "message": "..."}` pushes; `GET .../github/test/repos/acme-studio/shop-theme` shows branches, statuses and pull requests; `DELETE .../github/test` starts over. |
+
 ## 6b. Email marketing (WP18)
 
 | Topic | Operations |
@@ -424,6 +437,37 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       the first read of 28 days and the numbers of one day against Search Console itself. Look at
       the quota page of the project after the first shops: page and search together are Google's
       most expensive question.
+- [ ] **Theme code on GitHub** (optional): built from GitHub's public documents and only tried
+      against `apps/mocks`. With `docker-compose.yml` five empty values (`GITHUB_APP_SLUG`,
+      `_CLIENT_ID`, `_CLIENT_SECRET`, `_PRIVATE_KEY`, `_WEBHOOK_SECRET`) keep the feature off; left
+      out, they fall back to the stand-in and the API and the worker do not start in production. If
+      only some are set, the start stops and names the missing one. To switch it on:
+      1. On GitHub, in the organisation that runs the platform: Settings → Developer settings →
+         GitHub Apps → New GitHub App. Its name is what merchants see.
+      2. **Callback URL**: the origin of the admin plus `/themes/github/return`, without wildcard
+         matching. Leave "Expire user authorization tokens" on. Turn on **Request user authorization
+         (OAuth) during installation**; the setup URL then stays empty.
+      3. **Webhook**: active, URL the public https address of the API plus `/webhooks/github`,
+         secret from `openssl rand -hex 32`, SSL verification on.
+      4. **Repository permissions**: Contents read and write, Commit statuses read and write, Pull
+         requests read and write, Metadata read-only. No others. **Subscribe to events**: Push only.
+         **Where can this app be installed**: Any account.
+      5. After "Create GitHub App": generate a client secret and a private key (a `.pem` file).
+      6. Set for the API and the worker: `GITHUB_APP_SLUG` = the last part of the app's public
+         address `github.com/apps/<slug>`; `GITHUB_APP_CLIENT_ID` = "Client ID" (not "App ID");
+         `GITHUB_APP_CLIENT_SECRET`; `GITHUB_APP_PRIVATE_KEY` = the content of the file on one line,
+         with `\n` for its line breaks (`awk 1 ORS='\\n' key.pem`); `GITHUB_APP_WEBHOOK_SECRET` =
+         the secret of step 3. Then destroy the file.
+      7. With `docker-compose.yml` also set `GITHUB_APP_API_URL=https://api.github.com`,
+         `GITHUB_APP_WEB_URL=https://github.com` and
+         `GITHUB_APP_TOKEN_URL=https://github.com/login/oauth/access_token`: left out they fall back
+         to the stand-in and the start stops in production. Without compose these are the defaults.
+      Verify with one real repository before you tell merchants: an account without the app (it has to
+      lead through the installation and back), an empty repository, a push with its status on the
+      commit, a private repository (the archive comes from another host), a version published in the
+      admin, one published after the branch moved on (a pull request), a protected branch, and the
+      app removed from the repository. In the app's settings, "Advanced" lists every webhook and its
+      answer.
 - [ ] **Ecomail**: set `ECOMAIL_NOTIFY_URL` to the public https address of the API plus
       `/webhooks/ecomail`. With `docker-compose.yml` an empty value leaves the webhook out (changes at
       Ecomail then arrive with the hourly read); left out, `ECOMAIL_API_URL` and it fall back to local

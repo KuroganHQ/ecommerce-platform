@@ -40,6 +40,10 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(fake_webhook))
         .routes(routes!(stripe_webhook))
         .routes(routes!(stripe_billing_webhook))
+        .route(
+            GITHUB,
+            post(github_webhook).layer(DefaultBodyLimit::max(GITHUB_BYTES)),
+        )
         .routes(routes!(payu_webhook))
         .route(TATRAPAY_RETURN, get(back_from_tatrapay))
         .route(PAYPAL, hints(paypal_hint))
@@ -128,6 +132,33 @@ async fn stripe_billing_webhook(
         received: true,
         new,
     }))
+}
+
+const GITHUB: &str = "/webhooks/github";
+/// GitHub sends no larger event: <https://docs.github.com/en/webhooks/webhook-events-and-payloads>
+pub(crate) const GITHUB_BYTES: usize = 25 * 1024 * 1024;
+
+async fn github_webhook(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<StatusCode, Error> {
+    let github = s.github.as_ref().ok_or(Error::NotFound)?;
+    let header = |name| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+    };
+    if !github.signed(&body, header("x-hub-signature-256")) {
+        return Err(Error::Unauthorized {
+            code: "invalid_signature",
+        });
+    }
+    if header("x-github-event") == "push" {
+        commerce::themes::github::pushed(&s.db, &body).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// PayU's messages about the orders of one shop in one currency (`PAYU_NOTIFY_URL`). The MD5

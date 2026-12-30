@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE made_from AS (\n                   SELECT parent_id AS id FROM theme_revisions WHERE id = $3\n                   UNION\n                   SELECT r.parent_id FROM made_from m JOIN theme_revisions r ON r.id = m.id)\n               SELECT r.id AS revision,\n                      r.published_at IS NOT NULL OR r.id IN (SELECT id FROM made_from\n                                                             WHERE id IS NOT NULL) AS \"followed!\"\n               FROM theme_github_commits g JOIN theme_revisions r ON r.id = g.revision_id\n               WHERE g.connection_id = $1 AND g.sha = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme_revisions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "followed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "4aac1b837adfce00280b5fbf4f5ccca5f141c8d84433237881d8b52430e62fb1"
+}

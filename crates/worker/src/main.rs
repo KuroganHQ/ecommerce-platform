@@ -119,7 +119,11 @@ async fn main() -> anyhow::Result<()> {
         fetch.clone(),
     )?;
     let fulfillment = fulfillment(env, &ops)?;
+    let admin_origin = admin_origin.trim_end_matches('/').to_owned();
     let extra = handlers::Extra {
+        github: platform::config::GithubConfig::from_env(env)?
+            .map(|c| commerce::themes::github::Github::new(&c, fetch.clone(), &admin_origin))
+            .transpose()?,
         domains: Some(domains),
         edge: platform::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
         fetch,
@@ -136,7 +140,7 @@ async fn main() -> anyhow::Result<()> {
         ads,
         ecomail,
         heureka,
-        admin_origin: admin_origin.trim_end_matches('/').to_owned(),
+        admin_origin,
     };
     tracing::info!(provider = extra.ai.provider(), "AI helpers");
 

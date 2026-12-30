@@ -45,6 +45,8 @@ pub struct Me {
     pub is_superadmin: bool,
     /// Whether this installation can read Google Search Console.
     pub search_console: bool,
+    /// Whether this installation can connect a theme to GitHub.
+    pub theme_github: bool,
 }
 
 /// The signed-in staff user and their tenants. Needs no `X-Tenant-Id`.
@@ -67,6 +69,7 @@ async fn me(user: StaffUser, State(s): State<AppState>) -> Result<Json<Me>, Erro
         memberships,
         is_superadmin,
         search_console: s.search_console.is_some(),
+        theme_github: s.github.is_some(),
     }))
 }
 
