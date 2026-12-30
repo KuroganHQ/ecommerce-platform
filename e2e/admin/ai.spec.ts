@@ -395,8 +395,10 @@ test("an open content page and an open menu show their approved translation", as
     translations: [{ locale: "cs", title, slug: `asistent-${run}`, blocks: [] }],
   })) as { id: string };
   await page.goto(`/content/pages/${created.id}`);
+  await page.locator("summary").filter({ hasText: "Title and address" }).click();
   await expect(field("Title")).toHaveValue(title);
-  await page.getByRole("tab", { name: "English" }).click();
+  const titles = page.getByRole("region", { name: "Title and address" });
+  await titles.getByRole("tab", { name: "English" }).click();
   await newChat(page);
   await replyWithProposal({ type: "page", id: created.id });
   await sendRequest("Translate with assistant: English", "Translate this page into English.");
