@@ -172,6 +172,7 @@ const { id, settings, shop } = Astro.props;
   the headings of some presets are centred. Build your own element ids from `id`, headings from `h2`.
 - The checks show every component with all settings at their limits (the longest texts, full lists, heavy pictures) on
   home pages of their own and hold them to the budget. They fail when a component shows nothing, or leaves out a text, a product, a picture's description or an address, or when a button is not a link.
+  Without a text, a picture, a line or a coloured shape counts as something; an empty box or an empty frame does not.
 - Where a picture and a `url` stand together without a text, the picture is the link's only name: the form asks for its
   description and does not offer "Only decoration".
 - `data-component` on that `<section>` is how the checks find a component; keep it.

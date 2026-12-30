@@ -24,8 +24,26 @@ export async function missingTexts(page: Page, texts: HomeText[]): Promise<strin
 /** What a component leaves out, inside the element that `data-component` marks as its own. */
 export async function missingSettings(page: Page, components: ComponentTexts[]): Promise<string[]> {
   if (!components.length) return [];
-  const shown = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("main [data-component]")].map((el) => {
+  const shown = await page.evaluate(() => {
+    const clear = (color: string) => /^rgba\(.*, 0\)$|\/ 0\)$/.test(color);
+    const ground = (el: Element | null): string => {
+      if (!el) return "rgb(255, 255, 255)";
+      const { backgroundColor } = getComputedStyle(el);
+      return clear(backgroundColor) ? ground(el.parentElement) : backgroundColor;
+    };
+    const drawn = (el: HTMLElement) => {
+      const { width, height } = el.getBoundingClientRect();
+      if (!width || !height || !el.checkVisibility()) return false;
+      const css = getComputedStyle(el);
+      const sides = (["Top", "Right", "Bottom", "Left"] as const).filter(
+        (side) =>
+          Number.parseFloat(css[`border${side}Width`]) > 0 && !clear(css[`border${side}Color`]),
+      );
+      const frame = sides.length === 4 && el.clientWidth > 0 && el.clientHeight > 0;
+      const filled = css.backgroundImage !== "none" || ground(el) !== ground(el.parentElement);
+      return filled || (sides.length > 0 && !frame);
+    };
+    return [...document.querySelectorAll<HTMLElement>("main [data-component]")].map((el) => {
       const inside = [...el.querySelectorAll<HTMLElement>("*")];
       const attributes = inside.flatMap((x) =>
         ["href", "alt", "aria-label", "title"].map((name) => x.getAttribute(name)),
@@ -33,15 +51,18 @@ export async function missingSettings(page: Page, components: ComponentTexts[]):
       const pictures = inside.filter((x) => x.matches("img, svg, video, canvas, input, iframe"));
       return {
         key: el.dataset.component,
-        something: el.innerText.trim() !== "" || pictures.some((x) => x.checkVisibility()),
+        something:
+          el.innerText.trim() !== "" ||
+          pictures.some((x) => x.checkVisibility()) ||
+          inside.some(drawn),
         texts: [el.textContent, ...attributes].join(" "),
         links: inside
           .filter((x) => x.matches("a[href]") && x.checkVisibility())
           .map((a) => a.innerText)
           .join(" "),
       };
-    }),
-  );
+    });
+  });
   const plain = (s: string) => s.replace(/\s+/g, "").toLowerCase();
   const lost = (wanted: Record<string, string>, there: string) => {
     const places = Object.entries(wanted).filter(([, text]) => !plain(there).includes(plain(text)));
