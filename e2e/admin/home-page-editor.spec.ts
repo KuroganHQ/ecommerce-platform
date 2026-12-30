@@ -250,8 +250,6 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
         const no = s.refuse?.({ hero, sections });
         if (no) return refuse(route, no.status, no.code, no.field);
         if (revision.draft !== s.revision.draft) return refuse(route, 409, "home_draft_changed");
-        if (!revision.draft && revision.live !== s.revision.live)
-          return refuse(route, 409, "home_draft_changed");
         if (s.test && JSON.stringify(hero) !== JSON.stringify(s.live.hero))
           return refuse(route, 409, "hero_test_running");
         s.draft = { hero, sections };

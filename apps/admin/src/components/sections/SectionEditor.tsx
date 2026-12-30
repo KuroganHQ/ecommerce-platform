@@ -17,6 +17,7 @@ import { A, useBeforeLeave, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import {
   type Accessor,
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
@@ -41,6 +42,8 @@ import {
   componentSection,
   heroForm,
   heroInput,
+  type InShop,
+  inShop,
   liveChanges,
   MAX_CATEGORIES,
   MAX_PRODUCTS,
@@ -162,6 +165,8 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   const [server, setServer] = createSignal(start);
   const [form, setForm] = createSignal(pageForm(start.draft ?? start));
   const [revision, setRevision] = createSignal(start.revision);
+  const [drawn, setDrawn] = createSignal(inShop(start.current));
+  createComputed(() => doc.draws?.(drawn()));
   const [unpublished, setUnpublished] = createSignal(Boolean(start.draft));
   const [state, setState] = createSignal<SaveState>({ at: "saved" });
   const [refused, setRefused] = createSignal<unknown>();
@@ -175,10 +180,20 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     setServer(home);
     setForm(pageForm(home.draft ?? home));
     setRevision(home.revision);
+    setDrawn(inShop(home.current));
     setUnpublished(Boolean(home.draft));
     setTheirs(undefined);
     winnerSince = home.winner_since;
     storedHero = form().hero;
+  };
+  const takeOver = (at: InShop) => {
+    setDrawn(inShop(at));
+    setRevision({ ...revision(), ...inShop(at) });
+  };
+  const loadContent = (home: Loaded) => {
+    const at = drawn();
+    load(home);
+    takeOver(at);
   };
   const wrote = (now: Revision) => {
     setRevision(now);
@@ -208,24 +223,27 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     }
     void look();
   };
-  const look = async (changedHere = false) => {
+  const look = async (accepted = false) => {
     const asked = revision();
     const now = await doc.read().catch(() => undefined);
     if (!now || saver.dirty() || !sameRevision(revision(), asked)) return;
-    const waited = heroUnsaved();
-    const known = server().current;
-    setServer(now);
-    if (liveChanges(known, now.current).length > 0) doc.liveChanged();
-    if (changedHere && !changed()) return load(now);
+    if (accepted && !changed()) return loadContent(now);
     if (overtakes(now.current, asked)) return setTheirs(now);
-    if (!now.draft) setRevision(now.revision);
+    const waited = heroUnsaved();
+    setServer(now);
+    setTheirs(undefined);
     if (waited && !now.hero_test) saver.change(form());
   };
-  const meanwhile = () => liveChanges(revision(), server().current);
+  const notDrawn = () => liveChanges({ ...server().current, ...drawn() }, server().current);
+  const news = () => [...new Set([...liveChanges(revision(), server().current), ...notDrawn()])];
+  const drawAgain = () => {
+    void saver.afterSaving(async () => load(await doc.read())).catch(failed);
+    jumpTo("home-sections");
+  };
   const whatChanged = () => {
     const { published_at: at } = server().current;
     const date = at ? formatDateTime(at) : "";
-    return meanwhile()
+    return news()
       .map((change) =>
         change === "content"
           ? t("homePage.oldDraft")
@@ -397,6 +415,13 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
   createEffect(
     on(
       () => doc.changedAt?.(),
+      () => void look(),
+      { defer: true },
+    ),
+  );
+  createEffect(
+    on(
+      () => doc.accepted?.(),
       () => void look(true),
       { defer: true },
     ),
@@ -406,9 +431,8 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
       () => doc.takenDown?.(),
       (now) => {
         if (!now) return;
-        const { status, published_at } = now;
-        setServer({ ...server(), current: { ...server().current, status, published_at } });
-        setRevision({ ...revision(), status, published_at });
+        setServer({ ...server(), current: { ...server().current, ...inShop(now) } });
+        takeOver(now);
       },
       { defer: true },
     ),
@@ -508,6 +532,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
         const { said, now } = await doc.publish(revision(), when);
         setServer({ ...server(), current: now });
         wrote(now);
+        takeOver(now);
         return said;
       });
       if (!done) return;
@@ -526,7 +551,6 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     const now = await doc.read();
     if (overtakes(now.current, revision())) return setTheirs(now);
     setServer(now);
-    doc.liveChanged();
     ask(when);
   };
   const ask = (when: PublishWhen | undefined) => {
@@ -534,8 +558,8 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
     setQuestion({ when, about: whatChanged(), now: server().current });
   };
   const askToPublish = (when?: PublishWhen) => {
-    if (blocked()) return;
-    if (meanwhile().length > 0) ask(when);
+    if (busy() || server().home_test) return;
+    if (news().length > 0 && !theirs()) ask(when);
     else publish.mutate(when);
   };
   const discard = createMutation(() => ({
@@ -545,7 +569,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
         if (draft) await doc.discard(draft);
         const now = await doc.read();
         wrote(now.revision);
-        load(now);
+        loadContent(now);
       });
       if (open) showToast({ title: t("homePage.discarded"), closeLabel: t("common.close") });
     },
@@ -557,7 +581,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
         await doc.restore(v.id);
         const now = await doc.read();
         void qc.invalidateQueries({ queryKey: listKey });
-        if (!now.draft) load(now);
+        if (!now.draft) loadContent(now);
         else if (overtakes(now.current, revision())) setTheirs(now);
         else setServer(now);
         return true;
@@ -595,14 +619,14 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
 
   const winnerIsLive = (home: Loaded) => (home.winner_since ?? null) !== (winnerSince ?? null);
   const discarded = (home: Loaded) =>
-    !home.draft && (home.current.live ?? null) === (revision().live ?? null);
+    !home.draft && (home.current.live ?? null) === (server().current.live ?? null);
   const takeTheirs = (home: Loaded) => {
     void saver.discardingUnsaved(async () => load(home));
     jumpTo("home-sections");
   };
   const keepMine = (home: Loaded) => {
     if (winnerIsLive(home)) setForm({ ...form(), hero: pageForm(home.draft ?? home).hero });
-    const { live } = winnerIsLive(home) || !home.draft ? home.revision : revision();
+    const { live } = winnerIsLive(home) ? home.revision : revision();
     winnerSince = home.winner_since;
     setServer(home);
     setRevision({ ...revision(), live, draft: home.current.draft });
@@ -903,8 +927,17 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
                 </Alert>
               )}
             </Show>
-            <Show when={meanwhile().length > 0 && !theirs()}>
-              <Alert tone="warning" title={t("homePage.oldDraftTitle")}>
+            <Show when={news().length > 0 && !theirs()}>
+              <Alert
+                tone="warning"
+                live
+                title={t("homePage.oldDraftTitle")}
+                actions={
+                  <Show when={notDrawn().length > 0 && !mine()}>
+                    <Button onClick={drawAgain}>{t("homePage.takeTheirs")}</Button>
+                  </Show>
+                }
+              >
                 {whatChanged()}
               </Alert>
             </Show>
@@ -1364,6 +1397,7 @@ function Editor(props: { doc: SectionDocument; start: Loaded } & Slots) {
           setQuestion(undefined);
           if (!asked) return;
           setRevision({ ...asked.now, draft: revision().draft });
+          setDrawn(inShop(asked.now));
           publish.mutate(asked.when);
         }}
       />

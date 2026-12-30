@@ -35,9 +35,9 @@ export function PageSettings(props: {
   const [searchOpen, setSearchOpen] = createSignal(false);
   createEffect(
     on(
-      () => props.page,
-      (page) => {
-        const answer = allLanguages(page);
+      () => props.page.translations,
+      (translations) => {
+        const answer = allLanguages({ translations });
         const [typed, before] = [texts(), stored()];
         setStored(answer);
         setTexts(withTyped(typed, before, answer));

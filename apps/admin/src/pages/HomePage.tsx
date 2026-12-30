@@ -46,7 +46,7 @@ function useHomeDocument(): SectionDocument {
       const { draft } = revision;
       if (draft)
         await unwrap(api.POST("/admin/v1/home/publish", { params, body: { draft, revision } }));
-      return { said: t("homePage.published"), now: { live: draft ?? revision.live } };
+      return { said: t("homePage.published"), now: { live: draft ?? revision.live, draft: null } };
     },
     versions: async () => (await unwrap(api.GET("/admin/v1/home/versions", { params }))).items,
     restore: (id) =>

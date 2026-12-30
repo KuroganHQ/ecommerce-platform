@@ -1,5 +1,5 @@
 import type { Schemas } from "./api.ts";
-import type { BuiltInType, Home, Revision } from "./home-page.ts";
+import type { BuiltInType, Home, InShop, Revision } from "./home-page.ts";
 import type { PreviewPlace } from "./preview-place.ts";
 
 interface Sections {
@@ -33,6 +33,8 @@ export interface SectionDocument {
   restore: (version: string) => Promise<unknown>;
   preview: (at: Schemas["HomePreview"]) => Promise<string>;
   changedAt?: () => string;
+  accepted?: () => number;
+  draws?: (at: InShop) => void;
   takenDown?: () => Revision | undefined;
   path: (locale: string) => string;
   placeHere: (place: PreviewPlace, locale: string) => PreviewPlace | undefined;

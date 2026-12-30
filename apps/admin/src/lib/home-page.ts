@@ -11,7 +11,9 @@ type Section = Schemas["HomeSection"];
 type Image = Schemas["HomeImage"];
 type Source = Schemas["ProductSource"];
 export type Revision = Schemas["HomeRevision"];
-const sameState = (a: Revision, b: Revision) =>
+export type InShop = Pick<Revision, "status" | "published_at">;
+export const inShop = ({ status, published_at }: InShop): InShop => ({ status, published_at });
+const sameState = (a: InShop, b: InShop) =>
   (a.status ?? null) === (b.status ?? null) &&
   (a.published_at ?? null) === (b.published_at ?? null);
 export const sameRevision = (a: Revision, b: Revision) =>

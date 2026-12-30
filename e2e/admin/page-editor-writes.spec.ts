@@ -176,8 +176,7 @@ async function open(page: Page, s: Server, at = `/content/pages/${PAGE}`) {
         });
       case "PUT /pages/id/sections/draft": {
         const { draft, ...from } = body.revision;
-        if (draft !== current(s).draft || (!draft && from.live !== s.now.live))
-          return refuse(route, "home_draft_changed");
+        if (draft !== current(s).draft) return refuse(route, "home_draft_changed");
         s.draft = { id: nextId(), sections: body.sections, from };
         return json(route, { id: s.draft.id });
       }
@@ -229,6 +228,11 @@ const saved = (page: Page) =>
   expect(page.getByTestId("save-state")).toHaveText("Draft saved. Shoppers do not see it yet.");
 const blockText = (page: Page) => page.getByLabel("Heading text");
 const CHANGED = "The page in the shop changed in the meantime";
+const comesBack = async (page: Page) => {
+  const read = page.waitForResponse((r) => r.url().endsWith("/sections"));
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await read;
+};
 const published = (s: Server) => s.calls.filter(({ call }) => call.endsWith("/publish"));
 const onDate = async (page: Page, first: string) => {
   await button(page, first).click();
@@ -338,7 +342,7 @@ for (const [what, act, said, label] of ELSEWHERE) {
     await blockText(page).fill("Moje");
     await saved(page);
     await expect(page.getByText(said)).toBeVisible();
-    await button(page, label).click();
+    await button(page, "Publish changes").click();
     await expect(page.getByRole("dialog")).toContainText(said);
   });
 }
@@ -358,6 +362,119 @@ test("keeping my text against a colleague's draft does not answer for the day sh
   await button(page, "Publish changes").click();
   await expect(page.getByRole("dialog")).toContainText("Shoppers will see it from Jan 1, 2997");
   expect(s.live).toEqual([text("Dřív")]);
+});
+
+test("a page opened again soon shows the date that its draft records", async ({ page }) => {
+  const s = server({ published_at: LATER });
+  await open(page, s, "/content/pages");
+  const row = page.getByRole("row").filter({ hasText: "O nás" });
+  await row.getByRole("link").click();
+  await expect(page.getByText(/^for Jan 1, 2999/)).toBeVisible();
+  await page.getByRole("link", { name: "Pages" }).last().click();
+  await expect(row).toBeVisible();
+  colleague.moves(s);
+  await row.getByRole("link").click();
+  await expect(blockText(page)).toHaveValue("Dřív");
+  await expect(page.getByText(/^for Jan 1, 2997/)).toBeVisible();
+  await expect(page.getByText(/2999/)).toHaveCount(0);
+  await blockText(page).fill("Moje");
+  await saved(page);
+  await expect(page.getByText(CHANGED), "nothing happened since it was opened").toHaveCount(0);
+});
+
+for (const [what, act, said] of ELSEWHERE)
+  test(`an open page that a colleague ${what} says so and changes only on demand`, async ({
+    page,
+  }) => {
+    const s = server({ published_at: LATER });
+    await open(page, s);
+    const drawn = page.getByText(/^for Jan 1, 2999/);
+    await expect(drawn).toBeVisible();
+    colleague[act](s);
+    await comesBack(page);
+    await expect(page.getByText(CHANGED)).toBeVisible();
+    await expect(page.getByText(said)).toBeVisible();
+    await expect(drawn, "what the person looks at stays").toBeVisible();
+    await expect(button(page, "Change the date")).toBeVisible();
+    await button(page, "Load the saved version").click();
+    await expect(page.getByText(CHANGED)).toHaveCount(0);
+    await expect(drawn).toHaveCount(0);
+  });
+
+test("a date chosen while a colleague moves the page is not sent over hers", async ({ page }) => {
+  const s = server({ published_at: LATER });
+  await open(page, s);
+  await button(page, "Change the date").click();
+  await page.getByLabel("Publish on").fill("2998-01-01T08:00");
+  colleague.moves(s);
+  const hers = s.now;
+  await comesBack(page);
+  await button(page, "Publish on this date").click();
+  const question = page.getByRole("dialog", { name: CHANGED });
+  await expect(question).toContainText("Shoppers will see it from Jan 1, 2997");
+  expect(s.now, "her day stays until I answer").toEqual(hers);
+  await question.getByRole("button", { name: "Publish anyway" }).click();
+  await expect.poll(() => s.now.published_at).toContain("2998-01-01");
+  await expect(page.getByText(/^for Jan 1, 2998/)).toBeVisible();
+  await expect(page.getByText(CHANGED)).toHaveCount(0);
+});
+
+test("discarding my draft does not answer for the day a colleague chose", async ({ page }) => {
+  const s = server({ published_at: LATER, draft: [text("Moje")] });
+  await open(page, s);
+  await expect(blockText(page)).toHaveValue("Moje");
+  colleague.moves(s);
+  await button(page, "Discard draft").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Discard draft" }).click();
+  await expect(blockText(page)).toHaveValue("Dřív");
+  await expect(page.getByText(CHANGED)).toBeVisible();
+  await expect(page.getByText(/^for Jan 1, 2999/)).toBeVisible();
+});
+
+test("saving the title brings a colleague's date as news, not in silence", async ({ page }) => {
+  const s = server({ published_at: LATER });
+  await open(page, s);
+  await page.locator("summary").filter({ hasText: "Title and address" }).click();
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Naše dílna");
+  colleague.moves(s);
+  await button(page, "Save title and address").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Naše dílna");
+  await expect(page.getByText(CHANGED)).toBeVisible();
+  await expect(page.getByText(/^for Jan 1, 2999/)).toBeVisible();
+});
+
+test("keeping my text after my draft was discarded does not answer for newer content", async ({
+  page,
+}) => {
+  const s = server({ draft: [text("Moje")] });
+  colleague.writes(s);
+  await open(page, s);
+  await expect(page.getByText(CHANGED)).toBeVisible();
+  s.draft = undefined;
+  await blockText(page).fill("Moje 2");
+  await expect(page.getByText("Somebody else changed this page")).toBeVisible();
+  await expect.soft(page.getByText("The draft was discarded.", { exact: false })).toBeVisible();
+  await button(page, "Keep my changes").click();
+  await saved(page);
+  await expect(page.getByText("It has newer content.")).toBeVisible();
+  await page.reload();
+  await expect(blockText(page)).toHaveValue("Moje 2");
+  await button(page, "Publish changes").click();
+  await expect(page.getByRole("dialog")).toContainText("It has newer content.");
+  expect(s.live).toEqual([text("Kolegyně")]);
+});
+
+test("a first change beside a colleague's newer content is kept and asks", async ({ page }) => {
+  const s = server();
+  await open(page, s);
+  await expect(blockText(page)).toHaveValue("Dřív");
+  colleague.writes(s);
+  await blockText(page).fill("Moje");
+  await saved(page);
+  await expect(page.getByText("It has newer content.")).toBeVisible();
+  await button(page, "Publish changes").click();
+  await expect(page.getByRole("dialog")).toContainText("It has newer content.");
+  expect(s.live).toEqual([text("Kolegyně")]);
 });
 
 test("who takes a page out of the shop is not asked about it", async ({ page }) => {
@@ -398,7 +515,7 @@ test("a title that is still being saved leaves the page where a colleague put it
   });
 });
 
-const TWICE: [string, Start, (page: Page) => Promise<Locator>, string][] = [
+const TWICE: [string, Start, (page: Page) => Promise<Locator>, string, string?][] = [
   ["Publish now", { published_at: LATER }, async (page) => button(page, "Publish now"), "/publish"],
   [
     "Publish changes",
@@ -414,6 +531,7 @@ const TWICE: [string, Start, (page: Page) => Promise<Locator>, string][] = [
       return button(page, "Publish on this date");
     },
     "/publish",
+    "Change the date",
   ],
   [
     "Take out of the shop",
@@ -434,7 +552,7 @@ const TWICE: [string, Start, (page: Page) => Promise<Locator>, string][] = [
     "/restore",
   ],
 ];
-for (const [name, state, find, end] of TWICE)
+for (const [name, state, find, end, opener] of TWICE)
   test(`${name}: a second click while it runs does nothing`, async ({ page }) => {
     const s = server(state);
     await open(page, s);
@@ -455,10 +573,9 @@ for (const [name, state, find, end] of TWICE)
     await expect.poll(sent).toBe(1);
     for (const other of ["Publish now", "Change the date"])
       for (const shown of await button(page, other).all()) await expect(shown).toBeDisabled();
-    if (await control.count()) {
-      await expect(control).toHaveAttribute("aria-busy", "true");
-      await control.click({ force: true });
-    }
+    const running = opener ? button(page, opener) : control;
+    await expect(running).toHaveAttribute("aria-busy", "true");
+    await running.click({ force: true });
     release();
     await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
     await expect(page.getByTestId("save-state")).not.toContainText("Saving");

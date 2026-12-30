@@ -13,7 +13,7 @@ import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "../
 import { useOpenRecord } from "../lib/assistant.ts";
 import { firstContent, pageQuery, refusal } from "../lib/content-api.ts";
 import { pageShopUrl, pageState } from "../lib/content-form.ts";
-import { apart, type Revision, together } from "../lib/home-page.ts";
+import { apart, type InShop, type Revision, together } from "../lib/home-page.ts";
 import { tenantKey } from "../lib/me.ts";
 import { fromLocalInput, toLocalInput } from "../lib/money.ts";
 import { useMarkets } from "../lib/queries.ts";
@@ -55,7 +55,12 @@ function PageOfSections(props: { start: Page }) {
   const qc = useQueryClient();
   const markets = useMarkets();
   const query = createQuery(() => pageQuery(id));
-  const page = () => query.data ?? props.start;
+  const [drawn, setDrawn] = createSignal<InShop>();
+  const page = (): Page => ({
+    ...(query.data ?? props.start),
+    status: drawn()?.status ?? "draft",
+    published_at: drawn()?.published_at,
+  });
   const listKey = tenantKey("content-pages");
   const params = { header: tenantHeader(), path: { id } };
   const changed = async () => {
@@ -63,6 +68,7 @@ function PageOfSections(props: { start: Page }) {
     void qc.invalidateQueries({ queryKey: listKey });
   };
   const [takenDown, setTakenDown] = createSignal<Revision>();
+  const [accepted, setAccepted] = createSignal(0);
   const [settings, setSettings] = createSignal<{ locale?: string }>();
   let unsavedTitle: (() => Promise<void>) | undefined;
   const openTitle = (locale?: string) => {
@@ -83,7 +89,7 @@ function PageOfSections(props: { start: Page }) {
     page: "content_pages",
     id,
     label: firstContent(by("title")),
-    onSaved: () => void changed(),
+    onSaved: () => void changed().then(() => setAccepted(accepted() + 1)),
   }));
 
   const doc: SectionDocument = {
@@ -133,6 +139,8 @@ function PageOfSections(props: { start: Page }) {
     preview: async (body) =>
       (await unwrap(api.POST("/admin/v1/pages/{id}/sections/preview", { params, body }))).url,
     changedAt: () => page().updated_at,
+    accepted,
+    draws: setDrawn,
     takenDown,
     path: (locale) => `/pages/${slugIn(locale)}`,
     placeHere: (place, locale) => {
@@ -174,7 +182,9 @@ function PageOfSections(props: { start: Page }) {
         back={{ href: "/content/pages", label: t("content.pages") }}
         description={
           <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <Badge tone={STATE_TONE[state()]}>{t(`content.${state()}`)}</Badge>
+            <Show when={drawn()}>
+              <Badge tone={STATE_TONE[state()]}>{t(`content.${state()}`)}</Badge>
+            </Show>
             <span>
               {state() === "scheduled"
                 ? t("content.scheduledFor", { date: date() })
