@@ -256,7 +256,7 @@ services:
       context: .
       dockerfile: apps/admin/Dockerfile
       args:
-        VITE_DEVELOPER_DOCS_URL: ${DEVELOPER_DOCS_URL:-}
+        VITE_DEVELOPER_DOCS_URL: ${DEVELOPER_DOCS_URL-http://developers.localhost:${HTTP_PORT:-8080}}
     image: ${COMPOSE_PROJECT_NAME:-ecommerce}-admin:local
     restart: unless-stopped
     environment:
@@ -265,6 +265,22 @@ services:
       # WP23: the theme preview iframe (`preview-<n>--<shop>` hosts, A21).
       PREVIEW_FRAME_SRC: http://*.localhost:${HTTP_PORT:-8080}
       PACKETA_FRAME_SRC: ${PACKETA_FRAME_SRC:-http://mocks.localhost:${HTTP_PORT:-8080}}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Docs for developers: a static build served by Caddy; the public proxy routes developers.localhost here.
+  docs:
+    profiles: [full]
+    build:
+      context: .
+      dockerfile: apps/docs/Dockerfile
+      args:
+        DOCS_ORIGIN: ${DEVELOPER_DOCS_URL:-http://developers.localhost:${HTTP_PORT:-8080}}
+    image: ${COMPOSE_PROJECT_NAME:-ecommerce}-docs:local
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
       interval: 2s

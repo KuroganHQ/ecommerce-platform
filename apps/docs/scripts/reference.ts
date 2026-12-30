@@ -1,0 +1,399 @@
+import { source } from "./facts.ts";
+import { bodies } from "./sample-bodies.ts";
+
+/** Names of operations that say too little without the code around them. */
+const TITLES: Record<string, string> = {
+  category_tree: "List categories",
+  category_size_guide: "Get the size guide of categories",
+  complete_upload: "Finish an upload",
+  create_upload: "Start an upload",
+  list_levels: "List stock",
+  update_settings: "Change how stock is kept",
+  adjust: "Correct the stock",
+  list_movements: "List stock movements",
+  e_invoice: "Get the e-invoice",
+  invoice_url: "Get the invoice PDF",
+  label_url: "Get the label PDF",
+  put_menu: "Save a menu",
+  deliver: "Mark as delivered",
+  ship: "Mark as shipped",
+  start_processing: "Start packing",
+  returned_to_sender: "Mark as returned to the sender",
+  update_address: "Change the delivery address",
+  upsert_prices: "Set prices",
+  price_history: "Get the price history",
+  list_shipping: "List shipping methods",
+  get_shipping: "Get a shipping method",
+  get_look: "Get the look",
+  list_presets: "List presets",
+  list_revisions: "List versions",
+  get_revision: "Get a version",
+  fork: "Make your own copy of the default theme",
+  switch_preset: "Change the preset",
+  reset: "Start again from the default theme",
+  upload: "Upload a version",
+  revision_diff: "Compare a version with its parent",
+  preview: "Get a preview link",
+  source: "Download the source of a version",
+  receive_withdrawal: "Receive the returned goods",
+  withdrawal_proof: "Accept the proof of sending",
+};
+
+export interface Schema {
+  $ref?: string;
+  type?: string | string[];
+  format?: string;
+  description?: string;
+  example?: unknown;
+  enum?: unknown[];
+  properties?: Record<string, Schema>;
+  required?: string[];
+  items?: Schema;
+  oneOf?: Schema[];
+  allOf?: Schema[];
+  additionalProperties?: Schema | boolean;
+}
+interface Parameter {
+  name: string;
+  in: "path" | "query" | "header";
+  required?: boolean;
+  description?: string;
+  schema: Schema;
+}
+interface Answer {
+  description?: string;
+  content?: Record<string, { schema?: Schema }>;
+}
+export interface Operation {
+  operationId: string;
+  summary?: string;
+  description?: string;
+  parameters?: Parameter[];
+  requestBody?: { content: Record<string, { schema: Schema }> };
+  responses: Record<string, Answer>;
+  security?: Record<string, string[]>[];
+}
+interface Spec {
+  paths: Record<string, Record<string, Operation>>;
+  components: { schemas: Record<string, Schema> };
+}
+export interface Route {
+  method: string;
+  path: string;
+  scopes: string[];
+  operation: Operation;
+}
+export interface Page {
+  id: string;
+  title: string;
+  description: string;
+  markdown: string;
+}
+
+const PREFIX = "/admin/v1/";
+const LONG_ANSWER = 45;
+const spec = JSON.parse(source("openapi.json")) as Spec;
+
+export const scopes = (spec.components.schemas.ApiScope?.enum ?? []) as string[];
+if (scopes.length === 0) throw new Error("openapi.json has no ApiScope");
+
+/** The operations a key can reach: those that name a scope under `api_key`. */
+export const routes: Route[] = Object.entries(spec.paths).flatMap(([path, methods]) =>
+  Object.entries(methods).flatMap(([method, operation]) => {
+    const named = (operation.security ?? []).flatMap((s) => s.api_key ?? []);
+    return named.length === 0
+      ? []
+      : [{ method: method.toUpperCase(), path, scopes: [...new Set(named)], operation }];
+  }),
+);
+
+function resolve(schema: Schema): Schema {
+  if (schema.$ref) {
+    const target = spec.components.schemas[schema.$ref.split("/").at(-1) ?? ""];
+    if (!target) throw new Error(`openapi.json has no ${schema.$ref}`);
+    return resolve({ ...target, ...(schema.description && { description: schema.description }) });
+  }
+  if (schema.allOf) {
+    const parts = schema.allOf.map(resolve);
+    return {
+      type: "object",
+      ...(schema.description && { description: schema.description }),
+      properties: Object.assign({}, schema.properties, ...parts.map((p) => p.properties)),
+      required: [...(schema.required ?? []), ...parts.flatMap((p) => p.required ?? [])],
+    };
+  }
+  const choices = schema.oneOf?.filter((s) => s.type !== "null");
+  if (choices?.length === 1 && choices[0])
+    return resolve({
+      ...choices[0],
+      ...(schema.description && { description: schema.description }),
+    });
+  return schema;
+}
+
+const typesOf = (schema: Schema) => [schema.type ?? []].flat().filter((t) => t !== "null");
+
+const NUMBERS: Record<string, number> = {
+  status: 200,
+  on_hand: 24,
+  on_hand_after: 24,
+  reserved: 2,
+  reserved_after: 2,
+  available: 22,
+  total: 42,
+  position: 0,
+};
+const ID = "0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70";
+const WORDS: Record<string, string> = {
+  currency: "CZK",
+  country: "CZ",
+  locale: "cs",
+  language: "cs",
+  default_locale: "cs",
+  email: "jana@example.com",
+  phone: "+420601123456",
+  name: "Tričko Basic",
+  title: "Tričko Basic",
+  slug: "tricko-basic",
+  sku: "TS-RED-M",
+  number: "20260042",
+  url: "https://shop.example.com/tricko-basic",
+  href: "/c/tricka",
+  city: "Praha",
+  street: "Dlouhá 12",
+  postal_code: "11000",
+  code: "summer",
+  key: "material",
+  label: "Material",
+  brand: "Lnen",
+  formatted: "1 290,00 Kč",
+  text: "Hello",
+  image: "https://media.example.com/shirt-640.avif",
+  actor: "key:0199f3a2-7c1e-7d40-9b5a-3f2e8c6d1a70",
+  detail: "one line is out of stock",
+  note: "Counted by hand",
+  from_path: "/old-shirt",
+  to_path: "/p/tricko-basic",
+};
+
+function sample(input: Schema, name: string, seen: string[] = []): unknown {
+  if (input.$ref && seen.includes(input.$ref)) return undefined;
+  const inside = input.$ref ? [...seen, input.$ref] : seen;
+  const schema = resolve(input);
+  if (schema.example !== undefined) return schema.example;
+  if (schema.enum) return schema.enum[0];
+  if (schema.oneOf) return sample(schema.oneOf[0] ?? {}, name, inside);
+  const [type] = typesOf(schema);
+  if (schema.properties) {
+    const entries = Object.entries(schema.properties).map(([key, value]) => [
+      key,
+      sample(value, key, inside),
+    ]);
+    return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
+  }
+  if (type === "array") {
+    const item = sample(schema.items ?? {}, name.replace(/s$/, ""), inside);
+    return item === undefined ? [] : [item];
+  }
+  if (type === "object") {
+    if (typeof schema.additionalProperties !== "object") return {};
+    return { cs: sample(schema.additionalProperties, name, inside) };
+  }
+  if (type === "integer") return NUMBERS[name] ?? (name.endsWith("_minor") ? 129000 : 1);
+  if (type === "number") return 1.5;
+  if (type === "boolean") return true;
+  if (schema.format === "uuid") return ID;
+  if (schema.format === "date-time") return "2026-11-02T09:30:00Z";
+  if (schema.format === "date") return "2026-11-02";
+  return WORDS[name] ?? "…";
+}
+
+/** The comments of the code name internal decisions in brackets, such as (A12). Readers do not have those. */
+export const readable = (text = "") =>
+  text
+    .replace(/\s*\((?:spec\s*)?(?:§[\d.]+|A\d+)(?:,\s*(?:§[\d.]+|A\d+))*\)/g, "")
+    .replace(/: M1 has no financial\s+edits, A13/, "")
+    .trim();
+
+const line = (text = "") =>
+  readable(text)
+    .replace(/\s*\n\s*/g, " ")
+    .replaceAll("|", "\\|");
+
+function typeName(input: Schema): string {
+  const schema = resolve(input);
+  if (schema.enum) return schema.enum.map((v) => `\`${v}\``).join(", ");
+  if (schema.oneOf) return "one of several shapes";
+  const [type = "any"] = typesOf(schema);
+  if (type === "array") {
+    const item = typeName(schema.items ?? {});
+    return item.startsWith("`") ? `list of ${item}` : `list of ${item}s`;
+  }
+  if (type === "string" && schema.format === "uuid") return "id";
+  if (type === "string" && schema.format) return schema.format;
+  return type;
+}
+
+interface Field {
+  name: string;
+  type: string;
+  required: boolean;
+  description: string;
+}
+
+function fields(input: Schema, prefix = "", seen: string[] = []): Field[] {
+  if (input.$ref && seen.includes(input.$ref)) return [];
+  const inside = input.$ref ? [...seen, input.$ref] : seen;
+  const schema = resolve(input);
+  if (schema.oneOf) {
+    const all = schema.oneOf.flatMap((s) => fields(s, prefix, inside));
+    return [...new Map(all.map((f) => [f.name, { ...f, required: false }])).values()];
+  }
+  return Object.entries(schema.properties ?? {}).flatMap(([name, value]) => {
+    const own = resolve(value);
+    const list = typesOf(own)[0] === "array";
+    const at = `${prefix}${name}${list ? "[]" : ""}`;
+    return [
+      {
+        name: at,
+        type: typeName(value),
+        required: schema.required?.includes(name) ?? false,
+        description: line(own.description),
+      },
+      ...fields(list ? (own.items ?? {}) : value, `${at}.`, inside),
+    ];
+  });
+}
+
+function table(rows: Field[]): string {
+  return [
+    "| Name | Type | Meaning |",
+    "|---|---|---|",
+    ...rows.map(
+      (f) =>
+        `| \`${f.name}\` | ${f.type}${f.required ? ", **required**" : ""} | ${f.description} |`,
+    ),
+  ].join("\n");
+}
+
+const humanize = (text: string) => {
+  const words = text.replace(/[_-]/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+const titleOf = ({ operationId }: Operation) => TITLES[operationId] ?? humanize(operationId);
+
+const json = (value: unknown) => `\`\`\`json\n${JSON.stringify(value, null, 2)}\n\`\`\``;
+
+export function bodyOf({ operation }: Route): { type: string; schema: Schema } | undefined {
+  const [type, body] = Object.entries(operation.requestBody?.content ?? {})[0] ?? [];
+  return type && body ? { type, schema: body.schema } : undefined;
+}
+
+/** `/products/{id}` becomes `/products/PRODUCT_ID`, the words that sample-bodies.ts uses too. */
+const withPlaceholders = (path: string) =>
+  path.replaceAll(/([\w-]+)\/\{(\w+)\}/g, (_, before: string, name: string) => {
+    const one = before.replace(/ies$/, "y").replace(/s$/, "").replaceAll("-", "_");
+    return `${before}/${(name === "id" ? `${one}_id` : name).toUpperCase()}`;
+  });
+
+export function command(route: Route): string {
+  const { method, path, operation } = route;
+  const body = bodyOf(route);
+  const lines = [`"$API${withPlaceholders(path)}"`, '-H "Authorization: Bearer $KEY"'];
+  if (operation.parameters?.some((p) => p.name === "Idempotency-Key"))
+    lines.push('-H "Idempotency-Key: $(uuidgen)"');
+  if (body?.type === "application/json") {
+    const value = bodies[operation.operationId];
+    if (value === undefined) throw new Error(`sample-bodies.ts has no ${operation.operationId}`);
+    lines.push(`-H "Content-Type: application/json"`, `-d '${JSON.stringify(value, null, 2)}'`);
+  } else if (body) {
+    lines.push(`-H "Content-Type: ${body.type}"`, "--data-binary @theme.tar.gz");
+  }
+  const flags = method === "GET" || (method === "POST" && body) ? "" : `-X ${method} `;
+  return `curl ${flags}${lines.join(" \\\n  ")}`;
+}
+
+function answer({ operation }: Route): string {
+  const [status = "", ok] =
+    Object.entries(operation.responses).find(([code]) => code.startsWith("2")) ?? [];
+  const [type, content] = Object.entries(ok?.content ?? {})[0] ?? [];
+  if (!content?.schema) return `Answers \`${status}\` without a body.`;
+  if (type !== "application/json") return `Answers \`${status}\` with \`${type}\`.`;
+  const shown = json(sample(content.schema, ""));
+  return shown.split("\n").length <= LONG_ANSWER
+    ? `Answers \`${status}\`:\n\n${shown}`
+    : `Answers \`${status}\`:\n\n<details>\n<summary>Example of the answer</summary>\n\n${shown}\n\n</details>`;
+}
+
+function refusals({ operation }: Route): string {
+  const named = Object.entries(operation.responses).filter(
+    ([code, r]) => code >= "400" && r.description,
+  );
+  if (named.length === 0) return "";
+  const rows = named.map(
+    ([code, r]) => `- \`${code}\`: ${readable(r.description).replaceAll(" | ", ", ")}`,
+  );
+  return `Can refuse with:\n\n${rows.join("\n")}`;
+}
+
+function section(route: Route): string {
+  const { method, path, operation, scopes: named } = route;
+  const text = readable([operation.summary, operation.description].filter(Boolean).join("\n\n"));
+  const parameters = (operation.parameters ?? [])
+    .filter((p) => p.name !== "X-Tenant-Id")
+    .map((p) => ({
+      name: p.name,
+      type: typeName(p.schema),
+      required: p.required ?? p.in === "path",
+      description: line(p.description),
+    }));
+  const body = bodyOf(route);
+  const inBody = body?.type === "application/json" ? fields(body.schema) : [];
+  return [
+    `## ${titleOf(operation)}`,
+    `\`${method} ${path}\``,
+    `Scope: ${named.map((s) => `\`${s}\``).join(" or ")}`,
+    text,
+    parameters.length > 0 && `**Parameters**\n\n${table(parameters)}`,
+    inBody.length > 0 && `**Body**\n\n${table(inBody)}`,
+    `\`\`\`bash\n${command(route)}\n\`\`\``,
+    answer(route),
+    refusals(route),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+const resourceOf = (path: string) => path.slice(PREFIX.length).split("/")[0] ?? "";
+
+export interface Resource {
+  slug: string;
+  title: string;
+  /** The first scope that opens it: the group in the menu. */
+  area: string;
+  routes: Route[];
+}
+
+export const resources: Resource[] = [...new Set(routes.map((r) => resourceOf(r.path)))].map(
+  (slug) => {
+    const own = routes.filter((r) => resourceOf(r.path) === slug);
+    return {
+      slug,
+      title: humanize(slug),
+      area: own[0]?.scopes[0]?.split(":")[0] ?? "",
+      routes: own,
+    };
+  },
+);
+
+const INTRO =
+  "The samples use `$API` and `$KEY` from [First request](/api/). Words in capitals, such as `PRODUCT_ID`, stand for something of your shop.";
+
+export const referencePages = (): Page[] =>
+  resources.map(({ slug, title, routes: own }) => ({
+    id: `reference/${slug}`,
+    title,
+    description: `Every request a key can make to /admin/v1/${slug}.`,
+    markdown: [INTRO, ...own.map(section)].join("\n\n"),
+  }));
