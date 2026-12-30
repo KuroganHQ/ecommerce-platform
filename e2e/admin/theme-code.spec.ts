@@ -75,6 +75,8 @@ test("the tree opens files by keyboard and platform files are locked", async () 
   await page.keyboard.type("x");
   await expect(button("Save as a version")).toBeDisabled();
   await expectAccessible(page, "theme code");
+  await openFile("src/variants/home/shelves/hero.astro");
+  await expect(row("src/variants/home/shelves/hero.astro")).toBeInViewport({ ratio: 1 });
   expect(await tooWide(page)).toEqual([]);
 });
 

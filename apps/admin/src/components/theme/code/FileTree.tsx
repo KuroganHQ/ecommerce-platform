@@ -18,6 +18,14 @@ export function FileTree(props: {
     return chosen && byPath().has(chosen) ? chosen : paths()[0];
   };
   let tree!: HTMLDivElement;
+  const rowOf = (path: string) =>
+    tree.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`);
+  const show = (path: string) => {
+    const list = tree.parentElement;
+    const [row, box] = [rowOf(path)?.getBoundingClientRect(), list?.getBoundingClientRect()];
+    if (list && row && box && (row.top < box.top || row.bottom > box.bottom))
+      list.scrollTop += row.top - box.top - box.height / 2;
+  };
 
   createEffect(
     on(
@@ -26,6 +34,7 @@ export function FileTree(props: {
         if (!path) return;
         setOpen((all) => new Set([...all, ...foldersOf(path)]));
         setAt(path);
+        requestAnimationFrame(() => show(path));
       },
     ),
   );
@@ -39,7 +48,7 @@ export function FileTree(props: {
   const go = (path: string | undefined) => {
     if (!path) return;
     setAt(path);
-    tree.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)?.focus();
+    rowOf(path)?.focus();
   };
   const press = (path: string) => {
     setAt(path);
