@@ -25,6 +25,8 @@ use crate::home::sections::{
 use crate::themes::Shows;
 
 const PICTURE: &[u8] = include_bytes!("home_limits.avif");
+const SMALL_PICTURE: &[u8] = include_bytes!("home_limits_small.avif");
+const SMALL_PICTURE_WIDTH: u32 = 320;
 const PICTURE_WIDTH: u32 = 1280;
 const PICTURE_HEIGHT: u32 = 960;
 
@@ -36,19 +38,24 @@ fn picture_path(tenant: Uuid) -> String {
     format!("media/{tenant}/home-limits.avif")
 }
 
+fn small_picture_path(tenant: Uuid) -> String {
+    format!("media/{tenant}/home-limits-small.avif")
+}
+
 pub(crate) async fn store_picture(storage: &Storage, tenant: Uuid) -> Result<(), Error> {
     let attributes = Attributes::from_iter([(Attribute::ContentType, "image/avif")]);
-    storage
-        .public
-        .put_opts(
-            &Path::from(picture_path(tenant)),
-            PutPayload::from_static(PICTURE),
-            PutOptions {
-                attributes,
-                ..Default::default()
-            },
-        )
-        .await?;
+    for (path, picture) in [
+        (picture_path(tenant), PICTURE),
+        (small_picture_path(tenant), SMALL_PICTURE),
+    ] {
+        let options = PutOptions {
+            attributes: attributes.clone(),
+            ..Default::default()
+        };
+        let payload = PutPayload::from_static(picture);
+        let path = Path::from(path);
+        storage.public.put_opts(&path, payload, options).await?;
+    }
     Ok(())
 }
 
@@ -75,6 +82,7 @@ pub(crate) struct Filler {
     tenant: Uuid,
     texts: usize,
     pictures: usize,
+    small_pictures: bool,
 }
 
 impl Filler {
@@ -83,6 +91,7 @@ impl Filler {
             tenant,
             texts: 0,
             pictures: 0,
+            small_pictures: false,
         }
     }
 
@@ -102,7 +111,14 @@ impl Filler {
     pub(crate) fn picture(&mut self) -> Image {
         self.pictures += 1;
         let src = format!("/{}?{}", picture_path(self.tenant), self.pictures);
-        let candidate = format!("{src} {PICTURE_WIDTH}w");
+        let mut candidate = format!("{src} {PICTURE_WIDTH}w");
+        if self.small_pictures {
+            let small = small_picture_path(self.tenant);
+            candidate = format!(
+                "/{small}?{} {SMALL_PICTURE_WIDTH}w, {candidate}",
+                self.pictures
+            );
+        }
         Image {
             alt: String::new(),
             width: PICTURE_WIDTH,
@@ -249,6 +265,7 @@ fn components_page(
 ) -> (Vec<HomeSectionView>, Vec<ComponentTexts>) {
     let mut filler = Filler {
         texts: 1000,
+        small_pictures: true,
         ..Filler::new(tenant)
     };
     let mut views = vec![HomeSectionView {

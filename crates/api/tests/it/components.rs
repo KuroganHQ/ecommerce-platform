@@ -405,4 +405,9 @@ async fn a_version_is_checked_with_every_component_at_its_limits(db: PgPool) {
     assert_eq!(s["goods"].as_array().unwrap().len(), 8);
     assert_eq!(s["logos"].as_array().unwrap().len(), 12);
     assert_eq!(chars(&s["logos"][11]["heading"]), 40);
+    let srcset = s["logos"][11]["image"]["srcset"].as_str().unwrap();
+    assert!(
+        srcset.contains(" 320w, ") && srcset.ends_with(" 1280w"),
+        "{srcset}"
+    );
 }
