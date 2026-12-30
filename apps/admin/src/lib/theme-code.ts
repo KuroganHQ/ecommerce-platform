@@ -210,6 +210,8 @@ export function componentKey(name: string): string | undefined {
   return key.length > 1 ? key : undefined;
 }
 
+export const showsComponents = (_: readonly EditorFile[]): boolean => true;
+
 export function newComponent(name: string, key: string): Changes {
   const schema = {
     name: { en: name },

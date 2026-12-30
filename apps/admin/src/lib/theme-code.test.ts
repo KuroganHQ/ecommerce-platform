@@ -12,6 +12,7 @@ import {
   requestFiles,
   type SavedFile,
   searchFiles,
+  showsComponents,
   slug,
   treeRows,
   withChange,
@@ -176,6 +177,13 @@ test("the search reads names and texts, unsaved ones too", () => {
     line: 0,
   });
   expect(searchFiles(files, "")).toEqual([]);
+});
+
+test("a version from before the components takes no new one", () => {
+  const drawer = "src/sections/component.astro";
+  const older = currentFiles([...saved, file("src/sections/hero.astro")], {});
+  const newer = currentFiles([...saved, file(drawer)], {});
+  expect([showsComponents(older), showsComponents(newer)]).toEqual([false, true]);
 });
 
 test("names become paths the theme allows", () => {
