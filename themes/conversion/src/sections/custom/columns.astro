@@ -31,11 +31,13 @@ const ItemHeading = heading ? "h3" : "h2";
           {image && (
             <img {...imageAttrs(image, { sizes, width: 640 })} class:list={["aspect-[4/3] w-full rounded-lg bg-muted object-cover", besideText && "max-sm:aspect-square"]} />
           )}
-          <div class="flex min-w-0 flex-col items-start gap-3">
-            {title && <ItemHeading class="text-lg leading-snug font-bold md:text-xl">{title}</ItemHeading>}
-            {text.map((line) => <p class="leading-relaxed text-muted-foreground">{line}</p>)}
-            {button && <a href={button.href} class="btn btn-secondary mt-1">{button.label}</a>}
-          </div>
+          {(title || text.length > 0 || button) && (
+            <div class="flex min-w-0 flex-col items-start gap-3">
+              {title && <ItemHeading class="text-lg leading-snug font-bold md:text-xl">{title}</ItemHeading>}
+              {text.map((line) => <p class="leading-relaxed text-muted-foreground">{line}</p>)}
+              {button && <a href={button.href} class="btn btn-secondary mt-1">{button.label}</a>}
+            </div>
+          )}
         </li>
       ))
     }
