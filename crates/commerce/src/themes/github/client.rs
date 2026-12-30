@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 use std::time::Duration;
 
@@ -17,13 +18,14 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::Problem;
-use crate::themes::archive::MAX_UPLOAD_BYTES;
+use crate::themes::archive::{MAX_UPLOAD_BYTES, README, TOKENS_FILE, in_theme};
 
 const RETURN_PATH: &str = "/themes/github/return";
 const API_VERSION: &str = "2026-03-10";
 const STATUS_CONTEXT: &str = "shop theme";
 /// GitHub refuses a longer description of a commit status.
 const MAX_STATUS_CHARS: usize = 140;
+const MAX_WORDS: usize = 300;
 const TIMEOUT: Duration = Duration::from_secs(60);
 const DOWNLOAD: Limits = Limits {
     max_bytes: MAX_UPLOAD_BYTES as u64,
@@ -41,10 +43,11 @@ static FULL_NAME: LazyLock<Regex> = LazyLock::new(|| {
 static COMMIT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[0-9a-f]{40,64}$").unwrap_or_else(|_| unreachable!()));
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Refusal {
     pub problem: Problem,
     pub wait: Option<Duration>,
+    pub said: Option<String>,
 }
 
 impl From<Problem> for Refusal {
@@ -52,6 +55,7 @@ impl From<Problem> for Refusal {
         Self {
             problem,
             wait: None,
+            said: None,
         }
     }
 }
@@ -67,17 +71,37 @@ impl Answer {
         if self.status == status {
             return Ok(self.body);
         }
-        let message = self.body["message"].as_str().unwrap_or("-");
-        tracing::warn!(
-            status = self.status,
-            message,
-            "GitHub did not do what was asked"
-        );
-        Err(match self.status {
-            403 | 404 | 422 => Problem::NoAccess,
-            _ => Problem::Unreachable,
+        Err(self.refusal())
+    }
+
+    fn refusal(&self) -> Refusal {
+        let of = |v: &Value| v["message"].as_str().map(str::to_owned);
+        let words = [of(&self.body), of(&self.body["errors"][0])];
+        let words = words.into_iter().flatten().collect::<Vec<_>>().join(": ");
+        let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+        tracing::warn!(status = self.status, words, "GitHub refused a request");
+        let problem = match self.status {
+            404 => Problem::NoAccess,
+            403 | 409 | 422 => Problem::Refused,
+            _ => return Problem::Unreachable.into(),
+        };
+        Refusal {
+            problem,
+            wait: None,
+            said: Some(words.chars().take(MAX_WORDS).collect::<String>())
+                .filter(|words| !words.is_empty()),
         }
-        .into())
+    }
+
+    fn refusal_of_branch(&self) -> Refusal {
+        let refusal = self.refusal();
+        match self.status {
+            409 | 422 => Refusal {
+                problem: Problem::ProtectedBranch,
+                ..refusal
+            },
+            _ => refusal,
+        }
     }
 }
 
@@ -127,7 +151,7 @@ pub(super) struct Session<'a> {
     pub repository: String,
 }
 
-pub(super) type Changes<'a> = Vec<(&'a str, Option<&'a [u8]>)>;
+pub(super) type Files = BTreeMap<String, Vec<u8>>;
 
 fn commit_id(v: &Value) -> Result<String, Refusal> {
     v["sha"]
@@ -248,6 +272,7 @@ impl Github {
             return Err(Refusal {
                 problem: Problem::Busy,
                 wait: Some(wait),
+                said: None,
             });
         }
         match status {
@@ -366,7 +391,11 @@ impl Github {
                     "metadata": "read",
                 },
             }));
-        let answer = self.send(request).await?.expect(201)?;
+        let answer = self.send(request).await?;
+        if matches!(answer.status, 403 | 404 | 422) {
+            return Err(Problem::NoAccess.into());
+        }
+        let answer = answer.expect(201)?;
         let name = answer["repositories"][0]["full_name"].as_str();
         Ok(Session {
             github: self,
@@ -476,38 +505,61 @@ impl Session<'_> {
     /// <https://docs.github.com/en/rest/guides/using-the-rest-api-to-interact-with-your-git-database>
     pub async fn begin(&self, readme: &[u8]) -> Result<String, Refusal> {
         let body = json!({ "message": "Start the theme", "content": STANDARD.encode(readme) });
-        let answer = self
-            .write(Method::PUT, "contents/README.md", body)
-            .await?
-            .expect(201)?;
-        commit_id(&answer["commit"])
+        let path = format!("contents/{README}");
+        let answer = self.write(Method::PUT, &path, body).await?;
+        if answer.status != 201 {
+            return Err(answer.refusal_of_branch());
+        }
+        commit_id(&answer.body["commit"])
     }
 
     pub async fn commit(
         &self,
         parent: &str,
-        changes: Changes<'_>,
+        theme: &Files,
+        known: &Files,
         message: &str,
     ) -> Result<String, Refusal> {
-        let before = self
-            .get(&format!("git/commits/{parent}"))
-            .await?
-            .expect(200)?;
+        let before = self.get(&format!("git/commits/{parent}")).await?;
+        let before = commit_id(&before.expect(200)?["tree"])?;
+        let mut url = self.at(&format!("git/trees/{before}"))?;
+        url.set_query(Some("recursive=1"));
+        let request = self.github.http.get(url).bearer_auth(&self.token);
+        let listed = self.github.send(request).await?.expect(200)?;
+        let (Some(listed), false) = (listed["tree"].as_array(), listed["truncated"] == true) else {
+            return Err(Problem::Unreachable.into());
+        };
+        let there: BTreeMap<&str, &Value> = listed
+            .iter()
+            .filter(|entry| entry["type"] != "tree")
+            .filter_map(|entry| Some((entry["path"].as_str()?, entry)))
+            .filter(|(path, _)| in_theme(path))
+            .collect();
+
         let mut entries = vec![];
-        for (path, bytes) in changes {
+        for (path, entry) in &there {
+            if !theme.contains_key(*path) {
+                let (mode, kind) = (&entry["mode"], &entry["type"]);
+                entries.push(json!({ "path": path, "mode": mode, "type": kind, "sha": null }));
+            }
+        }
+        for (path, bytes) in theme.iter().filter(|(path, _)| in_theme(path)) {
+            let look = path == TOKENS_FILE;
+            let same = !look && known.get(path) == Some(bytes);
+            if same && there.contains_key(path.as_str()) {
+                continue;
+            }
             let mut entry = json!({ "path": path, "mode": "100644", "type": "blob" });
-            match bytes.map(|b| (b, std::str::from_utf8(b))) {
-                None => entry["sha"] = Value::Null,
-                Some((_, Ok(text))) => entry["content"] = text.into(),
-                Some((bytes, Err(_))) => {
-                    let body = json!({ "content": STANDARD.encode(bytes), "encoding": "base64" });
-                    let blob = self.write(Method::POST, "git/blobs", body).await?;
-                    entry["sha"] = commit_id(&blob.expect(201)?)?.into();
-                }
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                entry["content"] = text.into();
+            } else {
+                let body = json!({ "content": STANDARD.encode(bytes), "encoding": "base64" });
+                let blob = self.write(Method::POST, "git/blobs", body).await?;
+                entry["sha"] = commit_id(&blob.expect(201)?)?.into();
             }
             entries.push(entry);
         }
-        let body = json!({ "base_tree": commit_id(&before["tree"])?, "tree": entries });
+        let body = json!({ "base_tree": before, "tree": entries });
         let tree = self.write(Method::POST, "git/trees", body).await?;
         let tree = commit_id(&tree.expect(201)?)?;
         let body = json!({ "message": message, "tree": tree, "parents": [parent] });
@@ -515,13 +567,13 @@ impl Session<'_> {
         commit_id(&commit.expect(201)?)
     }
 
-    pub async fn advance(&self, branch: &str, sha: &str) -> Result<bool, Refusal> {
+    pub async fn advance(&self, branch: &str, sha: &str) -> Result<Result<(), Refusal>, Refusal> {
         let path = format!("git/refs/heads/{branch}");
         let body = json!({ "sha": sha, "force": false });
         let answer = self.write(Method::PATCH, &path, body).await?;
         match answer.status {
-            403 | 409 | 422 => Ok(false),
-            _ => answer.expect(200).map(|_| true),
+            403 | 409 | 422 => Ok(Err(answer.refusal_of_branch())),
+            _ => answer.expect(200).map(|_| Ok(())),
         }
     }
 
@@ -546,7 +598,8 @@ impl Session<'_> {
             "body": text,
         });
         let answer = self.write(Method::POST, "pulls", body).await?;
-        let found = if answer.status == 422 {
+        let refusal = (answer.status == 422).then(|| answer.refusal());
+        let found = if refusal.is_some() {
             let owner = self.repository.split('/').next().unwrap_or_default();
             let mut url = self.at("pulls")?;
             url.set_query(Some(&format!("state=all&head={owner}:{own}")));
@@ -556,7 +609,13 @@ impl Session<'_> {
         } else {
             answer.expect(201)?
         };
-        let number = found["number"].as_u64().ok_or(Problem::NoBranch)?;
+        let Some(number) = found["number"].as_u64() else {
+            return Err(match (self.head(branch).await?, refusal) {
+                (Head::Commit(_), Some(refusal)) => refusal,
+                (Head::Commit(_), None) => Problem::Unreachable.into(),
+                _ => Problem::NoBranch.into(),
+            });
+        };
         let path = format!("{}/pull/{number}", self.repository);
         Ok(self.github.web(&path))
     }

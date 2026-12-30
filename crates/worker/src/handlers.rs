@@ -403,14 +403,15 @@ async fn theme_github(
     let Some(github) = github else {
         return Ok(());
     };
+    let id = |name: &str| Uuid::try_parse(job.payload[name].as_str()?).ok();
     let revision = || {
-        let id = job.payload["revision_id"].as_str();
-        id.and_then(|v| Uuid::try_parse(v).ok())
+        id("revision_id")
             .ok_or_else(|| JobError::Permanent(format!("{} without revision_id", job.kind)))
     };
     let done = match job.kind.as_str() {
         themes::github::SEND_JOB => {
-            themes::github::send(&ctx.db, &github, &storage, tenant, revision()?).await
+            let (version, replaced) = (revision()?, id("replaced"));
+            themes::github::send(&ctx.db, &github, &storage, tenant, version, replaced).await
         }
         themes::github::REPORT_JOB => {
             themes::github::report(&ctx.db, &github, tenant, revision()?).await

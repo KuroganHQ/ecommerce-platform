@@ -2633,6 +2633,8 @@ export const sk: Dictionary = {
     theme_github_unreachable: "GitHub neodpovedal. Skúste to o chvíľu.",
     theme_github_platform_key:
       "GitHub odmieta náš vlastný prístup. Nie je to vaša chyba, musí to opraviť prevádzkovateľ platformy.",
+    theme_github_refused:
+      "GitHub odmietol. Pozrite sa, čo píše, a povoľte tam našu aplikáciu, alebo vyberte inú vetvu.",
     theme_github_no_branch: "Repozitár nemá vetvu s týmto názvom.",
     search_console_not_covered:
       "Táto služba nepatrí k overenej adrese tohto obchodu. Zadajte službu vlastnej domény obchodu alebo jeho adresy na našej platforme.",
@@ -5826,6 +5828,10 @@ export const sk: Dictionary = {
       unreachable: "GitHub neodpovedá. Skúsime to sami znova.",
       platform_key:
         "GitHub odmieta náš vlastný prístup. Nie je to vaša chyba, musí to opraviť prevádzkovateľ platformy.",
+      protected_branch:
+        "GitHub nám nedovolil zapisovať do vetvy {{ branch }}, pretože to zakazujú jej pravidlá. Povoľte našej aplikácii zápis v pravidlách repozitára a kliknite na „Načítať teraz“, alebo repozitár odpojte a vyberte inú vetvu. GitHub píše:",
+      refused:
+        "GitHub odmietol prijať verziu, ktorú ste zverejnili. Povoľte to v nastaveniach repozitára, potom kliknite na „Načítať teraz“ a pošleme ju znova. GitHub píše:",
     },
     sync: "Načítať teraz",
     disconnect: "Odpojiť",

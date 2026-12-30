@@ -13,6 +13,8 @@ const PUBLIC_KEY = readFileSync(
   new URL("../../../fixtures/github/test-key.pub.pem", import.meta.url),
 );
 export const INSTALLATION = 7100;
+const PROTECTED =
+  "Repository rule violations found\n\nChanges must be made through a pull request.";
 const CODE_LIFETIME_MS = 600_000;
 
 type Files = Map<string, Buffer>;
@@ -30,6 +32,7 @@ interface Repository {
   commits: Map<string, Commit>;
   trees: Map<string, Files>;
   blobs: Map<string, Buffer>;
+  protected: boolean;
   statuses: { sha: string; state: string; description: string; target_url: string }[];
   pulls: { number: number; title: string; head: string; base: string; body: string }[];
 }
@@ -42,7 +45,7 @@ let installed = false;
 
 function repository(id: number, name: string, push = true): Repository {
   const git = { branches: new Map(), commits: new Map(), trees: new Map(), blobs: new Map() };
-  return { id, name, push, ...git, statuses: [], pulls: [] };
+  return { id, name, push, ...git, protected: false, statuses: [], pulls: [] };
 }
 function reset() {
   repositories.clear();
@@ -236,6 +239,7 @@ export function githubRoutes(app: Hono) {
   });
   app.put(`${api}/contents/:path`, async (c) => {
     const { content, message } = await c.req.json();
+    if (known(c).protected) return no(c, 409, PROTECTED);
     const files = new Map([[c.req.param("path"), Buffer.from(content, "base64")]]);
     const sha = addCommit(known(c), { files, parents: [], message, author: SLUG });
     known(c).branches.set("main", sha);
@@ -245,6 +249,12 @@ export function githubRoutes(app: Hono) {
     const sha = c.req.param("sha");
     if (!known(c).commits.has(sha)) return no(c, 404, "Not Found");
     return c.json({ sha, tree: { sha } });
+  });
+  app.get(`${api}/git/trees/:sha`, (c) => {
+    const files = known(c).trees.get(c.req.param("sha"));
+    if (!files) return no(c, 404, "Not Found");
+    const tree = [...files.keys()].map((path) => ({ path, mode: "100644", type: "blob" }));
+    return c.json({ sha: c.req.param("sha"), truncated: false, tree });
   });
   app.post(`${api}/git/blobs`, async (c) => {
     const { content, encoding } = await c.req.json();
@@ -280,6 +290,7 @@ export function githubRoutes(app: Hono) {
     const now = known(c).branches.get(branch);
     if (!now) return no(c, 422, "Reference does not exist");
     if (!descends(known(c), sha, now)) return no(c, 422, "Update is not a fast forward");
+    if (known(c).protected) return no(c, 422, PROTECTED);
     known(c).branches.set(branch, sha);
     void announce(known(c), branch, sha);
     return c.json({ ref: `refs/heads/${branch}`, object: { sha } });
@@ -356,6 +367,12 @@ export function githubRoutes(app: Hono) {
     });
     const { statuses, pulls } = r;
     return c.json({ branches: Object.fromEntries(branches), statuses, pulls });
+  });
+  app.put("/github/test/protected/:owner/:repo", async (c) => {
+    const r = of(c);
+    if (!r) return no(c, 404, "Not Found");
+    r.protected = (await c.req.json()).protected === true;
+    return c.body(null, 204);
   });
   app.delete("/github/test", (c) => {
     reset();

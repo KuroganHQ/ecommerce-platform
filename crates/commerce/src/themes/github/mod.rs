@@ -21,7 +21,7 @@ pub use client::Github;
 use client::{Choice, Head, Refusal};
 pub use sync::{report, send, sync};
 
-use super::revisions::{self, RevisionSummary};
+use super::revisions::{self, GithubCommit, RevisionSummary};
 use crate::audit;
 use crate::markets::invalid;
 
@@ -56,10 +56,14 @@ pub enum Problem {
     Unreachable,
     /// GitHub refuses the platform's own keys: nothing the merchant can do.
     PlatformKey,
+    /// The rules of the branch keep the app from writing to it; `problem_details` has GitHub's words.
+    ProtectedBranch,
+    /// GitHub refused something else; `problem_details` has its words.
+    Refused,
 }
 
 impl Problem {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 9] = [
         Self::NoAccess,
         Self::NoBranch,
         Self::BadFiles,
@@ -67,6 +71,8 @@ impl Problem {
         Self::Busy,
         Self::Unreachable,
         Self::PlatformKey,
+        Self::ProtectedBranch,
+        Self::Refused,
     ];
 
     fn as_str(self) -> &'static str {
@@ -78,6 +84,8 @@ impl Problem {
             Self::Busy => "busy",
             Self::Unreachable => "unreachable",
             Self::PlatformKey => "platform_key",
+            Self::ProtectedBranch => "protected_branch",
+            Self::Refused => "refused",
         }
     }
 }
@@ -98,6 +106,10 @@ impl From<Refusal> for Error {
             Problem::PlatformKey => refused(
                 "theme_github_platform_key",
                 "GitHub refuses the keys of the platform",
+            ),
+            Problem::ProtectedBranch | Problem::Refused => refused(
+                "theme_github_refused",
+                refusal.said.as_deref().unwrap_or("GitHub refused"),
             ),
             Problem::BadFiles | Problem::Waiting | Problem::Unreachable => {
                 refused("theme_github_unreachable", "GitHub gave no usable answer")
@@ -132,15 +144,24 @@ pub struct Connection {
     pub syncing: bool,
     /// When the branch was last read.
     pub checked_at: Option<DateTime<Utc>>,
-    /// The version of the newest commit of the branch that was read.
+    /// The newest commit of the branch that was read, and its version.
+    pub commit: Option<GithubCommit>,
     pub version: Option<RevisionSummary>,
     /// The version that went to the repository as a pull request, until the branch gets another
     /// commit.
-    pub proposed: Option<RevisionSummary>,
+    pub proposed: Option<Proposed>,
     /// Files of the repository that are no part of a theme.
     pub left_out: i32,
     pub problem: Option<Problem>,
     pub problem_details: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[schema(as = ThemeGithubProposal)]
+pub struct Proposed {
+    pub revision_id: Uuid,
+    pub number: i32,
+    pub pull_request: String,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -159,7 +180,7 @@ struct Row {
     asked_at: DateTime<Utc>,
     checked_at: Option<DateTime<Utc>>,
     synced_commit: Option<String>,
-    proposed: Option<Uuid>,
+    proposed: Option<String>,
     left_out: i32,
     problem: Option<String>,
     problem_details: serde_json::Value,
@@ -189,27 +210,43 @@ pub async fn view(tx: &mut TenantTx, github: &Github) -> Result<State, Error> {
     let Some(c) = connection(tx).await? else {
         return Ok(State { connection: None });
     };
-    let head = sqlx::query_scalar!(
-        "SELECT id FROM theme_revisions WHERE github_connection = $1 AND github_commit = $2",
+    let head = sqlx::query!(
+        "SELECT revision_id, sha, url, author, message FROM theme_github_commits
+         WHERE connection_id = $1 AND sha = $2",
         c.id,
         c.synced_commit
     )
     .fetch_optional(&mut **tx)
     .await?;
-    let version = match head {
-        Some(id) => Some(revisions::summary(tx, id).await?),
-        None => None,
+    let (version, commit) = match head {
+        Some(h) => (
+            Some(revisions::summary(tx, h.revision_id).await?),
+            Some(GithubCommit {
+                sha: h.sha,
+                url: h.url,
+                author: h.author,
+                message: h.message,
+            }),
+        ),
+        None => (None, None),
     };
-    let proposed = match c.proposed {
-        Some(id) => Some(revisions::summary(tx, id).await?),
-        None => None,
-    };
+    let proposed = sqlx::query_as!(
+        Proposed,
+        r#"SELECT g.revision_id, r.number, g.pull_request AS "pull_request!"
+           FROM theme_github_commits g JOIN theme_revisions r ON r.id = g.revision_id
+           WHERE g.connection_id = $1 AND g.sha = $2 AND g.pull_request IS NOT NULL"#,
+        c.id,
+        c.proposed
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
     Ok(State {
         connection: Some(Connection {
             repository_url: github.web(&c.repository),
             connected_at: c.connected_at,
             syncing: c.checked_at.is_none_or(|at| at < c.asked_at),
             checked_at: c.checked_at,
+            commit,
             version,
             proposed,
             left_out: c.left_out,
@@ -494,17 +531,24 @@ pub async fn pushed(db: &PgPool, body: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
-pub(super) async fn published(tx: &mut TenantTx, revision: Uuid) -> Result<(), Error> {
+pub(super) async fn published(
+    tx: &mut TenantTx,
+    revision: Uuid,
+    replaced: Option<Uuid>,
+) -> Result<(), Error> {
     let missing = sqlx::query_scalar!(
         r#"SELECT EXISTS (
-               SELECT FROM theme_github_connections c JOIN theme_revisions r ON r.id = $1
-               WHERE r.github_connection IS DISTINCT FROM c.id) AS "missing!""#,
+               SELECT FROM theme_github_connections c WHERE NOT EXISTS (
+                   SELECT FROM theme_github_commits g
+                   WHERE g.connection_id = c.id AND g.sha = c.synced_commit
+                     AND g.revision_id = $1)) AS "missing!""#,
         revision
     )
     .fetch_one(&mut **tx)
     .await?;
     if missing {
-        let job = about(tx.tenant_id(), SEND_JOB, revision);
+        let mut job = about(tx.tenant_id(), SEND_JOB, revision);
+        job.payload["replaced"] = json!(replaced);
         queue::enqueue(&mut **tx, &job).await?;
     }
     Ok(())

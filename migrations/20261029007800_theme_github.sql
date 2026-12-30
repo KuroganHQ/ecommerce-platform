@@ -9,10 +9,11 @@ CREATE TABLE theme_github_connections (
     asked_at        timestamptz NOT NULL DEFAULT now(),
     checked_at      timestamptz,
     synced_commit   text,
-    proposed        uuid,
+    proposed        text,
     left_out        integer NOT NULL DEFAULT 0,
     problem         text CHECK (problem IN ('no_access', 'no_branch', 'bad_files', 'waiting', 'busy',
-                                            'unreachable', 'platform_key')),
+                                            'unreachable', 'platform_key', 'protected_branch',
+                                            'refused')),
     problem_details jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(problem_details) = 'array')
 );
 CREATE INDEX theme_github_connections_push
@@ -28,11 +29,27 @@ CREATE TABLE theme_github_attempts (
     PRIMARY KEY (tenant_id, staff_id)
 );
 
+CREATE TABLE theme_github_commits (
+    tenant_id     uuid NOT NULL REFERENCES platform.tenants (id),
+    connection_id uuid NOT NULL,
+    sha           text NOT NULL,
+    revision_id   uuid NOT NULL,
+    url           text NOT NULL,
+    author        text,
+    message       text NOT NULL,
+    pull_request  text,
+    made_at       timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (tenant_id, connection_id, sha),
+    FOREIGN KEY (tenant_id, revision_id) REFERENCES theme_revisions (tenant_id, id)
+);
+CREATE INDEX theme_github_commits_of_revision ON theme_github_commits (tenant_id, revision_id);
+
 DO $$
 DECLARE
     t text;
 BEGIN
-    FOREACH t IN ARRAY ARRAY['theme_github_connections', 'theme_github_attempts']
+    FOREACH t IN ARRAY ARRAY['theme_github_connections', 'theme_github_attempts',
+                             'theme_github_commits']
     LOOP
         EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
@@ -61,15 +78,4 @@ GRANT EXECUTE ON FUNCTION platform.theme_github_shops(bigint, bigint, text) TO a
 ALTER TABLE theme_revisions
     DROP CONSTRAINT theme_revisions_change_check,
     ADD CONSTRAINT theme_revisions_change_check
-        CHECK (change IN ('default', 'fork', 'tokens', 'upload', 'reset', 'ai', 'preset', 'github')),
-    ADD COLUMN github_connection uuid,
-    ADD COLUMN github_commit text,
-    ADD COLUMN github_url text,
-    ADD COLUMN github_author text,
-    ADD COLUMN github_message text,
-    ADD COLUMN github_pull_request text,
-    ADD CONSTRAINT theme_revisions_github_commit
-        CHECK ((github_connection IS NULL) = (github_commit IS NULL)
-               AND (github_commit IS NULL) = (github_url IS NULL));
-CREATE UNIQUE INDEX theme_revisions_github_once
-    ON theme_revisions (tenant_id, github_connection, github_commit);
+        CHECK (change IN ('default', 'fork', 'tokens', 'upload', 'reset', 'ai', 'preset', 'github'));

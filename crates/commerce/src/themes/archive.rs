@@ -34,7 +34,8 @@ pub const TOKENS_FILE: &str = "theme.tokens.json";
 pub const PLATFORM_FILES: [&str; 3] = ["package.json", "astro.config.mjs", "tsconfig.json"];
 /// Theme-owned top-level entries. `checks/` holds optional Playwright functional checks.
 const THEME_DIRS: [&str; 3] = ["src", "public", "checks"];
-const THEME_FILES: [&str; 2] = [TOKENS_FILE, "README.md"];
+pub(super) const README: &str = "README.md";
+const THEME_FILES: [&str; 2] = [TOKENS_FILE, README];
 
 /// The files of a theme source: relative path → bytes. Directories are implied.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -133,10 +134,10 @@ fn has_theme(files: &BTreeMap<String, Vec<u8>>) -> bool {
     files.keys().any(|p| p == TOKENS_FILE || p.contains('/'))
 }
 
-fn in_theme(path: &str) -> bool {
+pub(super) fn in_theme(path: &str) -> bool {
     match path.split_once('/') {
         Some((top, _)) => THEME_DIRS.contains(&top),
-        None => THEME_FILES.contains(&path) || PLATFORM_FILES.contains(&path),
+        None => path == TOKENS_FILE || PLATFORM_FILES.contains(&path),
     }
 }
 
@@ -214,7 +215,7 @@ fn read_entries<R: Read>(reader: R, repository: bool) -> Result<Repository, Arch
                 continue;
             }
             if !in_theme(inner) {
-                left_out += 1;
+                left_out += usize::from(inner != README);
                 continue;
             }
             name = inner.to_owned();
@@ -574,6 +575,7 @@ mod tests {
         let file = tar::EntryType::Regular;
         let new = read_repository(&raw(&[("r/README.md", file, b"# New", None)])).unwrap();
         assert!(!new.has_theme());
+        assert!(new.source.files.is_empty() && new.left_out == 0);
         let other = read_repository(&raw(&[("r/notes/a.txt", file, b"x", None)])).unwrap();
         assert!(!other.has_theme() && other.left_out == 1);
     }

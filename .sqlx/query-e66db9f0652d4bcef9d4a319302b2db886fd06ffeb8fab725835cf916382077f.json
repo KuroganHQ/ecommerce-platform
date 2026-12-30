@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT github_connection IS NOT DISTINCT FROM $2 AS \"same!\"\n           FROM theme_revisions WHERE id = $1",
+  "query": "SELECT EXISTS (SELECT FROM theme_github_commits\n                              WHERE connection_id = $1 AND sha = $2) AS \"known!\"",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "same!",
+        "name": "known!",
         "type_info": "Bool",
         "origin": "Expression"
       }
@@ -13,12 +13,12 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "de8c5caba24153968b71a90c9ff9d43359571126a8f9aa735b0643c0494818f0"
+  "hash": "e66db9f0652d4bcef9d4a319302b2db886fd06ffeb8fab725835cf916382077f"
 }

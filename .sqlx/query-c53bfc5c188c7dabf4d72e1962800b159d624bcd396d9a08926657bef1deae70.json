@@ -105,7 +105,7 @@
       {
         "ordinal": 9,
         "name": "proposed",
-        "type_info": "Uuid",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "theme_github_connections",

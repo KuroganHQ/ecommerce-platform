@@ -298,11 +298,14 @@ function ConnectionCard(props: { connection: Connection; admin: boolean }) {
           )}
         </Show>
         <Show when={c().proposed}>
-          {(version) => (
-            <Alert tone="info" title={t("themeGithub.proposedTitle", { number: version().number })}>
+          {(proposed) => (
+            <Alert
+              tone="info"
+              title={t("themeGithub.proposedTitle", { number: proposed().number })}
+            >
               <p>{t("themeGithub.proposedText")}</p>
               <a
-                href={version().github?.pull_request ?? undefined}
+                href={proposed().pull_request}
                 target="_blank"
                 rel="noopener noreferrer"
                 class={linkClass}
@@ -338,7 +341,7 @@ function ConnectionCard(props: { connection: Connection; admin: boolean }) {
                   <div>
                     <dt>{t("themeGithub.lastCommit")}</dt>
                     <dd>
-                      <CommitLine version={version()} />
+                      <CommitLine commit={c().commit} />
                     </dd>
                   </div>
                   <div>

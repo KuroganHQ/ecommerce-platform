@@ -123,7 +123,7 @@ pub struct RevisionSummary {
     pub has_source: bool,
     /// Why the gates failed (from the check report), empty otherwise.
     pub failures: Vec<String>,
-    /// The commit it was made from, or was sent to the shop's repository as.
+    /// The commit it was made from, or else the last one it was sent to the shop's repository as.
     pub github: Option<GithubCommit>,
 }
 
@@ -134,9 +134,7 @@ pub struct GithubCommit {
     /// Absent for a commit the shop sent.
     pub author: Option<String>,
     /// The first line.
-    pub message: Option<String>,
-    /// Set when the branch had moved on: the version waits there to be merged.
-    pub pull_request: Option<String>,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -239,9 +237,12 @@ macro_rules! select {
             "SELECT r.id, r.number, r.parent_id, r.origin, r.change, r.status, r.artifact_id,
                 r.created_by, r.created_at, r.status_changed_at, r.published_at,
                 (a.revision_id IS NOT NULL) AS active, r.source_key, r.checks, r.check_stage,
-                r.left_out, r.preset, r.github_commit, r.github_url, r.github_author,
-                r.github_message, r.github_pull_request
-             FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id ",
+                r.left_out, r.preset, g.sha, g.url, g.author, g.message
+             FROM theme_revisions r LEFT JOIN theme_active a ON a.revision_id = r.id
+             LEFT JOIN LATERAL (
+                 SELECT sha, url, author, message FROM theme_github_commits
+                 WHERE revision_id = r.id ORDER BY author IS NULL, made_at DESC LIMIT 1
+             ) g ON true ",
             $tail
         )
     };
@@ -249,13 +250,12 @@ macro_rules! select {
 
 fn row(r: &sqlx::postgres::PgRow) -> Result<Row, sqlx::Error> {
     use sqlx::Row as _;
-    let github = match (r.try_get("github_commit")?, r.try_get("github_url")?) {
-        (Some(sha), Some(url)) => Some(GithubCommit {
+    let github = match (r.try_get("sha")?, r.try_get("url")?, r.try_get("message")?) {
+        (Some(sha), Some(url), Some(message)) => Some(GithubCommit {
             sha,
             url,
-            author: r.try_get("github_author")?,
-            message: r.try_get("github_message")?,
-            pull_request: r.try_get("github_pull_request")?,
+            author: r.try_get("author")?,
+            message,
         }),
         _ => None,
     };
@@ -763,7 +763,7 @@ pub async fn publish(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Revisio
         &json!({ "number": r.number, "artifact_id": r.artifact_id, "previous": previous }),
     )
     .await?;
-    github::published(tx, id).await?;
+    github::published(tx, id, previous).await?;
     Ok(fetch(tx, id, false).await?.summary())
 }
 

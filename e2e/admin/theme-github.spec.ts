@@ -31,6 +31,12 @@ async function push(files: Record<string, string | null>, message: string) {
   expect(webhook, "the platform took the push").toBe(204);
   return sha;
 }
+const protect = (on: boolean) =>
+  mock(`/protected/${NAME}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ protected: on }),
+  });
 const number = (what: string) =>
   Number(sql(`SELECT ${what} FROM theme_revisions r WHERE r.tenant_id = ${DEMO}`));
 const live = () =>
@@ -121,8 +127,17 @@ test("an owner connects an empty repository, and it gets the live theme", async 
   await main().getByRole("button", { name: "Connect", exact: true }).click();
   await expect(main().getByRole("alert")).toContainText("no branch with this name");
   await main().getByRole("textbox", { name: "Branch" }).fill("main");
+  await protect(true);
   await main().getByRole("button", { name: "Connect", exact: true }).click();
 
+  await expect(card().getByRole("alert")).toContainText("because its rules forbid it", {
+    timeout: 90_000,
+  });
+  await expect(card().getByRole("alert")).toContainText("Changes must be made through a pull");
+  await expectAccessible(page, "github, protected branch");
+  await screenshot(page, "theme-github-protected");
+  await protect(false);
+  await card().getByRole("button", { name: "Read now" }).click();
   await expect(card().getByText("Connected", { exact: true })).toBeVisible({ timeout: 90_000 });
   await expect(card().getByRole("link", { name: `Version ${before}` })).toBeVisible();
   await expect(card()).toContainText("In your shop");
@@ -183,6 +198,16 @@ test("a version published here goes to the branch", async () => {
   await expect(card()).toContainText("Sent from your shop");
   await expect(card()).toContainText("Connected");
   expect(number("max(number)"), "our own commit makes no version").toBe(uploaded);
+
+  await publish(pushed, "Go back to this version");
+  await expect
+    .poll(async () => (await hub()).branches.main?.message, { timeout: 30_000 })
+    .toBe(`Shop theme: version ${pushed}`);
+  const back = (await hub()).branches.main?.files;
+  expect(JSON.parse(plain(back?.[TOKENS])).colors.buy).toBe("#86d7a8");
+  expect((await hub()).pulls).toEqual([]);
+  await page.goto("/themes/github");
+  await expect(card()).toContainText(`Shop theme: version ${pushed}`);
 });
 
 test("a bad push says why, in the admin and on the commit", async () => {

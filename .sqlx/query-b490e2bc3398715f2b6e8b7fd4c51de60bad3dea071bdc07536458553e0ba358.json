@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sha FROM theme_github_commits\n         WHERE connection_id = $1 AND revision_id = $2 AND author IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_commits",
+            "name": "sha"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b490e2bc3398715f2b6e8b7fd4c51de60bad3dea071bdc07536458553e0ba358"
+}

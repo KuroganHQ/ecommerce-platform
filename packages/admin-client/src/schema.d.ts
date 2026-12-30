@@ -10569,9 +10569,7 @@ export interface components {
             /** @description Absent for a commit the shop sent. */
             author?: string | null;
             /** @description The first line. */
-            message?: string | null;
-            /** @description Set when the branch had moved on: the version waits there to be merged. */
-            pull_request?: string | null;
+            message: string;
             sha: string;
             url: string;
         };
@@ -15491,6 +15489,7 @@ export interface components {
              * @description When the branch was last read.
              */
             checked_at?: string | null;
+            commit?: components["schemas"]["GithubCommit"] | null;
             /** Format: date-time */
             connected_at: string;
             /**
@@ -15500,7 +15499,7 @@ export interface components {
             left_out: number;
             problem?: components["schemas"]["ThemeGithubProblem"] | null;
             problem_details: string[];
-            proposed?: components["schemas"]["RevisionSummary"] | null;
+            proposed?: components["schemas"]["ThemeGithubProposal"] | null;
             /** @description `owner/name` */
             repository: string;
             repository_url: string;
@@ -15509,7 +15508,14 @@ export interface components {
             version?: components["schemas"]["RevisionSummary"] | null;
         };
         /** @enum {string} */
-        ThemeGithubProblem: "no_access" | "no_branch" | "bad_files" | "waiting" | "busy" | "unreachable" | "platform_key";
+        ThemeGithubProblem: "no_access" | "no_branch" | "bad_files" | "waiting" | "busy" | "unreachable" | "platform_key" | "protected_branch" | "refused";
+        ThemeGithubProposal: {
+            /** Format: int32 */
+            number: number;
+            pull_request: string;
+            /** Format: uuid */
+            revision_id: string;
+        };
         /** @description A repository the person can push to. */
         ThemeGithubRepository: {
             default_branch: string;

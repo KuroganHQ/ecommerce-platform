@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH proposed AS (\n             UPDATE theme_github_commits SET pull_request = $3\n             WHERE connection_id = $1 AND sha = $2 RETURNING connection_id, sha)\n         UPDATE theme_github_connections c SET proposed = p.sha\n         FROM proposed p WHERE c.id = p.connection_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "02b619f05dc8541e60cf5e8c715569a43ca502160b23111ec044a6733c0fa745"
+}

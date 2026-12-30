@@ -7,12 +7,11 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::client::{Commit, Github, Head, Refusal, Session};
-use super::{ACTOR, Problem, Row, asked, connection, sync_job};
-use crate::themes::archive::{self, Source, TOKENS_FILE};
+use super::client::{Commit, Files, Github, Head, Refusal, Session};
+use super::{ACTOR, Problem, Row, asked, connection, published, sync_job};
+use crate::themes::archive::{self, README, Source, TOKENS_FILE};
 use crate::themes::revisions::{self, Change};
 
-const README: &str = "README.md";
 const WAIT: TimeDelta = TimeDelta::minutes(1);
 const TURNS: usize = 3;
 
@@ -83,7 +82,8 @@ async fn put_off(db: &PgPool, tenant: Uuid, c: &Row, refusal: Refusal) -> Result
     let problem = refusal.problem;
     tracing::info!(%tenant, problem = problem.as_str(), "the theme's repository was not read");
     let mut tx = tenant_tx(db, tenant).await?;
-    note(&mut tx, c, None, 0, Some(problem), &[]).await?;
+    let words: Vec<String> = refusal.said.clone().into_iter().collect();
+    note(&mut tx, c, None, 0, Some(problem), &words).await?;
     let wait = match problem {
         Problem::Waiting => Some(WAIT),
         Problem::Busy => Some(
@@ -172,7 +172,8 @@ impl Reader<'_> {
                 Head::NoBranch => return Err(Problem::NoBranch.into()),
                 Head::EmptyRepository => {
                     let (_, theme) = self.live().await?;
-                    let readme = theme.files.get(README).map_or(&b"# Theme\n"[..], |f| f);
+                    let readme = theme.files.get(README);
+                    let readme = readme.map_or(&b"# Theme\n"[..], |file| file);
                     session.begin(readme).await?;
                     continue;
                 }
@@ -193,8 +194,7 @@ impl Reader<'_> {
             };
             if !found.has_theme() {
                 if c.synced_commit.is_none() {
-                    let keep_theirs = found.source.files.contains_key(README);
-                    if self.fill(&session, &head, keep_theirs).await? {
+                    if self.fill(&session, &head).await? {
                         return Ok(());
                     }
                     continue;
@@ -231,6 +231,11 @@ impl Reader<'_> {
             let details = if bad.is_some() { &details[..] } else { &[] };
             let left_out = usize::try_from(c.left_out).unwrap_or(0);
             note(&mut tx, c, Some(sha), left_out, bad, details).await?;
+            if c.problem() == Some(Problem::Refused)
+                && let Some(live) = revisions::active_id(&mut tx).await?
+            {
+                published(&mut tx, live, None).await?;
+            }
             true
         } else if self.has_version(&mut tx, sha).await? {
             note(&mut tx, c, Some(sha), 0, None, &[]).await?;
@@ -244,8 +249,8 @@ impl Reader<'_> {
 
     async fn has_version(&self, tx: &mut TenantTx, sha: &str) -> Result<bool, Error> {
         Ok(sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT FROM theme_revisions
-                              WHERE github_connection = $1 AND github_commit = $2) AS "known!""#,
+            r#"SELECT EXISTS (SELECT FROM theme_github_commits
+                              WHERE connection_id = $1 AND sha = $2) AS "known!""#,
             self.c.id,
             sha
         )
@@ -270,42 +275,34 @@ impl Reader<'_> {
         Ok(())
     }
 
-    async fn fill(
-        &self,
-        session: &Session<'_>,
-        head: &Commit,
-        keep_their_readme: bool,
-    ) -> Result<bool, Stop> {
+    async fn fill(&self, session: &Session<'_>, head: &Commit) -> Result<bool, Stop> {
         let (live, theme) = self.live().await?;
-        let files = theme.files.iter();
-        let changes = files
-            .filter(|(path, _)| !(keep_their_readme && *path == README))
-            .map(|(path, bytes)| (path.as_str(), Some(bytes.as_slice())))
-            .collect();
         let message = "Add the shop's theme";
-        let sha = session.commit(&head.sha, changes, message).await?;
-        let sent = Sent {
+        let sha = session
+            .commit(&head.sha, &theme.files, &Files::new(), message)
+            .await?;
+        let sent = Made {
             revision: live,
             sha: &sha,
+            author: None,
             message,
         };
-        if !self.remember(session, &sent).await? {
+        let mut tx = tenant_tx(self.db, self.tenant).await?;
+        let connected = sent.remember(&mut tx, self.c.id, session).await?;
+        tx.commit().await?;
+        if !connected {
             return Ok(true);
         }
-        if !session.advance(&self.c.branch, &sha).await? {
-            return Ok(false);
+        if let Err(refusal) = session.advance(&self.c.branch, &sha).await? {
+            return match session.head(&self.c.branch).await? {
+                Head::Commit(now) if now.sha == head.sha => Err(refusal.into()),
+                _ => Ok(false),
+            };
         }
         let mut tx = tenant_tx(self.db, self.tenant).await?;
         note(&mut tx, self.c, Some(&sha), 0, None, &[]).await?;
         tx.commit().await?;
         Ok(true)
-    }
-
-    async fn remember(&self, session: &Session<'_>, sent: &Sent<'_>) -> Result<bool, Stop> {
-        let mut tx = tenant_tx(self.db, self.tenant).await?;
-        let known = sent.remember(&mut tx, self.c.id, session).await?;
-        tx.commit().await?;
-        Ok(known)
     }
 
     async fn make_version(
@@ -342,20 +339,13 @@ impl Reader<'_> {
             }
             made => made?,
         };
-        sqlx::query!(
-            "UPDATE theme_revisions
-             SET github_connection = $2, github_commit = $3, github_url = $4, github_author = $5,
-                 github_message = $6
-             WHERE id = $1",
-            made.id,
-            c.id,
-            head.sha,
-            session.commit_url(&head.sha),
-            head.author,
-            head.message
-        )
-        .execute(&mut *tx)
-        .await?;
+        let from = Made {
+            revision: made.id,
+            sha: &head.sha,
+            author: Some(&head.author),
+            message: &head.message,
+        };
+        from.remember(&mut tx, c.id, session).await?;
         tx.commit().await?;
         tracing::info!(tenant = %self.tenant, revision = %made.id, "theme version from GitHub");
         let text = format!("Version {} is being checked", made.number);
@@ -376,13 +366,14 @@ async fn say(session: &Session<'_>, sha: &str, state: &str, text: &str, link: &s
     }
 }
 
-struct Sent<'a> {
+struct Made<'a> {
     revision: Uuid,
     sha: &'a str,
+    author: Option<&'a str>,
     message: &'a str,
 }
 
-impl Sent<'_> {
+impl Made<'_> {
     async fn remember(
         &self,
         tx: &mut TenantTx,
@@ -390,14 +381,14 @@ impl Sent<'_> {
         session: &Session<'_>,
     ) -> Result<bool, Error> {
         let done = sqlx::query!(
-            "UPDATE theme_revisions
-             SET github_connection = $2, github_commit = $3, github_url = $4, github_author = NULL,
-                 github_message = $5, github_pull_request = NULL
-             WHERE id = $1 AND EXISTS (SELECT FROM theme_github_connections WHERE id = $2)",
-            self.revision,
+            "INSERT INTO theme_github_commits
+                 (tenant_id, connection_id, sha, revision_id, url, author, message)
+             SELECT tenant_id, id, $2, $3, $4, $5, $6 FROM theme_github_connections WHERE id = $1",
             connected,
             self.sha,
+            self.revision,
             session.commit_url(self.sha),
+            self.author,
             self.message
         )
         .execute(&mut **tx)
@@ -416,19 +407,19 @@ pub async fn report(
     let Some(c) = connection(&mut tx).await? else {
         return Ok(());
     };
-    let same = sqlx::query_scalar!(
-        r#"SELECT github_connection IS NOT DISTINCT FROM $2 AS "same!"
-           FROM theme_revisions WHERE id = $1"#,
-        revision,
-        c.id
+    let commit = sqlx::query_scalar!(
+        "SELECT sha FROM theme_github_commits
+         WHERE connection_id = $1 AND revision_id = $2 AND author IS NOT NULL",
+        c.id,
+        revision
     )
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
-    let version = revisions::summary(&mut tx, revision).await?;
-    tx.commit().await?;
-    let Some(commit) = version.github.filter(|_| same) else {
+    let Some(commit) = commit else {
         return Ok(());
     };
+    let version = revisions::summary(&mut tx, revision).await?;
+    tx.commit().await?;
     let first = version.failures.first().and_then(|f| f.lines().next());
     let (state, text) = match version.status.as_str() {
         "draft" | "building" | "checking" => return Ok(()),
@@ -447,69 +438,105 @@ pub async fn report(
     };
     let session = github.open(c.installation, c.repository_id).await?;
     let link = version_link(github, revision);
-    Ok(session.status(&commit.sha, state, &text, &link).await?)
+    Ok(session.status(&commit, state, &text, &link).await?)
 }
 
 struct Outgoing {
     c: Row,
     number: i32,
-    source: Source,
-    base: Option<Base>,
+    theme: Source,
     made: Option<String>,
+    base: Option<String>,
+    parent: String,
+    before: Source,
 }
 
-struct Base {
-    commit: String,
-    source: Source,
+struct Place {
+    revision: Uuid,
+    sha: String,
+}
+
+async fn nearest(tx: &mut TenantTx, c: &Row, start: Option<Uuid>) -> Result<Option<Place>, Error> {
+    Ok(sqlx::query_as!(
+        Place,
+        "WITH RECURSIVE line AS (
+             SELECT id, parent_id, 0 AS step FROM theme_revisions WHERE id = $1
+             UNION ALL
+             SELECT p.id, p.parent_id, l.step + 1
+             FROM line l JOIN theme_revisions p ON p.id = l.parent_id)
+         SELECT g.revision_id AS revision, g.sha
+         FROM line l JOIN theme_github_commits g ON g.revision_id = l.id AND g.connection_id = $2
+         ORDER BY l.step, g.sha IS NOT DISTINCT FROM $3 DESC, g.made_at DESC LIMIT 1",
+        start,
+        c.id,
+        c.synced_commit
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
 }
 
 async fn outgoing(
     tx: &mut TenantTx,
     storage: &Storage,
     revision: Uuid,
+    replaced: Option<Uuid>,
 ) -> Result<Option<Outgoing>, Error> {
     let Some(c) = connection(tx).await? else {
         return Ok(None);
     };
     let r = sqlx::query!(
-        r#"SELECT number, change, CASE WHEN github_connection = $2 THEN github_commit END AS made,
-                  EXISTS (SELECT FROM theme_active a WHERE a.revision_id = r.id) AS "live!"
-           FROM theme_revisions r WHERE id = $1"#,
+        r#"SELECT r.number, r.parent_id,
+                  EXISTS (SELECT FROM theme_active a WHERE a.revision_id = r.id) AS "live!",
+                  coalesce(bool_or(g.sha = $3), false) AS "there!",
+                  count(g.sha) > 0 AS "sent_before!",
+                  (array_agg(g.sha ORDER BY g.made_at DESC)
+                      FILTER (WHERE g.made_at > r.published_at))[1] AS made
+           FROM theme_revisions r
+           LEFT JOIN theme_github_commits g ON g.revision_id = r.id AND g.connection_id = $2
+           WHERE r.id = $1 GROUP BY r.tenant_id, r.id"#,
         revision,
-        c.id
+        c.id,
+        c.synced_commit
     )
     .fetch_one(&mut **tx)
     .await?;
-    if (r.made.is_none() && !r.live) || (r.made.is_some() && r.change == Change::Github.as_str()) {
+    if !r.live || r.there {
         return Ok(None);
     }
-    let base = sqlx::query!(
-        r#"WITH RECURSIVE line AS (
-               SELECT parent_id, NULL::uuid AS id, NULL::text AS commit, 0 AS step
-               FROM theme_revisions WHERE id = $1
-               UNION ALL
-               SELECT p.parent_id, p.id,
-                      CASE WHEN p.github_connection = $2 THEN p.github_commit END, l.step + 1
-               FROM line l JOIN theme_revisions p ON p.id = l.parent_id WHERE l.commit IS NULL)
-           SELECT id AS "id!", commit AS "commit!" FROM line WHERE commit IS NOT NULL"#,
-        revision,
-        c.id
-    )
-    .fetch_optional(&mut **tx)
-    .await?;
-    let base = match base {
-        Some(b) => Some(Base {
-            commit: b.commit,
-            source: revisions::revision_source(tx, storage, b.id).await?,
-        }),
-        None => None,
+    let mut places = vec![nearest(tx, &c, r.parent_id).await?];
+    places.push(nearest(tx, &c, replaced).await?);
+    if r.sent_before {
+        places.reverse();
+    }
+    let mut places: Vec<Place> = places.into_iter().flatten().collect();
+    places.sort_by_key(|p| Some(&p.sha) != c.synced_commit.as_ref());
+    let base = places.into_iter().next();
+    let Some(parent) = base.as_ref().map(|b| &b.sha).or(c.synced_commit.as_ref()) else {
+        return Err(Error::Unavailable("the branch was not read yet".into()));
+    };
+    let parent = parent.clone();
+    let known = match &base {
+        Some(base) => Some(base.revision),
+        None => sqlx::query_scalar!(
+            "SELECT revision_id FROM theme_github_commits WHERE connection_id = $1 AND sha = $2",
+            c.id,
+            parent
+        )
+        .fetch_optional(&mut **tx)
+        .await?,
+    };
+    let before = match known {
+        Some(id) => revisions::revision_source(tx, storage, id).await?,
+        None => Source::default(),
     };
     Ok(Some(Outgoing {
-        source: revisions::revision_source(tx, storage, revision).await?,
+        theme: revisions::revision_source(tx, storage, revision).await?,
         c,
         number: r.number,
-        base,
         made: r.made,
+        base: base.map(|b| b.sha),
+        parent,
+        before,
     }))
 }
 
@@ -519,54 +546,59 @@ pub async fn send(
     storage: &Storage,
     tenant: Uuid,
     revision: Uuid,
+    replaced: Option<Uuid>,
 ) -> Result<(), Error> {
-    match deliver(db, github, storage, tenant, revision).await {
-        Ok(()) | Err(Stop::Outdated) => Ok(()),
-        Err(Stop::Failed(error)) => Err(error),
-        Err(Stop::Refused(refusal)) => match refusal.problem {
-            Problem::Busy | Problem::Unreachable => Err(refusal.into()),
-            problem => {
-                let problem = problem.as_str();
-                tracing::warn!(%tenant, %revision, problem, "a version did not reach GitHub");
-                let mut tx = tenant_tx(db, tenant).await?;
-                asked(&mut tx).await?;
-                Ok(tx.commit().await?)
-            }
-        },
+    let mut tx = tenant_tx(db, tenant).await?;
+    let Some(out) = outgoing(&mut tx, storage, revision, replaced).await? else {
+        return Ok(());
+    };
+    tx.commit().await?;
+    let refusal = match deliver(db, github, tenant, revision, &out).await {
+        Ok(()) | Err(Stop::Outdated) => return Ok(()),
+        Err(Stop::Failed(error)) => return Err(error),
+        Err(Stop::Refused(refusal)) => refusal,
+    };
+    let problem = refusal.problem;
+    if matches!(problem, Problem::Busy | Problem::Unreachable) {
+        return Err(refusal.into());
     }
+    tracing::warn!(%tenant, %revision, problem = problem.as_str(), "a version did not reach GitHub");
+    let mut tx = tenant_tx(db, tenant).await?;
+    if problem == Problem::Refused {
+        sqlx::query!(
+            "UPDATE theme_github_connections SET problem = $2, problem_details = $3 WHERE id = $1",
+            out.c.id,
+            problem.as_str(),
+            json!(refusal.said.as_slice())
+        )
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        asked(&mut tx).await?;
+    }
+    Ok(tx.commit().await?)
 }
 
 async fn deliver(
     db: &PgPool,
     github: &Github,
-    storage: &Storage,
     tenant: Uuid,
     revision: Uuid,
+    out: &Outgoing,
 ) -> Result<(), Stop> {
-    let mut tx = tenant_tx(db, tenant).await?;
-    let Some(out) = outgoing(&mut tx, storage, revision).await? else {
-        return Ok(());
-    };
-    tx.commit().await?;
     let c = &out.c;
-    let Some(parent) = out
-        .base
-        .as_ref()
-        .map(|b| &b.commit)
-        .or(c.synced_commit.as_ref())
-    else {
-        return Err(Error::Unavailable("the branch was not read yet".into()).into());
-    };
     let session = github.open(c.installation, c.repository_id).await?;
     let sha = match &out.made {
         Some(sha) => sha.clone(),
         None => {
             let message = format!("Shop theme: version {}", out.number);
-            let sha = session.commit(parent, out.changes(), &message).await?;
+            let (theme, before) = (&out.theme.files, &out.before.files);
+            let sha = session.commit(&out.parent, theme, before, &message).await?;
             let mut tx = tenant_tx(db, tenant).await?;
-            let sent = Sent {
+            let sent = Made {
                 revision,
                 sha: &sha,
+                author: None,
                 message: &message,
             };
             let connected = sent.remember(&mut tx, c.id, &session).await?;
@@ -577,37 +609,33 @@ async fn deliver(
             sha
         }
     };
-    if out.base.is_some() && session.advance(&c.branch, &sha).await? {
+    if out.base.is_some() && session.advance(&c.branch, &sha).await?.is_ok() {
         let mut tx = tenant_tx(db, tenant).await?;
-        note_sent(&mut tx, c, parent, &sha).await?;
+        note_sent(&mut tx, c, &out.parent, &sha).await?;
         tx.commit().await?;
         return Ok(());
     }
     let why = if out.base.is_some() {
-        "The branch has other commits than the version it was made from, or is protected."
+        "The branch has other commits than the version it follows, or is protected."
     } else {
-        "It was not made from a version of this repository, so it replaces the theme as a whole."
+        "It does not follow a version of this repository, so it replaces the theme as a whole."
     };
     let text = format!(
         "Version {} was published in the shop's admin and customers see it now. {why}\n\n\
          Merge this to have it in `{}` too. Nothing was overwritten.",
         out.number, c.branch
     );
-    let proposed = session.propose(&c.branch, &sha, out.number, &text).await?;
+    let pull_request = session.propose(&c.branch, &sha, out.number, &text).await?;
     let mut tx = tenant_tx(db, tenant).await?;
     sqlx::query!(
-        "UPDATE theme_revisions SET github_pull_request = $3
-         WHERE id = $1 AND github_connection = $2",
-        revision,
+        "WITH proposed AS (
+             UPDATE theme_github_commits SET pull_request = $3
+             WHERE connection_id = $1 AND sha = $2 RETURNING connection_id, sha)
+         UPDATE theme_github_connections c SET proposed = p.sha
+         FROM proposed p WHERE c.id = p.connection_id",
         c.id,
-        proposed
-    )
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query!(
-        "UPDATE theme_github_connections SET proposed = $2 WHERE id = $1",
-        c.id,
-        revision
+        sha,
+        pull_request
     )
     .execute(&mut *tx)
     .await?;
@@ -630,22 +658,4 @@ async fn note_sent(tx: &mut TenantTx, c: &Row, parent: &str, sha: &str) -> Resul
     .execute(&mut **tx)
     .await?;
     Ok(())
-}
-
-impl Outgoing {
-    fn changes(&self) -> super::client::Changes<'_> {
-        let before = self.base.as_ref().map(|b| &b.source.files);
-        let old = |path: &str| before.and_then(|files| files.get(path));
-        let new = &self.source.files;
-        let changed = new
-            .iter()
-            .filter(|(path, bytes)| *path == TOKENS_FILE || old(path) != Some(bytes))
-            .map(|(path, bytes)| (path.as_str(), Some(bytes.as_slice())));
-        let gone = before
-            .into_iter()
-            .flat_map(|files| files.keys())
-            .filter(|path| !new.contains_key(*path))
-            .map(|path| (path.as_str(), None));
-        changed.chain(gone).collect()
-    }
 }

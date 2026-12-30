@@ -2641,6 +2641,8 @@ export const en = {
     theme_github_unreachable: "GitHub did not answer. Try again in a while.",
     theme_github_platform_key:
       "GitHub refuses our own access. It is not your fault; the operator of the platform has to fix it.",
+    theme_github_refused:
+      "GitHub refused. Look at what it says and allow our app there, or choose another branch.",
     theme_github_no_branch: "The repository has no branch with this name.",
     search_console_not_covered:
       "This property does not belong to a verified address of this shop. Enter the property of your shop's own domain or of its address on our platform.",
@@ -5846,6 +5848,10 @@ export const en = {
       unreachable: "GitHub does not answer. We try again by ourselves.",
       platform_key:
         "GitHub refuses our own access. It is not your fault; the operator of the platform has to fix it.",
+      protected_branch:
+        "GitHub did not let us write to the branch {{ branch }}, because its rules forbid it. Allow our app to push to it in the rules of the repository and press “Read now”, or disconnect and choose another branch. GitHub says:",
+      refused:
+        "GitHub refused to take the version you published. Allow it in the settings of the repository, then press “Read now” and we send it again. GitHub says:",
     },
     sync: "Read now",
     disconnect: "Disconnect",

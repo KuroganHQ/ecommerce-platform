@@ -1,0 +1,70 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.number, r.parent_id,\n                  EXISTS (SELECT FROM theme_active a WHERE a.revision_id = r.id) AS \"live!\",\n                  coalesce(bool_or(g.sha = $3), false) AS \"there!\",\n                  count(g.sha) > 0 AS \"sent_before!\",\n                  (array_agg(g.sha ORDER BY g.made_at DESC)\n                      FILTER (WHERE g.made_at > r.published_at))[1] AS made\n           FROM theme_revisions r\n           LEFT JOIN theme_github_commits g ON g.revision_id = r.id AND g.connection_id = $2\n           WHERE r.id = $1 GROUP BY r.tenant_id, r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "theme_revisions",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme_revisions",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "live!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "there!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "sent_before!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "made",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "23e329565c3d2fa97e011c55b7d108b90e6ce6e9e87e1efc24dd906565e0cd7b"
+}

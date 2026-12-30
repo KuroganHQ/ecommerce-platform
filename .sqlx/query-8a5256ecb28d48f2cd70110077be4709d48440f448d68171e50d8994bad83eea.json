@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE line AS (\n             SELECT id, parent_id, 0 AS step FROM theme_revisions WHERE id = $1\n             UNION ALL\n             SELECT p.id, p.parent_id, l.step + 1\n             FROM line l JOIN theme_revisions p ON p.id = l.parent_id)\n         SELECT g.revision_id AS revision, g.sha\n         FROM line l JOIN theme_github_commits g ON g.revision_id = l.id AND g.connection_id = $2\n         ORDER BY l.step, g.sha IS NOT DISTINCT FROM $3 DESC, g.made_at DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme_github_commits",
+            "name": "revision_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sha",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme_github_commits",
+            "name": "sha"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "8a5256ecb28d48f2cd70110077be4709d48440f448d68171e50d8994bad83eea"
+}

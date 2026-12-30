@@ -31,6 +31,8 @@ const HOOK_SECRET: &str = "hook-secret";
 const INSTALLATION: i64 = 71;
 const REPOSITORY: i64 = 9001;
 const NAME: &str = "acme/shop-theme";
+const PROTECTED: &str =
+    "Repository rule violations found\n\nChanges must be made through a pull request.";
 
 type Files = BTreeMap<String, Vec<u8>>;
 
@@ -46,6 +48,8 @@ struct Hub {
     name: String,
     installed: bool,
     refuse: Option<(u16, &'static str)>,
+    protected: bool,
+    no_pulls: bool,
     branches: BTreeMap<String, String>,
     commits: BTreeMap<String, Commit>,
     trees: BTreeMap<String, Files>,
@@ -146,6 +150,13 @@ async fn repos(
         ));
         return yes(201, json!({}));
     }
+    if let Some(sha) = path.strip_prefix("git/trees/") {
+        assert_eq!(asked, "recursive=1");
+        let blob = |path: &String| json!({ "path": path, "mode": "100644", "type": "blob" });
+        let mut tree: Vec<Value> = hub.trees[sha].keys().map(blob).collect();
+        tree.push(json!({ "path": "src", "mode": "040000", "type": "tree" }));
+        return yes(200, json!({ "sha": sha, "truncated": false, "tree": tree }));
+    }
     if let Some(sha) = path.strip_prefix("git/commits/") {
         return yes(200, json!({ "sha": sha, "tree": { "sha": sha } }));
     }
@@ -158,10 +169,14 @@ async fn repos(
         if !hub.descends(&to, &from) {
             return no(422, "Update is not a fast forward");
         }
+        if hub.protected {
+            return no(422, PROTECTED);
+        }
         hub.branches.insert(branch.to_owned(), to);
         return yes(200, json!({}));
     }
     match (method.as_str(), path) {
+        ("PUT", "contents/README.md") if hub.protected => no(409, PROTECTED),
         ("PUT", "contents/README.md") => {
             let readme = STANDARD.decode(text(&body["content"])).unwrap();
             let sha = hub.commit(Commit {
@@ -211,6 +226,7 @@ async fn repos(
             hub.branches.insert(name, text(&body["sha"]));
             yes(201, json!({}))
         }
+        ("POST", "pulls") if hub.no_pulls => no(403, "Resource not accessible by integration"),
         ("POST", "pulls") => {
             if !hub.branches.contains_key(&text(&body["base"])) {
                 return no(422, "Validation Failed: base invalid");
@@ -501,15 +517,36 @@ impl Ctx {
     }
 
     async fn send(&self) -> usize {
-        let waiting = self.take_jobs(theme_github::SEND_JOB).await;
-        for id in &waiting {
-            let (db, tenant) = (&self.s.db, self.shop.tenant);
-            let storage = &self.s.storage;
-            theme_github::send(db, &self.github, storage, tenant, id.unwrap())
+        let waiting: Vec<Value> =
+            sqlx::query_scalar("DELETE FROM queue.jobs WHERE kind = $1 RETURNING payload")
+                .bind(theme_github::SEND_JOB)
+                .fetch_all(&self.owner)
                 .await
                 .unwrap();
+        for job in &waiting {
+            let id = |name: &str| job[name].as_str().map(|id| id.parse().unwrap());
+            self.send_one(id("revision_id").unwrap(), id("replaced"))
+                .await;
         }
         waiting.len()
+    }
+
+    async fn send_one(&self, version: Uuid, replaced: Option<Uuid>) {
+        let (db, storage, tenant) = (&self.s.db, &self.s.storage, self.shop.tenant);
+        theme_github::send(db, &self.github, storage, tenant, version, replaced)
+            .await
+            .unwrap();
+    }
+
+    async fn ready(&self, files: &Files) -> Uuid {
+        let made = self.upload(files).await;
+        self.finish(&made, "ready", json!([])).await
+    }
+
+    fn proposed(&self) -> Files {
+        let hub = self.hub.hub.lock().unwrap();
+        let own = hub.pulls.last().unwrap()["head"].as_str().unwrap();
+        hub.commits[&hub.branches[own]].files.clone()
     }
 
     async fn upload(&self, files: &Files) -> Value {
@@ -626,7 +663,7 @@ async fn an_empty_repository_gets_the_live_theme_and_no_version(db: PgPool) {
     let view = c.view().await;
     assert_eq!(view["syncing"], false);
     assert_eq!(view["version"]["active"], true, "{view}");
-    assert_eq!(view["version"]["github"]["sha"], sha);
+    assert_eq!(view["commit"]["sha"], sha);
     c.sync().await;
     assert_eq!(c.versions().await.len(), before, "our own commit came back");
 }
@@ -670,7 +707,7 @@ async fn a_push_makes_one_checked_version_and_publishes_nothing(db: PgPool) {
     assert_eq!(
         made[0]["github"],
         json!({ "sha": sha, "url": format!("https://hub.example/{NAME}/commit/{sha}"),
-                "author": "Jana", "message": "Bigger title", "pull_request": null })
+                "author": "Jana", "message": "Bigger title" })
     );
     assert_eq!(c.view().await["left_out"], 1);
 
@@ -839,7 +876,7 @@ async fn a_published_version_goes_to_the_branch_or_to_a_pull_request(db: PgPool)
         "our own commit came back before we noted that the branch moved"
     );
     let view = c.view().await;
-    assert_eq!(view["version"]["github"]["sha"], sha);
+    assert_eq!(view["commit"]["sha"], sha);
     assert_eq!(view["version"]["id"], id.to_string());
 
     theme.insert("src/pages/index.astro".into(), b"from a developer".to_vec());
@@ -851,7 +888,7 @@ async fn a_published_version_goes_to_the_branch_or_to_a_pull_request(db: PgPool)
     assert_eq!(c.head().0, theirs, "nothing was overwritten");
     let view = c.view().await;
     assert_eq!(
-        view["proposed"]["github"]["pull_request"],
+        view["proposed"]["pull_request"],
         format!("https://hub.example/{NAME}/pull/1")
     );
     {
@@ -860,31 +897,8 @@ async fn a_published_version_goes_to_the_branch_or_to_a_pull_request(db: PgPool)
         assert_eq!(hub.commits[&hub.branches[own]].parents, [sha]);
         assert_eq!(hub.pulls[0]["base"], "main");
     }
-    let (db, storage) = (&c.s.db, &c.s.storage);
-    theme_github::send(db, &c.github, storage, c.shop.tenant, id)
-        .await
-        .unwrap();
+    c.send_one(id, None).await;
     assert_eq!(c.hub.hub.lock().unwrap().pulls.len(), 1, "a second try");
-
-    let first: Uuid = from_branch["id"].as_str().unwrap().parse().unwrap();
-    let mut tx = tenant_tx(&c.s.db, c.shop.tenant).await.unwrap();
-    sqlx::query("UPDATE theme_revisions SET github_connection = NULL, github_commit = NULL, github_url = NULL WHERE id = $1")
-        .bind(first)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    c.sync().await;
-    c.publish(first).await;
-    c.send().await;
-    let view = c.view().await;
-    assert_eq!(
-        view["proposed"]["id"],
-        first.to_string(),
-        "an older version"
-    );
-    c.sync().await;
-    assert_eq!(c.view().await["proposed"]["id"], first.to_string());
 
     let merged = c.head().1.files;
     c.push("Merge pull request #1", merged);
@@ -897,21 +911,25 @@ async fn a_published_version_goes_to_the_branch_or_to_a_pull_request(db: PgPool)
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_version_that_never_was_in_the_repository_is_only_proposed(db: PgPool) {
     let c = setup(db).await;
-    let theirs = files(&[(TOKENS_FILE, &tokens("#112233")), ("src/a.ts", b"theirs")]);
-    let head = c.push("Theirs", theirs.clone());
+    let theirs = files(&[
+        (TOKENS_FILE, &tokens("#112233")),
+        ("src/a.ts", b"theirs"),
+        ("docs/a.md", b"a"),
+    ]);
+    let head = c.push("Theirs", theirs);
     c.connect().await;
     c.sync().await;
-    let made = c.upload(&files(&[(TOKENS_FILE, &tokens("#000000"))])).await;
-    let id = c.finish(&made, "ready", json!([])).await;
-    c.publish(id).await;
+    let own = files(&[(TOKENS_FILE, &tokens("#000000")), ("src/b.ts", b"own")]);
+    c.publish(c.ready(&own).await).await;
     c.send().await;
     assert_eq!(c.head().0, head);
     assert_eq!(c.hub.hub.lock().unwrap().pulls.len(), 1);
+    let mut whole = own.clone();
+    whole.insert("docs/a.md".into(), b"a".to_vec());
+    assert_eq!(c.proposed(), whole, "the version, and what is no theme");
 
     c.hub.hub.lock().unwrap().branches.remove("main");
-    let made = c.upload(&theirs).await;
-    let id = c.finish(&made, "ready", json!([])).await;
-    c.publish(id).await;
+    c.publish(c.ready(&own).await).await;
     c.take_jobs(theme_github::SYNC_JOB).await;
     c.send().await;
     assert_eq!(c.take_jobs(theme_github::SYNC_JOB).await.len(), 1);
@@ -1017,4 +1035,164 @@ async fn a_renamed_a_lost_and_a_busy_repository(db: PgPool) {
     let count = c.versions().await.len();
     c.sync().await;
     assert_eq!(c.versions().await.len(), count, "the versions stay");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn going_back_to_an_earlier_version_reaches_the_repository_too(db: PgPool) {
+    let c = setup(db).await;
+    c.connect().await;
+    c.sync().await;
+    let theme = |buy: &str, page: &[u8]| {
+        files(&[(TOKENS_FILE, &tokens(buy)), ("src/pages/index.astro", page)])
+    };
+    let of_theme = |c: &Ctx| {
+        let mut all = c.head().1.files;
+        all.remove("README.md");
+        all
+    };
+    let (first, second) = (theme("#111111", b"A"), theme("#222222", b"B"));
+    let (a, b) = (c.ready(&first).await, c.ready(&second).await);
+    for (id, content) in [(a, &first), (b, &second), (a, &first), (b, &second)] {
+        let before = c.head().0;
+        c.publish(id).await;
+        c.send().await;
+        let (_, head) = c.head();
+        assert_eq!(head.parents, [before], "on top of what was live");
+        assert_eq!(&of_theme(&c), content);
+        c.sync().await;
+        let view = c.view().await;
+        assert_eq!(view["version"]["id"], id.to_string(), "{view}");
+        assert_eq!(view["proposed"], Value::Null);
+    }
+    assert_eq!(
+        c.versions().await.len(),
+        3,
+        "our own commits make no version"
+    );
+
+    let mut pushed = theme("#333333", b"C");
+    pushed.insert("docs/a.md".into(), b"a".to_vec());
+    let theirs = c.push("From a developer", pushed);
+    c.sync().await;
+    let from_branch = c.versions().await[0].clone();
+    let dev = c.finish(&from_branch, "ready", json!([])).await;
+    c.publish(dev).await;
+    c.send().await;
+    assert_eq!(c.head().0, theirs, "the branch holds it already");
+    c.publish(a).await;
+    c.send().await;
+    let mut whole = first.clone();
+    whole.insert("docs/a.md".into(), b"a".to_vec());
+    assert_eq!(c.head().1.files, whole);
+    c.publish(dev).await;
+    c.send().await;
+    assert_eq!(c.head().1.files["src/pages/index.astro"], b"C");
+    let dev_version = |list: Vec<Value>| list.into_iter().find(|v| v["id"] == dev.to_string());
+    let kept = dev_version(c.versions().await).unwrap();
+    assert_eq!(kept["github"]["author"], "Jana", "it stays their change");
+
+    let mut more = c.head().1.files;
+    more.insert("src/new.ts".into(), b"new".to_vec());
+    let moved = c.push("Not published", more);
+    c.sync().await;
+    c.publish(b).await;
+    c.send().await;
+    assert_eq!(c.head().0, moved, "an unpublished push is never reverted");
+    let view = c.view().await;
+    assert_eq!(view["proposed"]["revision_id"], b.to_string());
+    c.sync().await;
+    c.send_one(b, None).await;
+    assert_eq!(c.hub.hub.lock().unwrap().pulls.len(), 1, "a second try");
+    assert_eq!(c.view().await["proposed"]["revision_id"], b.to_string());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_readme_belongs_to_the_repository(db: PgPool) {
+    let c = setup(db).await;
+    let theirs = files(&[
+        (TOKENS_FILE, &tokens("#112233")),
+        ("src/a.ts", b"theirs"),
+        ("README.md", b"# Ours"),
+    ]);
+    c.push("Start", theirs);
+    c.connect().await;
+    c.sync().await;
+    assert_eq!(c.view().await["left_out"], 0, "nobody has to hear about it");
+    let from_branch = c.versions().await[0].clone();
+    let id = c.finish(&from_branch, "ready", json!([])).await;
+    c.publish(id).await;
+    let mut without = files(&[(TOKENS_FILE, &tokens("#445566")), ("src/a.ts", b"new")]);
+    c.publish(c.ready(&without).await).await;
+    c.send().await;
+    assert_eq!(c.head().1.files["src/a.ts"], b"new");
+    assert_eq!(c.head().1.files["README.md"], b"# Ours", "not deleted");
+    without.insert("README.md".into(), b"# Of the shop".to_vec());
+    without.insert("src/a.ts".into(), b"newer".to_vec());
+    c.publish(c.ready(&without).await).await;
+    c.send().await;
+    assert_eq!(c.head().1.files["src/a.ts"], b"newer");
+    assert_eq!(c.head().1.files["README.md"], b"# Ours", "not written");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refusal_of_github_is_explained(db: PgPool) {
+    let c = setup(db).await;
+    c.hub.hub.lock().unwrap().protected = true;
+    c.connect().await;
+    c.sync().await;
+    let words = "Repository rule violations found Changes must be made through a pull request.";
+    let view = c.view().await;
+    assert_eq!(view["problem"], "protected_branch", "an empty repository");
+    assert_eq!(view["problem_details"], json!([words]));
+
+    c.push("Start", files(&[("docs/a.md", b"a")]));
+    c.sync().await;
+    let view = c.view().await;
+    assert_eq!(view["problem"], "protected_branch");
+    assert_eq!(view["problem_details"], json!([words]));
+    assert_eq!(c.head().1.files.len(), 1);
+    c.hub.hub.lock().unwrap().protected = false;
+    c.sync().await;
+    assert_eq!(c.view().await["problem"], Value::Null, "read now helps");
+    assert!(c.head().1.files.contains_key(TOKENS_FILE));
+
+    c.hub.hub.lock().unwrap().protected = true;
+    c.hub.hub.lock().unwrap().no_pulls = true;
+    let own = files(&[(TOKENS_FILE, &tokens("#445566")), ("src/a.ts", b"new")]);
+    let id = c.ready(&own).await;
+    c.publish(id).await;
+    c.send().await;
+    let view = c.view().await;
+    assert_eq!(view["problem"], "refused");
+    assert_eq!(
+        view["problem_details"],
+        json!(["Resource not accessible by integration"])
+    );
+    c.hub.hub.lock().unwrap().no_pulls = false;
+    c.sync().await;
+    assert_eq!(c.send().await, 1, "read now sends it again");
+    let view = c.view().await;
+    assert_eq!(view["problem"], Value::Null);
+    assert_eq!(view["proposed"]["revision_id"], id.to_string());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_proposal_on_top_of_a_broken_push_leaves_none_of_it(db: PgPool) {
+    let c = setup(db).await;
+    let theirs = files(&[
+        (TOKENS_FILE, &tokens("#112233")),
+        ("src/.hidden", b"x"),
+        ("src/a.ts", b"theirs"),
+        ("LICENSE", b"MIT"),
+    ]);
+    let head = c.push("Broken", theirs);
+    c.connect().await;
+    c.sync().await;
+    assert_eq!(c.view().await["problem"], "bad_files");
+    let mut own = files(&[(TOKENS_FILE, &tokens("#000000")), ("src/b.ts", b"own")]);
+    c.publish(c.ready(&own).await).await;
+    c.send().await;
+    assert_eq!(c.head().0, head);
+    own.insert("LICENSE".into(), b"MIT".to_vec());
+    assert_eq!(c.proposed(), own);
 }

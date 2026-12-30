@@ -45128,7 +45128,8 @@
         "type": "object",
         "required": [
           "sha",
-          "url"
+          "url",
+          "message"
         ],
         "properties": {
           "author": {
@@ -45139,18 +45140,8 @@
             "description": "Absent for a commit the shop sent."
           },
           "message": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": "string",
             "description": "The first line."
-          },
-          "pull_request": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Set when the branch had moved on: the version waits there to be merged."
           },
           "sha": {
             "type": "string"
@@ -56393,7 +56384,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/GithubCommit",
-                "description": "The commit it was made from, or was sent to the shop's repository as."
+                "description": "The commit it was made from, or else the last one it was sent to the shop's repository as."
               },
               {
                 "type": "null"
@@ -60039,6 +60030,17 @@
             "format": "date-time",
             "description": "When the branch was last read."
           },
+          "commit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GithubCommit",
+                "description": "The newest commit of the branch that was read, and its version."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "connected_at": {
             "type": "string",
             "format": "date-time"
@@ -60067,7 +60069,7 @@
           "proposed": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RevisionSummary",
+                "$ref": "#/components/schemas/ThemeGithubProposal",
                 "description": "The version that went to the repository as a pull request, until the branch gets another\ncommit."
               },
               {
@@ -60089,8 +60091,7 @@
           "version": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/RevisionSummary",
-                "description": "The version of the newest commit of the branch that was read."
+                "$ref": "#/components/schemas/RevisionSummary"
               },
               {
                 "type": "null"
@@ -60108,8 +60109,31 @@
           "waiting",
           "busy",
           "unreachable",
-          "platform_key"
+          "platform_key",
+          "protected_branch",
+          "refused"
         ]
+      },
+      "ThemeGithubProposal": {
+        "type": "object",
+        "required": [
+          "revision_id",
+          "number",
+          "pull_request"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pull_request": {
+            "type": "string"
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "ThemeGithubRepository": {
         "type": "object",

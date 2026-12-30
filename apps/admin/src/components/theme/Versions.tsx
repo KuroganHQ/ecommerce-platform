@@ -36,9 +36,9 @@ const changeName = (r: Version) => t(`themes.changes.${r.change as "fork"}`);
 export const publishable = (r: Version) =>
   !r.active && (r.status === "ready" || r.status === "superseded");
 
-export function CommitLine(props: { version: Version }) {
+export function CommitLine(props: { commit: Schemas["GithubCommit"] | null | undefined }) {
   return (
-    <Show when={props.version.github}>
+    <Show when={props.commit}>
       {(commit) => (
         <p class="text-sm wrap-anywhere">
           <a href={commit().url} target="_blank" rel="noopener noreferrer" class={linkClass}>
@@ -79,7 +79,7 @@ export function NewVersion(
           <p class="figures text-sm text-muted-foreground">
             {changeName(r())} · {formatDateTime(r().created_at)}
           </p>
-          <CommitLine version={r()} />
+          <CommitLine commit={r().github} />
           <Show
             when={state() === "pending"}
             fallback={<p class="max-w-prose text-sm">{t(`themes.${state()}Text`)}</p>}
@@ -199,7 +199,7 @@ export function VersionHistory(
                     </td>
                     <td class={`${tdClass} ${wide}`}>
                       {changeName(r())}
-                      <CommitLine version={r()} />
+                      <CommitLine commit={r().github} />
                     </td>
                     <td class={tdClass}>
                       <Show
