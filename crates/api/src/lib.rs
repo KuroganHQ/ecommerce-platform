@@ -123,7 +123,6 @@ pub struct AppState {
     pub rate_limit: Arc<rate_limit::StorefrontLimiter>,
     /// Discount codes entered in the cart or checkout, on top of `rate_limit`.
     pub coupon_codes: Arc<rate_limit::StorefrontLimiter>,
-    /// Admin API calls, a bucket per API key.
     pub api_keys: Arc<rate_limit::StorefrontLimiter>,
     /// The SES/SNS bounce endpoint; `None` (no `MAIL_EVENTS_SECRET`) = it answers 404.
     pub mail_events: Option<MailEvents>,

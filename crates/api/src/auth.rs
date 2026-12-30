@@ -4,9 +4,6 @@
 //! Staff JWTs come from the Better Auth service (EdDSA, `iss`, `aud=admin-api`, 5 min). The
 //! keys are cached ([`Jwks`]). Membership in the tenant named by
 //! `X-Tenant-Id` is re-checked on every request through `platform.staff_membership`.
-//!
-//! A shop's API key reaches a route only when the handler takes a [`Caller`] and its
-//! `#[utoipa::path]` names a scope under `api_key`; every other extractor refuses keys.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -228,26 +225,30 @@ impl FromRequestParts<AppState> for TenantStaff {
     }
 }
 
-/// Whoever may call a route that is open to API keys: a member of the shop's staff, or a key of
-/// the shop holding one of the route's scopes.
+#[derive(Debug, Clone)]
+enum Power {
+    Staff(Role),
+    KeyMadeByAdmin,
+}
+
 #[derive(Debug, Clone)]
 pub struct Caller {
     pub tenant_id: Uuid,
     actor: String,
-    /// `None` for a key.
-    role: Option<Role>,
+    power: Power,
 }
 
 impl Caller {
-    /// For the audit log and `created_by` columns.
     pub fn actor(&self) -> &str {
         &self.actor
     }
 
-    /// As [`TenantStaff::require`]. A key does what an admin allowed it when they chose its
-    /// scopes, so it stands for an admin here, never for an owner.
     pub fn require(&self, min: Role) -> Result<(), Error> {
-        if self.role.unwrap_or(Role::Admin) >= min {
+        let role = match self.power {
+            Power::Staff(role) => role,
+            Power::KeyMadeByAdmin => Role::Admin,
+        };
+        if role >= min {
             Ok(())
         } else {
             Err(Error::Forbidden {
@@ -259,10 +260,10 @@ impl Caller {
 
 type RouteScopes = HashMap<(String, String), Vec<Scope>>;
 
-static ROUTE_SCOPES: LazyLock<RouteScopes> = LazyLock::new(|| route_scopes(&crate::openapi()));
+static ROUTE_SCOPES: LazyLock<RouteScopes> =
+    LazyLock::new(|| scopes_from_openapi(&crate::openapi()));
 
-/// The scopes of each `(METHOD, path)` open to API keys; any one of them is enough.
-pub fn route_scopes(spec: &OpenApi) -> RouteScopes {
+pub fn scopes_from_openapi(spec: &OpenApi) -> RouteScopes {
     let mut open = RouteScopes::new();
     for (path, item) in &spec.paths.paths {
         let operations = [
@@ -343,7 +344,7 @@ async fn key_caller(parts: &Parts, state: &AppState, token: &str) -> Result<Call
     Ok(Caller {
         tenant_id: key.tenant_id,
         actor: api_keys::actor(key.id),
-        role: None,
+        power: Power::KeyMadeByAdmin,
     })
 }
 
@@ -360,7 +361,7 @@ impl FromRequestParts<AppState> for Caller {
         Ok(Self {
             tenant_id: staff.tenant_id,
             actor: staff.user.user_id,
-            role: Some(staff.role),
+            power: Power::Staff(staff.role),
         })
     }
 }

@@ -1,6 +1,3 @@
-//! API keys Admin API: owner or admin; a new key also needs a login under 15 minutes old (A9).
-//! Revoking does not, so that a leaked key stops at once.
-
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;

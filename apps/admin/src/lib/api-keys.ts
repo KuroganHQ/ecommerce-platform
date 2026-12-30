@@ -27,7 +27,6 @@ export function scopesOf(access: Access): Scope[] {
   });
 }
 
-/** What the scopes of a key allow, one level for each area: `write` includes `read`. */
 export function accessOf(scopes: readonly string[]): Access {
   const access: Access = {};
   for (const { area, levels } of SCOPE_AREAS)

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use api::auth::route_scopes;
+use api::auth::scopes_from_openapi;
 use axum::http::StatusCode;
 use commerce::api_keys::Scope;
 use serde_json::{Value, json};
@@ -12,9 +12,6 @@ use crate::common::*;
 
 const PATH: &str = "/admin/v1/api-keys";
 
-/// Every admin route an API key never reaches. A new route has to be put here or name a scope.
-/// It belongs here when it touches people and membership, the audit log, money, integrations and
-/// their secrets, paid AI, bulk exports, settings, or what the live shop looks like.
 const STAFF_ONLY: &[&str] = &[
     "GET /admin/v1/ad-platforms",
     "GET /admin/v1/ad-platforms/deliveries",
@@ -321,7 +318,7 @@ fn admin_routes() -> BTreeSet<String> {
 }
 
 fn scoped_routes() -> BTreeSet<String> {
-    route_scopes(&api::openapi())
+    scopes_from_openapi(&api::openapi())
         .keys()
         .map(|(method, path)| format!("{method} {path}"))
         .collect()
@@ -331,6 +328,13 @@ fn scoped_routes() -> BTreeSet<String> {
 fn every_admin_route_names_a_scope_or_is_listed_as_staff_only() {
     let staff_only: BTreeSet<String> = STAFF_ONLY.iter().map(|r| (*r).to_owned()).collect();
     let decided: BTreeSet<String> = scoped_routes().union(&staff_only).cloned().collect();
+    let undecided: Vec<_> = admin_routes().difference(&decided).cloned().collect();
+    assert_eq!(
+        undecided, [""; 0],
+        "name a scope under api_key and take a Caller, or add the route to STAFF_ONLY: people, \
+         the audit log, money, integrations and secrets, paid AI, bulk exports, settings and what \
+         the live shop looks like stay with staff"
+    );
     assert_eq!(admin_routes(), decided);
     let both: Vec<_> = scoped_routes().intersection(&staff_only).cloned().collect();
     assert_eq!(both, [""; 0]);
@@ -353,7 +357,6 @@ fn every_scope_a_route_names_exists_and_every_scope_opens_a_route() {
     assert_eq!(named, all);
 }
 
-/// Asks the handlers themselves, so a route whose document and extractor disagree is found.
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_key_reaches_the_routes_of_its_scopes_and_no_other(db: PgPool) {
     let c = setup(&db).await;
@@ -364,7 +367,7 @@ async fn a_key_reaches_the_routes_of_its_scopes_and_no_other(db: PgPool) {
         let key = c.create(scope.as_str(), &[scope.as_str()]).await.0;
         one_scope.insert(scope, key);
     }
-    let scopes = route_scopes(&api::openapi());
+    let scopes = scopes_from_openapi(&api::openapi());
     for route in admin_routes() {
         let (method, path) = route.split_once(' ').unwrap();
         let uri = path
@@ -484,8 +487,18 @@ async fn a_revoked_or_unknown_key_is_refused_with_its_next_request(db: PgPool) {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(c.with(&key, products()).await.0, StatusCode::OK);
 
-    let (status, _) = c.as_staff("boss", Call::delete(&revoke)).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    let mut stale = claims("boss");
+    stale["auth_time"] = json!(now() - 3600);
+    let (status, _, _) = Call::delete(&revoke)
+        .token(&sign(&stale))
+        .tenant(c.shop)
+        .send(&c.s)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NO_CONTENT,
+        "a leaked key stops without a new login"
+    );
     for dead in [key.as_str(), "ecp_", &format!("ecp_{}", "0".repeat(64))] {
         let (status, refused) = c.with(dead, products()).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);

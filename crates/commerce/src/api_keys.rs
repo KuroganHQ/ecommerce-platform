@@ -1,7 +1,3 @@
-//! API keys: a shop's own credentials for the Admin API. A key belongs to one shop and carries
-//! scopes; only its SHA-256 is stored. In the audit log and `created_by` columns a key is
-//! `key:<id>` ([`actor`]).
-
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
@@ -95,7 +91,6 @@ impl Scope {
     }
 }
 
-/// The actor recorded for what a key does.
 pub fn actor(id: Uuid) -> String {
     format!("key:{id}")
 }
@@ -222,7 +217,6 @@ pub async fn create(
     Ok(CreatedApiKey { api_key, key })
 }
 
-/// The key stops working with its next request.
 pub async fn revoke(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
     let name = sqlx::query_scalar!(
         "UPDATE api_keys SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
@@ -244,7 +238,6 @@ pub async fn revoke(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Erro
     Ok(())
 }
 
-/// A key somebody just presented.
 #[derive(Debug, Clone)]
 pub struct ActiveKey {
     pub id: Uuid,
