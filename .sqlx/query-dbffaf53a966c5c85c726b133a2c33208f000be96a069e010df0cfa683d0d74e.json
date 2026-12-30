@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT client_secret_digest, suspended_at IS NOT NULL AS \"suspended!\"\n           FROM platform.apps WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "client_secret_digest",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "platform.apps",
+            "name": "client_secret_digest"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "suspended!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "dbffaf53a966c5c85c726b133a2c33208f000be96a069e010df0cfa683d0d74e"
+}

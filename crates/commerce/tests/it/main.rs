@@ -60,5 +60,6 @@ mod theme_ai_tokens;
 mod theme_arms;
 mod theme_wish_tokens;
 mod themes;
+mod webhook_fields;
 mod webhooks;
 mod woocommerce_csv;

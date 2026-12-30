@@ -10,6 +10,7 @@ mod ai_chat;
 mod alt_texts;
 mod analytics_webhooks;
 mod api_keys;
+mod apps;
 mod assistant;
 mod audit_log;
 mod balikovna;

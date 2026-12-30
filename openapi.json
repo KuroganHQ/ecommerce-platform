@@ -2003,6 +2003,257 @@
         ]
       }
     },
+    "/admin/v1/apps": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Apps this shop has or can install, installed first, and the platform's own integrations with\ntheir state. Carriers and payment methods are in `GET /admin/v1/modules`.",
+        "operationId": "list_apps",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppCatalog"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/apps/{slug}": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "One app: what it asks for now and what this shop agreed to.",
+        "operationId": "get_app",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "The app's `slug`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/apps/{slug}/installation": {
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Agrees to what the app asks for. The browser then goes to `url`, where the app picks up its\nkey. On an installed app it agrees to the app's new version, or connects it again.",
+        "operationId": "install_app",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "The app's `slug`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppConsent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "app_changed, app_suspended",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Ends the app's access at once and tells the app.",
+        "operationId": "uninstall_app",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "The app's `slug`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/archived-orders": {
       "get": {
         "tags": [
@@ -12277,6 +12528,376 @@
         ]
       }
     },
+    "/admin/v1/my-apps": {
+      "get": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Apps this shop registered, newest first.",
+        "operationId": "list_my_apps",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAppList"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Registers an app. It works in this shop only until the platform puts it into the catalog.\nBoth secrets are in this response only.",
+        "operationId": "register_app",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredApp"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "too_many_apps",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/my-apps/{id}": {
+      "put": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Saves a new version of the app. Other shops see it after the platform approved it, and an\ninstalled shop keeps what it agreed to until it agrees to the new version. A version that waited\nfor a decision has to be submitted again.",
+        "operationId": "edit_app",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyApp"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/my-apps/{id}/secrets": {
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "A new secret, in this response only. The old one stops working at once.",
+        "operationId": "replace_app_secret",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSecret"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/my-apps/{id}/submit": {
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Asks the platform to put the latest version into the catalog.",
+        "operationId": "submit_app",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyApp"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "app_already_submitted, app_suspended",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/orders": {
       "get": {
         "tags": [
@@ -15396,6 +16017,204 @@
             }
           },
           "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/platform/apps": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Apps that wait for a decision, are in the catalog or are suspended.",
+        "operationId": "list_platform_apps",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAppList"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/platform/apps/{id}/decision": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Puts the waiting version into the catalog, or sends it back with a reason.",
+        "operationId": "decide_app",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "app_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/platform/apps/{id}/suspension": {
+      "put": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Suspends an app everywhere: its keys and webhooks stop at once. Without a reason it works\nagain.",
+        "operationId": "suspend_app",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppSuspension"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "description": "reauth_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24221,6 +25040,66 @@
             "builder_token": []
           }
         ]
+      }
+    },
+    "/oauth/token": {
+      "post": {
+        "tags": [
+          "apps"
+        ],
+        "summary": "Exchanges the one-time code of a consent for the API key of that shop. Called by the server of\nthe app, never by a browser.",
+        "operationId": "exchange_code",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request, unsupported_grant_type, invalid_grant",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_client",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "app_suspended",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/readyz": {
@@ -35337,6 +36216,7 @@
           "Ecomail",
           "Heureka",
           "Webhooks",
+          "Apps",
           "Developers",
           "ShopImport",
           "DataImport",
@@ -36345,6 +37225,406 @@
           "themes:write"
         ]
       },
+      "AppCatalog": {
+        "type": "object",
+        "required": [
+          "apps",
+          "built_in"
+        ],
+        "properties": {
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogApp"
+            }
+          },
+          "built_in": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuiltIn"
+            }
+          }
+        }
+      },
+      "AppCategory": {
+        "type": "string",
+        "enum": [
+          "orders",
+          "products",
+          "marketing",
+          "shipping",
+          "payments",
+          "accounting",
+          "other"
+        ]
+      },
+      "AppConsent": {
+        "type": "object",
+        "required": [
+          "revision_id"
+        ],
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "`offered.id`: exactly what the person read."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AppDecision": {
+        "type": "object",
+        "required": [
+          "revision_id",
+          "list"
+        ],
+        "properties": {
+          "list": {
+            "type": "boolean",
+            "description": "Puts it into the catalog; otherwise it goes back with the `reason`."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The version the operator read."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AppDraft": {
+        "type": "object",
+        "required": [
+          "name",
+          "tagline",
+          "description",
+          "category",
+          "website",
+          "support_email",
+          "privacy_url",
+          "install_url",
+          "webhook_url",
+          "scopes"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AppCategory"
+          },
+          "description": {
+            "type": "string",
+            "description": "Plain text.",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "order.created",
+                "order.paid",
+                "order.cancelled",
+                "order.shipped",
+                "order.refunded",
+                "product.created",
+                "product.updated",
+                "product.deleted",
+                "inventory.changed",
+                "customer.created"
+              ],
+              "x-personal-data": {
+                "order.shipped": {
+                  "tracking_number": "the carrier shows with it where the parcel of a customer goes"
+                }
+              }
+            }
+          },
+          "icon_asset_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A ready picture of this shop."
+          },
+          "install_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 2
+          },
+          "privacy_url": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiScope"
+            },
+            "minItems": 1
+          },
+          "support_email": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string",
+            "maxLength": 90,
+            "minLength": 1
+          },
+          "webhook_url": {
+            "type": "string"
+          },
+          "website": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AppInstallation": {
+        "type": "object",
+        "required": [
+          "installed_at",
+          "agreed",
+          "connected",
+          "asks_again"
+        ],
+        "properties": {
+          "agreed": {
+            "$ref": "#/components/schemas/AppRevision",
+            "description": "What the shop agreed to, and all the app may do."
+          },
+          "asks_again": {
+            "type": "boolean",
+            "description": "The app now asks for something else than the shop agreed to."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "The app exchanged its code and holds a key."
+          },
+          "installed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "installed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent when the person left the team."
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AppPage": {
+        "type": "object",
+        "required": [
+          "slug",
+          "offered",
+          "listed",
+          "suspended"
+        ],
+        "properties": {
+          "installation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppInstallation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "listed": {
+            "type": "boolean",
+            "description": "The platform approved `offered` for the catalog."
+          },
+          "offered": {
+            "$ref": "#/components/schemas/AppRevision",
+            "description": "What this shop would agree to now."
+          },
+          "slug": {
+            "type": "string"
+          },
+          "suspended": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AppRedirect": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The app's install address with a one-time `code`."
+          }
+        }
+      },
+      "AppRevision": {
+        "type": "object",
+        "description": "What an app says about itself and asks for. It never changes; an edit makes a new one.",
+        "required": [
+          "id",
+          "name",
+          "tagline",
+          "description",
+          "category",
+          "website",
+          "support_email",
+          "privacy_url",
+          "install_url",
+          "webhook_url",
+          "scopes",
+          "events",
+          "state",
+          "created_at"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AppCategory"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string",
+            "description": "Plain text."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "icon_asset_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "icon_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Key of the picture in the public bucket."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "install_url": {
+            "type": "string",
+            "description": "Where the browser goes with `?code=` after a shop agreed."
+          },
+          "name": {
+            "type": "string"
+          },
+          "privacy_url": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was returned."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/AppRevisionState"
+          },
+          "support_email": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "webhook_url": {
+            "type": "string",
+            "description": "Gets the events, and `app.uninstalled` always."
+          },
+          "website": {
+            "type": "string"
+          }
+        }
+      },
+      "AppRevisionState": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "in_review",
+          "listed",
+          "returned"
+        ]
+      },
+      "AppSecret": {
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string"
+          }
+        }
+      },
+      "AppSecretKind": {
+        "type": "string",
+        "enum": [
+          "client",
+          "signing"
+        ]
+      },
+      "AppSecretRequest": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AppSecretKind"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AppSuspension": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why; absent = the app works again.",
+            "maxLength": 500
+          }
+        },
+        "additionalProperties": false
+      },
       "AppliedSizeGuide": {
         "type": "object",
         "properties": {
@@ -37302,6 +38582,17 @@
               "webhook.redelivered",
               "api_key.created",
               "api_key.revoked",
+              "app.registered",
+              "app.updated",
+              "app.submitted",
+              "app.secret_replaced",
+              "app.listed",
+              "app.returned",
+              "app.suspended",
+              "app.allowed_again",
+              "app.installed",
+              "app.reconnected",
+              "app.uninstalled",
               "staff.invited",
               "staff.role_changed",
               "staff.removed",
@@ -38516,6 +39807,35 @@
           }
         }
       },
+      "BuiltIn": {
+        "type": "object",
+        "required": [
+          "key",
+          "on"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/BuiltInKey"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BuiltInKey": {
+        "type": "string",
+        "description": "The platform's own integrations that are neither a carrier nor a payment method.",
+        "enum": [
+          "feeds",
+          "heureka",
+          "search_console",
+          "ecomail",
+          "ga4",
+          "google_ads",
+          "meta",
+          "sklik"
+        ]
+      },
       "BulkPlan": {
         "type": "object",
         "required": [
@@ -39117,6 +40437,53 @@
             "type": "integer",
             "format": "int32",
             "description": "Changes with every modification."
+          }
+        }
+      },
+      "CatalogApp": {
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "tagline",
+          "category",
+          "installed",
+          "listed",
+          "suspended",
+          "needs_attention"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/AppCategory"
+          },
+          "icon_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "listed": {
+            "type": "boolean",
+            "description": "Other shops see this version too; otherwise only its home shop does."
+          },
+          "name": {
+            "type": "string"
+          },
+          "needs_attention": {
+            "type": "boolean",
+            "description": "Installed, and the shop has something to do: agree to a new version or finish connecting."
+          },
+          "slug": {
+            "type": "string"
+          },
+          "suspended": {
+            "type": "boolean"
+          },
+          "tagline": {
+            "type": "string"
           }
         }
       },
@@ -49919,6 +51286,60 @@
           }
         }
       },
+      "MyApp": {
+        "type": "object",
+        "description": "An app of this shop, for its developer.",
+        "required": [
+          "id",
+          "slug",
+          "latest"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The `client_id` of the code exchange."
+          },
+          "latest": {
+            "$ref": "#/components/schemas/AppRevision"
+          },
+          "listed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppRevision",
+                "description": "What other shops see in the catalog."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "suspended": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the platform suspended the app; absent while it works."
+          }
+        }
+      },
+      "MyAppList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyApp"
+            }
+          }
+        }
+      },
       "Need": {
         "type": "string",
         "description": "Why a readout is still collecting.",
@@ -53129,6 +54550,80 @@
           }
         }
       },
+      "PlatformApp": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "home_shop",
+          "latest"
+        ],
+        "properties": {
+          "home_shop": {
+            "type": "string",
+            "description": "The shop that registered the app."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/AppRevision",
+            "description": "The newest version, whatever its state."
+          },
+          "listed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppRevision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "type": "string"
+          },
+          "submitted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "suspended": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waiting": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppRevision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PlatformAppList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformApp"
+            },
+            "description": "Apps that wait, are in the catalog or are suspended; the longest waiting first."
+          }
+        }
+      },
       "PohodaExport": {
         "type": "object",
         "required": [
@@ -55598,6 +57093,28 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "RegisteredApp": {
+        "type": "object",
+        "description": "Returned by the registration only: the secrets are never shown again.",
+        "required": [
+          "app",
+          "client_secret",
+          "signing_secret"
+        ],
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/MyApp"
+          },
+          "client_secret": {
+            "type": "string",
+            "description": "Proves the app when it exchanges a code."
+          },
+          "signing_secret": {
+            "type": "string",
+            "description": "Signs the webhooks the app gets, from every shop."
           }
         }
       },
@@ -59454,6 +60971,13 @@
           "active": {
             "type": "boolean"
           },
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The installed app it belongs to. Only the app's page can end it, and nobody can edit it."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -59473,7 +60997,7 @@
           },
           "secret_hint": {
             "type": "string",
-            "description": "The secret's last characters, to tell secrets apart."
+            "description": "The secret's last characters, to tell secrets apart; empty for an app."
           },
           "updated_at": {
             "type": "string",
@@ -60127,6 +61651,72 @@
           }
         },
         "additionalProperties": false
+      },
+      "TokenRequest": {
+        "type": "object",
+        "description": "`application/x-www-form-urlencoded`, named as in RFC 6749 §4.1.3.",
+        "required": [
+          "grant_type",
+          "client_id",
+          "client_secret",
+          "code"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The app's id."
+          },
+          "client_secret": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "The `code` the browser brought to the install address. Works once, for ten minutes."
+          },
+          "grant_type": {
+            "type": "string",
+            "example": "authorization_code"
+          }
+        }
+      },
+      "TokenResponse": {
+        "type": "object",
+        "required": [
+          "access_token",
+          "token_type",
+          "scope",
+          "shop_id",
+          "installation_id",
+          "shop_name"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "The API key of this shop: `Authorization: Bearer <access_token>`."
+          },
+          "installation_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The same id every webhook to the app carries. A shop that uninstalls the app and installs it\nagain gets another one: compare it before you forget a shop."
+          },
+          "scope": {
+            "type": "string",
+            "description": "The scopes the shop agreed to, separated by spaces."
+          },
+          "shop_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The same id every webhook of this shop carries."
+          },
+          "shop_name": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "description": "`Bearer`."
+          }
+        }
       },
       "Tone": {
         "type": "string",
@@ -61648,6 +63238,10 @@
       "description": "Admin API: the shop's API keys for its own programs"
     },
     {
+      "name": "apps",
+      "description": "Admin API: the app catalog, installing an app, and publishing one"
+    },
+    {
       "name": "ad-tracking",
       "description": "Admin API: ad-platform forwarders (Meta, GA4, Google Ads, Sklik) and their delivery log"
     },
@@ -61665,7 +63259,7 @@
     },
     {
       "name": "platform",
-      "description": "Admin API for platform superadmins: the job queue"
+      "description": "Admin API for platform superadmins: the job queue and the review of apps"
     },
     {
       "name": "marketing",

@@ -41,6 +41,14 @@ export function dockerExec(service: "api" | "postgres" | "mocks", args: string[]
   });
 }
 
+export function dockerLogs(service: string): string {
+  const project = env("COMPOSE_PROJECT_NAME", "ecommerce");
+  return execFileSync("docker", ["logs", `${project}-${service}-1`], {
+    encoding: "utf8",
+    timeout: 20_000,
+  });
+}
+
 /** Superadmin CLI in the api container (like `make admin args=...`). */
 export function createTenant(
   slug: string,

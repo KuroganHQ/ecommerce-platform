@@ -1,0 +1,135 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id, a.slug, a.listed_revision_id AS listed,\n                  a.suspended_at IS NOT NULL AS \"suspended!\",\n                  CASE WHEN a.tenant_id = $1 THEN (\n                      SELECT r.id FROM platform.app_revisions r WHERE r.app_id = a.id\n                      ORDER BY r.id DESC LIMIT 1)\n                  ELSE coalesce(a.listed_revision_id, i.revision_id) END AS \"offered!\",\n                  i.id AS \"installation?\", i.revision_id AS \"agreed?\", i.installed_at AS \"at?\",\n                  s.email AS \"by?\", k.id IS NOT NULL AS \"connected!\",\n                  k.last_used_at AS \"last_used_at?\"\n           FROM platform.apps a\n           LEFT JOIN app_installations i ON i.app_id = a.id AND i.uninstalled_at IS NULL\n           LEFT JOIN staff_members s ON s.user_id = i.installed_by\n           LEFT JOIN api_keys k ON k.installation_id = i.id AND k.revoked_at IS NULL\n           WHERE ($2::text IS NULL OR a.slug = $2)\n             AND (i.id IS NOT NULL OR a.tenant_id = $1\n                  OR (a.listed_revision_id IS NOT NULL AND a.suspended_at IS NULL))\n           ORDER BY i.id IS NULL, a.id LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "platform.apps",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "slug",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.apps",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "listed",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "platform.apps",
+            "name": "listed_revision_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "suspended!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "offered!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "installation?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "app_installations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "agreed?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "app_installations",
+            "name": "revision_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "app_installations",
+            "name": "installed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "by?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "staff_members",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "connected!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "last_used_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "api_keys",
+            "name": "last_used_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "6f70564d3b793c09f426c1bc674e1651344c27a4b1636f872778961a90ace6be"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE app_installations\n         SET uninstalled_at = now(), code_digest = NULL, code_expires_at = NULL\n         WHERE id = $1 AND uninstalled_at IS NULL RETURNING revision_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "app_installations",
+            "name": "revision_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "288fcc2454ebbe18dbcff3b6db1805202681b39ac5bcadbcf625579d4b03180b"
+}
