@@ -5,7 +5,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use commerce::home::{self, HomeEditor, HomeHero, HomeRevision, HomeSection, HomeVersion, Shown};
-use commerce::themes::{self, PreviewLink};
+use commerce::themes::{self, PreviewLink, ShopPage};
 use platform::Error;
 use platform::db::tenant_snapshot;
 use serde::{Deserialize, Serialize};
@@ -167,9 +167,12 @@ async fn preview_home(
         } else {
             Shown::DraftOrLive
         };
-        let (locale, market) = (&input.locale, input.market);
-        let (urls, now) = (&s.public_urls, Utc::now());
-        themes::page_link(tx, keys, urls, shown, "/", locale, market, now).await
+        let page = ShopPage {
+            path: "/",
+            locale: &input.locale,
+            market: input.market,
+        };
+        themes::page_link(tx, keys, &s.public_urls, shown, page, Utc::now()).await
     })
     .await?;
     Ok(Json(link))

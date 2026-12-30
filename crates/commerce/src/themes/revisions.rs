@@ -861,16 +861,25 @@ pub(crate) async fn shows(tx: &mut TenantTx, version: Version<'_>) -> Result<Sho
     })
 }
 
+pub struct ShopPage<'a> {
+    pub path: &'a str,
+    pub locale: &'a str,
+    pub market: Option<Uuid>,
+}
+
 pub async fn page_link(
     tx: &mut TenantTx,
     keys: &ThemeKeys,
     urls: &PublicUrls,
     shown: Shown,
-    path: &str,
-    locale: &str,
-    market: Option<Uuid>,
+    page: ShopPage<'_>,
     now: DateTime<Utc>,
 ) -> Result<PreviewLink, Error> {
+    let ShopPage {
+        path,
+        locale,
+        market,
+    } = page;
     let live = sqlx::query!(
         "SELECT r.id, r.number FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id"
     )

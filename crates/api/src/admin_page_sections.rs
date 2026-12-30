@@ -11,7 +11,7 @@ use commerce::content::Page;
 use commerce::content::starts::{self, NewPage};
 use commerce::home::pages::{self, PageEditor, PageVersion};
 use commerce::home::{HomeRevision, HomeSection, Shown};
-use commerce::themes::{self, PreviewLink};
+use commerce::themes::{self, PreviewLink, ShopPage};
 use platform::Error;
 use platform::db::tenant_snapshot;
 use serde::{Deserialize, Serialize};
@@ -195,9 +195,12 @@ async fn preview_page(
         } else {
             Shown::DraftOrLive
         };
-        let (urls, now) = (&s.public_urls, Utc::now());
-        let (locale, market) = (&input.locale, input.market);
-        themes::page_link(tx, keys, urls, shown, &path, locale, market, now).await
+        let page = ShopPage {
+            path: &path,
+            locale: &input.locale,
+            market: input.market,
+        };
+        themes::page_link(tx, keys, &s.public_urls, shown, page, Utc::now()).await
     })
     .await?;
     Ok(Json(link))
