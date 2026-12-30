@@ -53,6 +53,7 @@ const SIGNS: Record<Category, IconName> = {
   contact: "mail",
   other: "flow-ai",
 };
+const MAX_BELOW_HERO = MAX_SECTIONS - 1;
 const WISH_MAX = 1000;
 const TO_THEMES = "add-section-themes";
 
@@ -144,7 +145,7 @@ function Choose(props: Sections & { onMake: () => void }) {
       (value) => ({ value, label: t(`addSection.categories.${value}`) }),
     ),
   ]);
-  const full = () => props.used.length + 1 >= MAX_SECTIONS;
+  const full = () => props.used.length >= MAX_BELOW_HERO;
   const add = (item: Addable) =>
     props.onAdd(typeof item === "string" ? blankSection(item) : componentSection(item));
 

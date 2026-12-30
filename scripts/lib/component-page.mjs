@@ -29,7 +29,6 @@ const sections = samples.sections
 </html>
 `;
 
-/** Serves sections of the theme in one of its presets, with the contents given in `samples`. */
 export async function componentPage(preset, samples) {
   const dir = await mkdtemp(path.join(repo, "themes/.components-"));
   const clean = () => rm(dir, { recursive: true, force: true });

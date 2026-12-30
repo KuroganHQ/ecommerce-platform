@@ -41,7 +41,6 @@ const mark = (name, style) => {
   return { image: { ...photo(name, name), src, srcset: "", width: 256, height: 112 } };
 };
 
-/** What each component shows on its picture in the "Add a section" dialog. */
 export const SAMPLES = {
   banner: {
     heading: "Nová kolekce je tady",
@@ -181,8 +180,7 @@ export const SAMPLES = {
 
 const goods = SAMPLES["shop-the-look"].products;
 
-/** The same for the sections that belong to the platform. */
-export const SECTIONS = {
+export const BUILT_IN_SAMPLES = {
   categories: {
     title: "Nakupujte podle kategorií",
     layout: "large",

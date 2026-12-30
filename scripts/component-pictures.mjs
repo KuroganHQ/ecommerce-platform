@@ -1,10 +1,8 @@
 #!/usr/bin/env node
-// Pictures of the sections for the "Add a section" dialog, taken from the real sections:
-//   node scripts/component-pictures.mjs [key ...]
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { componentPage } from "./lib/component-page.mjs";
-import { SAMPLES, SECTIONS, shop } from "./lib/component-samples.mjs";
+import { BUILT_IN_SAMPLES, SAMPLES, shop } from "./lib/component-samples.mjs";
 
 const require = createRequire(new URL("../e2e/package.json", import.meta.url));
 const { chromium } = require("@playwright/test");
@@ -12,7 +10,7 @@ const { chromium } = require("@playwright/test");
 const out = new URL("../apps/admin/src/assets/sections/", import.meta.url);
 const SIZE = { width: 960, height: 600 };
 const sections = [
-  ...Object.entries(SECTIONS).map(([type, content]) => ({ id: type, type, ...content })),
+  ...Object.entries(BUILT_IN_SAMPLES).map(([type, content]) => ({ id: type, type, ...content })),
   ...Object.entries(SAMPLES).map(([component, settings]) => ({
     id: component,
     type: "component",
@@ -56,4 +54,3 @@ try {
   await browser.close();
   await server.close();
 }
-process.exit(0);
