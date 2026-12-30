@@ -1,0 +1,64 @@
+{
+  "name": {
+    "en": "Newsletter sign-up",
+    "cs": "Přihlášení k novinkám",
+    "sk": "Prihlásenie na novinky"
+  },
+  "description": {
+    "en": "A field for an e-mail address, the same as in the footer",
+    "cs": "Pole pro e-mail, stejné jako v patičce",
+    "sk": "Pole na e-mail, rovnaké ako v pätičke"
+  },
+  "category": "contact",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Heading",
+        "cs": "Nadpis",
+        "sk": "Nadpis"
+      },
+      "required": true,
+      "max": 80
+    },
+    {
+      "id": "text",
+      "type": "multiline",
+      "label": {
+        "en": "Why subscribe",
+        "cs": "Proč se přihlásit",
+        "sk": "Prečo sa prihlásiť"
+      },
+      "max": 300
+    },
+    {
+      "id": "tone",
+      "type": "select",
+      "label": {
+        "en": "Colours",
+        "cs": "Barvy",
+        "sk": "Farby"
+      },
+      "options": [
+        {
+          "value": "light",
+          "label": {
+            "en": "Light",
+            "cs": "Světlé",
+            "sk": "Svetlé"
+          }
+        },
+        {
+          "value": "dark",
+          "label": {
+            "en": "Like the footer",
+            "cs": "Jako patička",
+            "sk": "Ako pätička"
+          }
+        }
+      ],
+      "default": "light"
+    }
+  ]
+}

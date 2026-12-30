@@ -131,8 +131,9 @@ Enforced by `theme-kit lint`, `astro check`, the edge runtime and `make perf`
 ## Components
 
 A component is a section the theme brings itself: `src/sections/custom/<key>.astro` draws it, `<key>.json` names it and
-lists its settings. It shows up in the home page editor under "Add section" with a form made from the settings.
-Shipped: `logo-strip` and `columns`. Copy one to start.
+lists its settings. It shows up under "Add section" of the home page and of content pages, with a form made from the settings.
+Every shop gets the ones in that folder: `banner`, `columns`, `comparison`, `gallery`, `logo-strip`, `newsletter`, `numbers`,
+`opening-hours`, `questions`, `quotes`, `shop-the-look`, `steps`, `video`. Copy one to start.
 
 ```astro
 ---
@@ -168,12 +169,18 @@ const { id, settings, shop } = Astro.props;
   `select`, `toggle`, `number`): without a value the section, or the item of a list, does not show. Any other setting can be `undefined`.
 - At most 40 components, 24 settings each, 32 kB per `.json` file.
 - `sections/component.astro` puts the component into a `<section>` with the distance to its neighbours. Start with
-  `container-shop`, build your own element ids from `id`, headings from `h2`.
+  `container-shop`, which takes the width of the preset there, and let short texts follow `var(--heading-align,start)`:
+  the headings of some presets are centred. Build your own element ids from `id`, headings from `h2`.
 - The checks show every component with all settings at their limits (the longest texts, full lists, heavy pictures) on
   home pages of their own and hold them to the budget. They fail when a component shows nothing, or leaves out a text, a product, a picture's description or an address, or when a button is not a link.
+  Without a text, a picture, a line or a coloured shape counts as something; an empty box or an empty frame does not.
 - Where a picture and a `url` stand together without a text, the picture is the link's only name: the form asks for its
   description and does not offer "Only decoration".
 - `data-component` on that `<section>` is how the checks find a component; keep it.
+- A new component of this theme needs a sample in `scripts/lib/component-samples.mjs`;
+  `node scripts/component-pictures.mjs <key>` takes its picture for "Add section" from it. Themes that shops copied earlier
+  get it through "Get the new sections", so it may use only files and utilities those themes have: `SectionHeading`,
+  `ProductCard`, `Icon` with its present names, and the utilities of `global.css`.
 - Renaming an `id` loses what shops filled in. A setting that a version does not know is not shown, but stays stored.
 
 ## Tokens (`theme.tokens.json`)

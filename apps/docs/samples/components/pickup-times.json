@@ -1,6 +1,6 @@
 {
-  "name": { "en": "Opening hours", "cs": "Otevírací doba" },
-  "description": { "en": "When your shop is open" },
+  "name": { "en": "Pickup times", "cs": "Časy vyzvednutí" },
+  "description": { "en": "When customers can pick up an order" },
   "category": "contact",
   "settings": [
     { "id": "heading", "type": "text", "label": { "en": "Heading", "cs": "Nadpis" }, "max": 60 },

@@ -1,0 +1,110 @@
+{
+  "name": {
+    "en": "Banner",
+    "cs": "Banner",
+    "sk": "Banner"
+  },
+  "description": {
+    "en": "A large picture with a message and a button",
+    "cs": "Velký obrázek s textem a tlačítkem",
+    "sk": "Veľký obrázok s textom a tlačidlom"
+  },
+  "category": "banner",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Heading",
+        "cs": "Nadpis",
+        "sk": "Nadpis"
+      },
+      "required": true,
+      "max": 80
+    },
+    {
+      "id": "text",
+      "type": "multiline",
+      "label": {
+        "en": "Text",
+        "cs": "Text",
+        "sk": "Text"
+      },
+      "max": 300
+    },
+    {
+      "id": "image",
+      "type": "image",
+      "label": {
+        "en": "Picture",
+        "cs": "Obrázek",
+        "sk": "Obrázok"
+      }
+    },
+    {
+      "id": "button",
+      "type": "button",
+      "label": {
+        "en": "Button",
+        "cs": "Tlačítko",
+        "sk": "Tlačidlo"
+      }
+    },
+    {
+      "id": "side",
+      "type": "select",
+      "label": {
+        "en": "Where the text is on a computer",
+        "cs": "Kde je text na počítači",
+        "sk": "Kde je text na počítači"
+      },
+      "options": [
+        {
+          "value": "left",
+          "label": {
+            "en": "On the left",
+            "cs": "Vlevo",
+            "sk": "Vľavo"
+          }
+        },
+        {
+          "value": "right",
+          "label": {
+            "en": "On the right",
+            "cs": "Vpravo",
+            "sk": "Vpravo"
+          }
+        }
+      ],
+      "default": "left"
+    },
+    {
+      "id": "tone",
+      "type": "select",
+      "label": {
+        "en": "Colours",
+        "cs": "Barvy",
+        "sk": "Farby"
+      },
+      "options": [
+        {
+          "value": "light",
+          "label": {
+            "en": "Light",
+            "cs": "Světlé",
+            "sk": "Svetlé"
+          }
+        },
+        {
+          "value": "dark",
+          "label": {
+            "en": "Like the footer",
+            "cs": "Jako patička",
+            "sk": "Ako pätička"
+          }
+        }
+      ],
+      "default": "light"
+    }
+  ]
+}

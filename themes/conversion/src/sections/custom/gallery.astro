@@ -1,0 +1,35 @@
+---
+import type { ComponentProps } from "theme:components";
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import SectionHeading from "../../components/SectionHeading.astro";
+
+type Props = ComponentProps<"gallery">;
+const { id, settings } = Astro.props;
+const { heading, large_first, pictures } = settings;
+const alone = pictures.length === 1;
+const large = large_first && pictures.length > 2;
+const cells = pictures.length + (large ? 3 : 0);
+const three = [3, 5, 6, 9].includes(cells);
+const small = `(min-width: 80rem) ${three ? "25rem" : "18.5rem"}, (min-width: 48rem) ${three ? "33vw" : "25vw"}, calc(50vw - 1.25rem)`;
+const big = `(min-width: 80rem) ${three ? "51rem" : "38rem"}, (min-width: 48rem) ${three ? "66vw" : "50vw"}, calc(100vw - 2rem)`;
+const whole = "(min-width: 80rem) 77rem, calc(100vw - 2rem)";
+---
+
+<div class="container-shop">
+  {heading && <SectionHeading id={`${id}-title`} title={heading} />}
+  <ul class:list={["grid gap-2 md:gap-4", !alone && ["grid-cols-2", three ? "md:grid-cols-3" : cells !== 2 && "md:grid-cols-4"]]}>
+    {
+      pictures.map(({ image, caption }, i) => {
+        const first = large && i === 0;
+        return (
+          <li class:list={[first && "col-span-2 md:row-span-2"]}>
+            <figure class="flex h-full flex-col gap-2">
+              <img {...imageAttrs(image, { sizes: alone ? whole : first ? big : small, width: first || alone ? 720 : 480 })} class:list={["w-full rounded-lg bg-muted object-cover", first && "min-h-0 flex-1", alone ? "aspect-video" : "aspect-square"]} />
+              {caption && <figcaption class="text-sm text-muted-foreground">{caption}</figcaption>}
+            </figure>
+          </li>
+        );
+      })
+    }
+  </ul>
+</div>

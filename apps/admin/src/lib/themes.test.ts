@@ -12,7 +12,7 @@ import {
   isPagePath,
   newestOther,
   otherDesigns,
-  outdatedPreset,
+  outdated,
   parseReport,
   previewMark,
   previousVersion,
@@ -164,11 +164,20 @@ test("a theme tried before the live version changed has to be prepared again", (
   const live = version(3, "published");
   const tried = (status: string, parent_id: string) =>
     version(2, status, { change: "preset", preset: "atelier", parent_id });
-  expect(outdatedPreset(tried("ready", "v3"), live)).toBeUndefined();
-  expect(outdatedPreset(tried("ready", "v1"), live)).toBe("atelier");
-  expect(outdatedPreset(tried("ready", "v3"), live, tried("ready", "v3").id)).toBe("atelier");
-  expect(outdatedPreset(tried("superseded", "v1"), live)).toBeUndefined();
-  expect(outdatedPreset(version(2, "ready", { parent_id: "v1" }), live)).toBeUndefined();
+  expect(outdated(tried("ready", "v3"), live)).toBe(false);
+  expect(outdated(tried("ready", "v1"), live)).toBe(true);
+  expect(outdated(tried("ready", "v3"), live, tried("ready", "v3").id)).toBe(true);
+  expect(outdated(tried("superseded", "v1"), live)).toBe(false);
+  expect(outdated(version(2, "ready", { parent_id: "v1" }), live)).toBe(false);
+});
+
+test("a version with the new sections made from an older state is prepared again as such", () => {
+  const live = version(3, "published");
+  const made = (parent_id: string) => version(2, "ready", { change: "components", parent_id });
+  expect(outdated(made("v3"), live)).toBe(false);
+  expect(outdated(made("v1"), live)).toBe(true);
+  expect(outdated(made("v3"), live, "v2")).toBe(true);
+  expect(outdated(version(2, "ready", { change: "upload", parent_id: "v1" }), live)).toBe(false);
 });
 
 test("a version older than one that was already live does not wait after going back", () => {

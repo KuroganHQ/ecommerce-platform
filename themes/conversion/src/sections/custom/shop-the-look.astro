@@ -1,0 +1,35 @@
+---
+import type { ComponentProps } from "theme:components";
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import ProductCard from "../../components/ProductCard.astro";
+import SectionHeading from "../../components/SectionHeading.astro";
+
+type Props = ComponentProps<"shop-the-look">;
+const { id, settings, shop } = Astro.props;
+const { heading, text, image, products } = settings;
+const sizes =
+  "(min-width: 80rem) 37.5rem, (min-width: 48rem) calc(50vw - 2.5rem), calc(100vw - 2rem)";
+const alone = products.length === 1;
+const cardSizes = alone
+  ? sizes
+  : "(min-width: 80rem) 18rem, (min-width: 48rem) calc(25vw - 2rem), calc(50vw - 1.5rem)";
+---
+
+<div class="container-shop">
+  {heading ? <SectionHeading id={`${id}-title`} title={heading} /> : <h2 class="sr-only">{shop.name}</h2>}
+  {text.map((line) => <p class="mb-5 max-w-prose leading-relaxed text-muted-foreground">{line}</p>)}
+  <div class="grid gap-5 md:grid-cols-2 md:gap-10">
+    <div class="relative aspect-[4/5] overflow-hidden rounded-xl bg-muted md:aspect-auto md:min-h-[30rem]">
+      <img {...imageAttrs(image, { sizes, width: 720 })} class="absolute inset-0 size-full object-cover" />
+    </div>
+    <ul class:list={["grid content-start gap-x-3 gap-y-6 md:gap-x-5", !alone && "grid-cols-2"]}>
+      {
+        products.map((product) => (
+          <li class="flex">
+            <ProductCard product={product} shop={shop} sizes={cardSizes} wide={alone} photoRail={false} />
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</div>

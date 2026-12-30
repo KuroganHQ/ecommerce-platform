@@ -5,7 +5,7 @@ import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api
 import { changedKeys } from "../../lib/look.ts";
 import { tenantKey } from "../../lib/me.ts";
 import { useThemeVersion } from "../../lib/queries.ts";
-import { outdatedPreset, tokenGroups } from "../../lib/themes.ts";
+import { outdated, tokenGroups } from "../../lib/themes.ts";
 import { lostSections } from "../home/names.ts";
 import { leftOut } from "./PresetGallery.tsx";
 
@@ -18,7 +18,7 @@ export function PublishDialog(props: {
   words?: { title: string; confirm: string };
   refused?: string;
   onRefused?: (id: string) => void;
-  onAgain?: (preset: string) => void;
+  onAgain?: (version: Version) => void;
   onClose: () => void;
   onPublished?: (version: Version) => void;
   onFailed: (error: unknown) => void;
@@ -30,7 +30,7 @@ export function PublishDialog(props: {
     const [a, b] = [now.data?.tokens, next.data?.tokens];
     return !!a && !!b && changedKeys(tokenGroups(a), tokenGroups(b)).length > 0;
   };
-  const outdated = () => outdatedPreset(props.version, props.live, props.refused);
+  const old = () => outdated(props.version, props.live, props.refused);
   const back = () => props.version?.status === "superseded";
   const refresh = () =>
     Promise.all(
@@ -65,12 +65,12 @@ export function PublishDialog(props: {
   }));
   const title = () => {
     const number = props.version?.number ?? 0;
-    if (outdated()) return t("themes.presets.outdatedTitle", { number });
+    if (old()) return t("themes.presets.outdatedTitle", { number });
     if (back()) return t("themes.rollbackTitle", { number });
     return props.words?.title ?? t("themes.publishTitle", { number });
   };
   const confirm = () => {
-    if (outdated()) return t("themes.presets.again");
+    if (old()) return t("themes.presets.again");
     return back() ? t("themes.rollback") : (props.words?.confirm ?? t("themes.publish"));
   };
   return (
@@ -79,7 +79,7 @@ export function PublishDialog(props: {
       onOpenChange={(open) => !open && !publish.isPending && props.onClose()}
       title={title()}
       description={
-        outdated()
+        old()
           ? t("themes.presets.outdated")
           : [
               t("themes.publishDesc"),
@@ -94,12 +94,12 @@ export function PublishDialog(props: {
       cancelLabel={t("common.cancel")}
       pending={publish.isPending || now.isFetching || next.isFetching}
       onConfirm={() => {
-        const preset = outdated();
-        const id = props.version?.id;
-        if (preset) {
+        const { version } = props;
+        if (!version) return;
+        if (old()) {
           props.onClose();
-          props.onAgain?.(preset);
-        } else if (id) publish.mutate({ id, run: props.accept });
+          props.onAgain?.(version);
+        } else publish.mutate({ id: version.id, run: props.accept });
       }}
     />
   );

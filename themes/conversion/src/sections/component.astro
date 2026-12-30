@@ -15,11 +15,18 @@ const gap = {
   shelves: "mt-8 md:mt-12",
   poster: "mt-12 md:mt-24",
 }[variants.home];
+const wide = "--shop-width:96rem;--shop-edge:2rem";
+const place = {
+  panels: undefined,
+  editorial: `${wide};--heading-align:center`,
+  shelves: undefined,
+  poster: wide,
+}[variants.home];
 ---
 
 {
   Component && (
-    <section id={section.id} data-component={section.component} class:list={["scroll-mt-32", gap]}>
+    <section id={section.id} data-component={section.component} class:list={["scroll-mt-32 last:mb-16", gap]} style={place}>
       <Component id={section.id} settings={section.settings} shop={shop} />
     </section>
   )

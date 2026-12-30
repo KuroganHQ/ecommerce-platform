@@ -18,6 +18,7 @@ pub mod direct;
 mod files;
 pub mod github;
 pub mod keys;
+mod library;
 pub(crate) mod look;
 pub(crate) mod presets;
 mod revisions;
@@ -29,6 +30,7 @@ pub use code::{
     check_code, code_file, save_code, theme_code,
 };
 pub use keys::{PREVIEW_TTL_SECS, PreviewGrant, ThemeKeys};
+pub use library::{ComponentLibrary, add_components, component_library};
 pub use look::{
     ContrastPair, LookEditor, LookUsage, LookVersion, NewLook, ThemeTest, live_artifact_and_look,
     look_editor, look_usage, look_versions, publish_look, restore_look,
@@ -352,6 +354,14 @@ pub struct Revision {
     pub artifact_id: String,
     pub status: String,
     pub published_at: Option<DateTime<Utc>>,
+}
+
+pub(crate) async fn active_origin(tx: &mut TenantTx) -> Result<Option<String>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT r.origin FROM theme_active a JOIN theme_revisions r ON r.id = a.revision_id"
+    )
+    .fetch_optional(&mut **tx)
+    .await?)
 }
 
 /// Points the tenant at `artifact_id` with a new published revision, unless its active

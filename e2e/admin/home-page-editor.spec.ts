@@ -389,6 +389,8 @@ async function open(page: Page, shops: Shop[], language = "en", at = "/home-page
 
 const list = (page: Page) => page.locator("#home-list");
 const rows = (page: Page) => list(page).getByRole("heading", { level: 3 });
+const choice = (page: Page, name: string) =>
+  page.getByRole("dialog").getByRole("button", { name, exact: true });
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: true });
 const saved = (page: Page) => page.getByTestId("save-state");
@@ -432,12 +434,8 @@ test("a page is built by keyboard, and the focus and a screen reader follow", as
 
   await button(page, "Add section").focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Blog (at most 1)" })).toBeDisabled();
-  const story = page.getByRole("menuitem", { name: "Text and picture (at most 4)" });
-  await expect(async () => {
-    await page.keyboard.press("End");
-    await expect(story).toBeFocused({ timeout: 500 });
-  }).toPass();
+  await expect(choice(page, "Blog")).toBeDisabled();
+  await tabTo(page, choice(page, "Text and picture"));
   await page.keyboard.press("Enter");
   const added = list(page).getByRole("button", { name: "Text and picture", exact: true });
   await expect(added).toBeFocused();
@@ -475,7 +473,7 @@ test("a page is built by keyboard, and the focus and a screen reader follow", as
     list(page).getByRole("button", { name: "Picked for you", exact: true }),
   ).toBeFocused();
   await button(page, "Add section").press("Enter");
-  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await expect(choice(page, "Products")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(button(page, "Add section")).toBeFocused();
   await expect(page.getByText("At most 12 sections on the page.")).toBeVisible();
@@ -493,7 +491,7 @@ test("a page is built by keyboard, and the focus and a screen reader follow", as
   await expect(saved(page)).toHaveText("Shoppers see all your changes.");
   expect(s.live.sections).toHaveLength(4);
   await button(page, "Add section").press("Enter");
-  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await expect(choice(page, "Products")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(button(page, "Add section")).toBeFocused();
 });
@@ -622,7 +620,7 @@ test("a page somebody else saved is never replaced without a word", async ({ pag
   await page.locator("button", { hasText: "Add section" }).focus();
   await page.keyboard.press("Enter");
   await page.waitForTimeout(400);
-  await expect(page.getByRole("menuitem"), "no section into it either").toHaveCount(0);
+  await expect(page.getByRole("dialog"), "no section into it either").toHaveCount(0);
   answer();
   s.hold = undefined;
   await expect(heading).toHaveValue("Demo");
@@ -887,7 +885,7 @@ test("a refusal stands at its field, and the next change is saved", async ({ pag
   };
   await open(page, [s]);
   await button(page, "Add section").click();
-  await page.getByRole("menuitem", { name: /^Text and picture/ }).click();
+  await choice(page, "Text and picture").click();
   await page.getByRole("textbox", { name: "Heading", exact: true }).fill("Dílna");
   await expect(saved(page)).toHaveText(
     "Not saved. Text and picture: Dílna (Slovak): Fill this in. The texts of a section need the same languages.",
@@ -2891,7 +2889,7 @@ test("a component is filled in through a form made from its settings", async ({ 
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, [s]);
   await button(page, "Add section").click();
-  await page.getByRole("menuitem", { name: "Logo strip", exact: true }).click();
+  await choice(page, "Logo strip").click();
   const form = page.locator("#home-list > li").last();
   await expect(form.getByRole("heading", { level: 3 })).toHaveText(/^Logo strip/);
   await expect(form.locator("button[aria-expanded]").first()).toBeFocused();
@@ -3032,7 +3030,7 @@ test("a component that the theme lacks keeps its values and says so", async ({ p
   await expect(row.getByRole("heading", { level: 3 })).toHaveText("Opening hours");
   await expect(row).toContainText(NOT_SHOWN);
   await button(page, "Add section").click();
-  await page.getByRole("menuitem", { name: "Nothing to set" }).click();
+  await choice(page, "Nothing to set").click();
   await expect(saved(page)).toHaveText(SAVED);
   expect(last(s)?.sections[0]).toEqual({ id: "s-gone", ...gone });
 });

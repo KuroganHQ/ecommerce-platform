@@ -80,7 +80,7 @@ export default function PhotoWall(props: {
       <Show when={props.images.length > 1}>
         <p
           aria-hidden="true"
-          class="absolute right-4 bottom-4 bg-card/90 px-2.5 py-1 text-xs font-semibold tabular-nums md:hidden"
+          class="absolute right-4 bottom-4 bg-card/90 px-2.5 py-1 text-xs font-semibold [font-variant-numeric:tabular-nums] md:hidden"
         >
           {current() + 1} / {props.images.length}
         </p>

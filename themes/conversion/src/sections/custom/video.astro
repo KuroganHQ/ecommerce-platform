@@ -1,0 +1,27 @@
+---
+import type { ComponentProps } from "theme:components";
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import Icon from "../../components/Icon.astro";
+
+type Props = ComponentProps<"video">;
+const { title, text, image, video } = Astro.props.settings;
+const place = URL.parse(video)?.hostname.replace(/^www\./, "");
+const sizes = "(min-width: 80rem) 51rem, (min-width: 48rem) 66vw, calc(100vw - 2rem)";
+---
+
+<div class="container-shop">
+  <div class="grid items-center gap-5 md:grid-cols-3 md:gap-10">
+    <a href={video} target="_blank" rel="noopener" class="relative block overflow-hidden rounded-xl bg-muted md:col-span-2">
+      <img {...imageAttrs(image, { sizes, width: 720 })} class="aspect-video w-full object-cover" />
+      <span class="absolute inset-0 m-auto grid size-16 place-items-center rounded-full bg-card text-foreground shadow-lift">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" class="ml-1 size-8"><path d="M7 4.5v15l12-7.5Z" /></svg>
+      </span>
+      <span class="sr-only">{title}</span>
+    </a>
+    <div class="grid [justify-items:var(--heading-align,start)] gap-3 [text-align:var(--heading-align,start)]">
+      <h2 class="text-2xl md:text-[2rem]">{title}</h2>
+      {text.map((line) => <p class="leading-relaxed text-muted-foreground">{line}</p>)}
+      {place && <p class="inline-flex items-center gap-1.5 text-sm text-muted-foreground"><Icon name="arrowRight" class="size-4" />{place}</p>}
+    </div>
+  </div>
+</div>

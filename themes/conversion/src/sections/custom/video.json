@@ -1,0 +1,56 @@
+{
+  "name": {
+    "en": "Video",
+    "cs": "Video",
+    "sk": "Video"
+  },
+  "description": {
+    "en": "A picture that opens your video on YouTube, Vimeo or elsewhere",
+    "cs": "Obrázek, který otevře vaše video na YouTube, Vimeu nebo jinde",
+    "sk": "Obrázok, ktorý otvorí vaše video na YouTube, Vimeu alebo inde"
+  },
+  "category": "media",
+  "settings": [
+    {
+      "id": "title",
+      "type": "text",
+      "label": {
+        "en": "What the video shows",
+        "cs": "Co je na videu",
+        "sk": "Čo je na videu"
+      },
+      "required": true,
+      "max": 80
+    },
+    {
+      "id": "text",
+      "type": "multiline",
+      "label": {
+        "en": "Text",
+        "cs": "Text",
+        "sk": "Text"
+      },
+      "max": 300
+    },
+    {
+      "id": "image",
+      "type": "image",
+      "label": {
+        "en": "Picture before playing",
+        "cs": "Obrázek před přehráním",
+        "sk": "Obrázok pred prehratím"
+      },
+      "required": true
+    },
+    {
+      "id": "video",
+      "type": "url",
+      "label": {
+        "en": "Address of the video",
+        "cs": "Adresa videa",
+        "sk": "Adresa videa"
+      },
+      "required": true
+    }
+  ]
+}

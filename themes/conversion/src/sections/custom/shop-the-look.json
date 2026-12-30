@@ -1,0 +1,56 @@
+{
+  "name": {
+    "en": "Shop the look",
+    "cs": "Kupte celý styl",
+    "sk": "Kúpte celý štýl"
+  },
+  "description": {
+    "en": "One photo and the products that are on it",
+    "cs": "Jedna fotka a produkty, které na ní jsou",
+    "sk": "Jedna fotka a produkty, ktoré na nej sú"
+  },
+  "category": "products",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Heading",
+        "cs": "Nadpis",
+        "sk": "Nadpis"
+      },
+      "max": 60
+    },
+    {
+      "id": "text",
+      "type": "multiline",
+      "label": {
+        "en": "Text",
+        "cs": "Text",
+        "sk": "Text"
+      },
+      "max": 300
+    },
+    {
+      "id": "image",
+      "type": "image",
+      "label": {
+        "en": "Photo",
+        "cs": "Fotka",
+        "sk": "Fotka"
+      },
+      "required": true
+    },
+    {
+      "id": "products",
+      "type": "products",
+      "label": {
+        "en": "Products on the photo",
+        "cs": "Produkty na fotce",
+        "sk": "Produkty na fotke"
+      },
+      "required": true,
+      "max": 4
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "name": {
+    "en": "Gallery",
+    "cs": "Galerie",
+    "sk": "Galéria"
+  },
+  "description": {
+    "en": "Photos side by side, with short captions if you like",
+    "cs": "Fotky vedle sebe, pokud chcete i s popisky",
+    "sk": "Fotky vedľa seba, ak chcete aj s popismi"
+  },
+  "category": "media",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Heading",
+        "cs": "Nadpis",
+        "sk": "Nadpis"
+      },
+      "max": 60
+    },
+    {
+      "id": "large_first",
+      "type": "toggle",
+      "label": {
+        "en": "Show the first photo large",
+        "cs": "Ukázat první fotku velkou",
+        "sk": "Ukázať prvú fotku veľkú"
+      },
+      "default": true
+    },
+    {
+      "id": "pictures",
+      "type": "list",
+      "label": {
+        "en": "Photos",
+        "cs": "Fotky",
+        "sk": "Fotky"
+      },
+      "required": true,
+      "max": 12,
+      "item": [
+        {
+          "id": "image",
+          "type": "image",
+          "label": {
+            "en": "Photo",
+            "cs": "Fotka",
+            "sk": "Fotka"
+          },
+          "required": true
+        },
+        {
+          "id": "caption",
+          "type": "text",
+          "label": {
+            "en": "Caption",
+            "cs": "Popisek",
+            "sk": "Popis"
+          },
+          "max": 80
+        }
+      ]
+    }
+  ]
+}

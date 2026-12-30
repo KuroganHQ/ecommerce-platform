@@ -156,14 +156,15 @@ export const previousVersion = (items: readonly Revision[]): Revision | undefine
     .filter((r) => r.status === "superseded")
     .sort((a, b) => Date.parse(b.status_changed_at) - Date.parse(a.status_changed_at))[0];
 
-export const outdatedPreset = (
+const MADE_FROM_LIVE = ["preset", "components"];
+export const outdated = (
   version: Revision | undefined,
   live: Revision | undefined,
   refused?: string,
-): string | undefined =>
-  version?.status === "ready" && (version.parent_id !== live?.id || version.id === refused)
-    ? (version.preset ?? undefined)
-    : undefined;
+): boolean =>
+  version?.status === "ready" &&
+  MADE_FROM_LIVE.includes(version.change) &&
+  (version.parent_id !== live?.id || version.id === refused);
 
 export function shopOfPreview(url: string): string {
   const { protocol, host } = new URL(url);

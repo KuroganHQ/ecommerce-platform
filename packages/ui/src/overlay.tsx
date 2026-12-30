@@ -32,7 +32,7 @@ export interface DialogProps {
   children: JSX.Element;
   /** Footer actions (buttons): cancel first, the confirm/danger action last. */
   footer?: JSX.Element;
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
   /** `top` keeps the first line in place while the content below it grows. */
   placement?: "center" | "top";
   /** Localised label of the header's close (X) button; the button is omitted without it. */
@@ -101,7 +101,8 @@ export function Dialog(props: DialogProps) {
             class="slide-in flex w-full flex-col rounded-xl bg-card shadow-overlay"
             classList={{
               "max-w-lg": props.size === "sm",
-              "max-w-2xl": props.size !== "sm",
+              "max-w-2xl": !props.size || props.size === "md",
+              "max-w-4xl": props.size === "lg",
               "max-h-[calc(100dvh-2rem)]": !!props.footer,
             }}
           >

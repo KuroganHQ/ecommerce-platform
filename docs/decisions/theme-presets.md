@@ -61,8 +61,9 @@ admin ─ POST /admin/v1/themes/revisions/preset {preset} ─► the LIVE versio
 - **The build reads the chosen values only.** `lib/theme.ts` imports `active.json`; the list never
   reaches a page. The component of a part picks its variant while the page is rendered, so islands of
   other variants are not loaded. The stylesheet is made without the files of the other variants and
-  the fonts the look does not name (`packages/theme-kit/src/vite.ts`): 11 kB (gzip) for Základ, 13 kB
-  with the classes of three themes, and more with every theme to come.
+  the fonts that only other presets use (`packages/theme-kit/src/vite.ts`): 11 kB (gzip) for Základ, 13 kB
+  with the classes of three themes, and more with every theme to come. A font that no preset names is the
+  shop's own and always stays.
 - **Layout belongs in the variant file.** Classes that only one layout needs in a shared component
   would be in every theme's stylesheet, so the variant passes them in (`FacetLook`, the listing's grid).
 - **Own colours, fonts and corners** are the values that differ from the preset's. They are kept by name
@@ -265,6 +266,11 @@ beside the photo. Champagne is the money button alone, other buttons are ivory.
   needs one more round trip than at 12.1. Values of `style` that belong together now share one class, and
   the colours in `@theme reference` are one placeholder, because Tailwind writes them beside every variable
   (0.14 kB in every theme).
+- The ready-made components (SHOP-296) first made the stylesheet bigger. That alone took Dielňa from
+  1803 to 1955 ms, with two of five runs over the limit. The room came from rules nobody used: the fonts of other
+  presets, `backdrop-blur-sm` and `tabular-nums` (each brings a family of Tailwind variables; the property written
+  directly costs a tenth), and `filter`, which Tailwind made from the word in the code. Measure Dielňa after
+  anything that adds a class: `.filter()` in a script counts too.
 - `content-visibility: auto` on the photos of a text with a picture brought every theme to 1353 ms, but a
   photo then loads only when its box is already on the screen. A visitor on a slow phone would scroll into
   an empty box, so it is not used.

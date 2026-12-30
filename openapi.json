@@ -23167,6 +23167,48 @@
         ]
       }
     },
+    "/admin/v1/themes/components": {
+      "get": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "Which components of the live theme are ready-made ones, and which ready-made ones it lacks.",
+        "operationId": "component_library",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComponentLibrary"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
+          }
+        ]
+      }
+    },
     "/admin/v1/themes/direct-changes": {
       "post": {
         "tags": [
@@ -24029,6 +24071,58 @@
           {
             "api_key": [
               "themes:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/themes/revisions/components": {
+      "post": {
+        "tags": [
+          "themes"
+        ],
+        "summary": "A new revision of the shop's own theme with the ready-made components it lacks. Files are only\nadded, and nothing changes in the shop until the revision is published.",
+        "operationId": "add_components",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionSummary"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "builds_in_progress | no_new_components | default_source_missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:write"
             ]
           }
         ]
@@ -43348,6 +43442,40 @@
           "other"
         ]
       },
+      "ComponentLibrary": {
+        "type": "object",
+        "required": [
+          "ready_made",
+          "missing"
+        ],
+        "properties": {
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "description": "Ready-made components that the shop's own theme does not have."
+          },
+          "ready_made": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The components of the live theme that every shop gets. The others are the shop's own."
+          },
+          "version": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RevisionSummary",
+                "description": "The version with the missing ones, when it was already made from what is live."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ComponentSetting": {
         "allOf": [
           {
@@ -60083,7 +60211,7 @@
           },
           "change": {
             "type": "string",
-            "description": "`default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code` or `github`."
+            "description": "`default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code`, `github` or `components`."
           },
           "created_at": {
             "type": "string",

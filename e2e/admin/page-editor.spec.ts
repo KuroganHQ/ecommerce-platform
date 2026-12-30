@@ -123,7 +123,7 @@ test("a change of a published page waits until it is published, and can be put b
 
 test("a banner takes over the only h1, and gives it back when it is removed", async () => {
   await button("Add section").click();
-  await page.getByRole("menuitem", { name: /^Main banner/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Main banner", exact: true }).click();
   await expect(opened("hero")).toBeVisible();
   const heading = section("hero").getByRole("textbox", { name: "Heading", exact: true });
   await expect(heading).toHaveAccessibleDescription(/^Empty shows: Kdo jsme/);

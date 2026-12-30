@@ -52,7 +52,7 @@ export default function MiniCart(props: {
           <Icon d={bag} class="size-6 lg:size-5" />
           <span
             aria-hidden="true"
-            class="absolute -top-1.5 -right-2 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-foreground px-1 text-[0.6875rem] leading-none font-bold text-card tabular-nums"
+            class="absolute -top-1.5 -right-2 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-foreground px-1 text-[0.6875rem] leading-none font-bold text-card [font-variant-numeric:tabular-nums]"
             classList={{ "animate-bump": bump(), invisible: count() === 0 }}
           >
             {count()}

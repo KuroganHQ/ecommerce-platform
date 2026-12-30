@@ -4869,6 +4869,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/themes/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which components of the live theme are ready-made ones, and which ready-made ones it lacks. */
+        get: operations["component_library"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/themes/direct-changes": {
         parameters: {
             query?: never;
@@ -5087,6 +5104,26 @@ export interface paths {
         get: operations["list_revisions"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/themes/revisions/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A new revision of the shop's own theme with the ready-made components it lacks. Files are only
+         *     added, and nothing changes in the shop until the revision is published.
+         */
+        post: operations["add_components"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9743,6 +9780,13 @@ export interface components {
          * @enum {string}
          */
         ComponentCategory: "banner" | "text" | "media" | "products" | "trust" | "contact" | "other";
+        ComponentLibrary: {
+            /** @description Ready-made components that the shop's own theme does not have. */
+            missing: components["schemas"]["Component"][];
+            /** @description The components of the live theme that every shop gets. The others are the shop's own. */
+            ready_made: string[];
+            version?: components["schemas"]["RevisionSummary"] | null;
+        };
         ComponentSetting: components["schemas"]["ComponentSettingKind"] & {
             id: string;
             label: components["schemas"]["BTreeMap"];
@@ -15172,7 +15216,7 @@ export interface components {
             /** @description The revision the shop currently serves. */
             active: boolean;
             artifact_id?: string | null;
-            /** @description `default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code` or `github`. */
+            /** @description `default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code`, `github` or `components`. */
             change: string;
             /** Format: date-time */
             created_at: string;
@@ -31047,6 +31091,28 @@ export interface operations {
             };
         };
     };
+    component_library: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentLibrary"];
+                };
+            };
+        };
+    };
     publish_direct_change: {
         parameters: {
             query?: never;
@@ -31629,6 +31695,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevisionList"];
+                };
+            };
+        };
+    };
+    add_components: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop. */
+                "X-Tenant-Id"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionSummary"];
+                };
+            };
+            /** @description builds_in_progress | no_new_components | default_source_missing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

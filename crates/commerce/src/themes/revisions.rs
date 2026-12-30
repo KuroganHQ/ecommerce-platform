@@ -86,6 +86,7 @@ pub enum Change {
     Preset,
     Code,
     Github,
+    Components,
 }
 
 impl Change {
@@ -99,6 +100,7 @@ impl Change {
             Self::Preset => "preset",
             Self::Code => "code",
             Self::Github => "github",
+            Self::Components => "components",
         }
     }
 }
@@ -110,7 +112,7 @@ pub struct RevisionSummary {
     pub parent_id: Option<Uuid>,
     /// `default` (follows the shared default theme) or `custom` (tenant-owned source).
     pub origin: String,
-    /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code` or `github`.
+    /// `default`, `fork`, `tokens`, `upload`, `reset`, `ai`, `preset`, `code`, `github` or `components`.
     pub change: String,
     /// The preset a `preset` revision switched to.
     pub preset: Option<String>,
@@ -323,6 +325,22 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<RevisionSummary>, Error> {
         .map_err(Error::from)
 }
 
+pub(super) async fn newest_unpublished_from(
+    tx: &mut TenantTx,
+    parent: Uuid,
+    change: Change,
+) -> Result<Option<RevisionSummary>, Error> {
+    let found = sqlx::query(select!(
+        "WHERE r.parent_id = $1 AND r.change = $2 AND r.published_at IS NULL
+               AND r.status <> 'failed' ORDER BY r.number DESC LIMIT 1"
+    ))
+    .bind(parent)
+    .bind(change.as_str())
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(found.as_ref().map(row).transpose()?.map(|r| r.summary()))
+}
+
 /// One revision with its check report, tokens and presigned screenshot URLs.
 pub async fn detail(
     tx: &mut TenantTx,
@@ -401,7 +419,7 @@ async fn load_source(storage: &Storage, key: &str) -> Result<Source, Error> {
 }
 
 /// The source of the current default theme (`make theme-build` publishes it).
-async fn default_source(tx: &mut TenantTx, storage: &Storage) -> Result<Source, Error> {
+pub(super) async fn default_source(tx: &mut TenantTx, storage: &Storage) -> Result<Source, Error> {
     let key = sqlx::query_scalar!(
         "SELECT a.source_key FROM platform.artifact_channels c
          JOIN platform.theme_artifacts a ON a.id = c.artifact_id WHERE c.name = $1",
@@ -651,7 +669,8 @@ pub(crate) async fn still_usable(tx: &mut TenantTx, id: Uuid) -> Result<bool, Er
 }
 
 async fn ensure_made_from(tx: &mut TenantTx, live: Option<Uuid>, r: &Row) -> Result<(), Error> {
-    if r.change != Change::Preset.as_str() || r.published_at.is_some() {
+    let from_live = [Change::Preset.as_str(), Change::Components.as_str()];
+    if !from_live.contains(&r.change.as_str()) || r.published_at.is_some() {
         return Ok(());
     }
     let look_changed_since = sqlx::query_scalar!(

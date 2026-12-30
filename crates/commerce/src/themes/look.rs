@@ -514,6 +514,15 @@ pub(super) async fn live_look(tx: &mut TenantTx) -> Result<Live, Error> {
     live(tx, revision).await
 }
 
+pub(super) async fn newest_number(tx: &mut TenantTx, revision: Uuid) -> Result<Option<i32>, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT max(number) FROM theme_looks WHERE revision_id = $1",
+        revision
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
 pub async fn look_editor(tx: &mut TenantTx) -> Result<LookEditor, Error> {
     let live = live_look(tx).await?;
     let contrast = pairs(&live.look, live.preset.as_deref()).collect();

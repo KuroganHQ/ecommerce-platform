@@ -101,6 +101,11 @@ export default function Themes() {
     onSuccess: created,
     onError: failed,
   }));
+  const addComponents = createMutation(() => ({
+    mutationFn: () => unwrap(api.POST("/admin/v1/themes/revisions/components", header())),
+    onSuccess: created,
+    onError: failed,
+  }));
   const upload = createMutation(() => ({
     mutationFn: (file: File) =>
       unwrap(
@@ -368,7 +373,10 @@ export default function Themes() {
         live={live()}
         refused={refused()}
         onRefused={setRefused}
-        onAgain={tryPreset.mutate}
+        onAgain={(version) => {
+          if (version.preset) tryPreset.mutate(version.preset);
+          else addComponents.mutate();
+        }}
         onClose={() => setPublishing(undefined)}
         onPublished={() => {
           setError(undefined);

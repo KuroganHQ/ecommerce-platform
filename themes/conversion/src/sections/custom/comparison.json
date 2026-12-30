@@ -1,0 +1,121 @@
+{
+  "name": {
+    "en": "Comparison",
+    "cs": "Porovnání",
+    "sk": "Porovnanie"
+  },
+  "description": {
+    "en": "Two or three things next to each other, row by row",
+    "cs": "Dvě nebo tři věci vedle sebe, řádek po řádku",
+    "sk": "Dve alebo tri veci vedľa seba, riadok po riadku"
+  },
+  "category": "products",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Heading",
+        "cs": "Nadpis",
+        "sk": "Nadpis"
+      },
+      "max": 60
+    },
+    {
+      "id": "columns",
+      "type": "list",
+      "label": {
+        "en": "What you compare",
+        "cs": "Co porovnáváte",
+        "sk": "Čo porovnávate"
+      },
+      "required": true,
+      "max": 3,
+      "item": [
+        {
+          "id": "name",
+          "type": "text",
+          "label": {
+            "en": "Name",
+            "cs": "Název",
+            "sk": "Názov"
+          },
+          "required": true,
+          "max": 40
+        },
+        {
+          "id": "image",
+          "type": "image",
+          "label": {
+            "en": "Picture",
+            "cs": "Obrázek",
+            "sk": "Obrázok"
+          }
+        },
+        {
+          "id": "link",
+          "type": "url",
+          "label": {
+            "en": "Link",
+            "cs": "Odkaz",
+            "sk": "Odkaz"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rows",
+      "type": "list",
+      "label": {
+        "en": "Rows",
+        "cs": "Řádky",
+        "sk": "Riadky"
+      },
+      "required": true,
+      "max": 12,
+      "item": [
+        {
+          "id": "label",
+          "type": "text",
+          "label": {
+            "en": "What the row is about",
+            "cs": "O čem řádek je",
+            "sk": "O čom riadok je"
+          },
+          "required": true,
+          "max": 60
+        },
+        {
+          "id": "first",
+          "type": "text",
+          "label": {
+            "en": "First (+ means yes, - means no)",
+            "cs": "První (+ je ano, - je ne)",
+            "sk": "Prvá (+ je áno, - je nie)"
+          },
+          "max": 60
+        },
+        {
+          "id": "second",
+          "type": "text",
+          "label": {
+            "en": "Second",
+            "cs": "Druhá",
+            "sk": "Druhá"
+          },
+          "max": 60
+        },
+        {
+          "id": "third",
+          "type": "text",
+          "label": {
+            "en": "Third",
+            "cs": "Třetí",
+            "sk": "Tretia"
+          },
+          "max": 60
+        }
+      ]
+    }
+  ]
+}

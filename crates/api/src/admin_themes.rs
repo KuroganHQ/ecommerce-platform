@@ -22,8 +22,8 @@ use commerce::themes::ai_edit::{
 use commerce::themes::direct::{self, DirectChange, PublishedChange};
 use commerce::themes::wish::{self, NewWish, WishAnswer};
 use commerce::themes::{
-    self, CodeCheck, CodeFileContent, Download, FileChange, NewCodeVersion, PresetGallery,
-    PreviewLink, RevisionDetail, RevisionSummary, ThemeCode, ThemeKeys,
+    self, CodeCheck, CodeFileContent, ComponentLibrary, Download, FileChange, NewCodeVersion,
+    PresetGallery, PreviewLink, RevisionDetail, RevisionSummary, ThemeCode, ThemeKeys,
 };
 use platform::Error;
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,8 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(reset))
         .routes(routes!(list_presets))
         .routes(routes!(switch_preset))
+        .routes(routes!(component_library))
+        .routes(routes!(add_components))
         .routes(routes!(upload))
         .routes(routes!(source))
         .routes(routes!(theme_code, save_theme_code))
@@ -229,6 +231,48 @@ async fn large(body: Body) -> Result<Bytes, Error> {
     axum::body::to_bytes(body, themes::archive::MAX_UPLOAD_BYTES)
         .await
         .map_err(|_| Error::PayloadTooLarge)
+}
+
+/// Which components of the live theme are ready-made ones, and which ready-made ones it lacks.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/themes/components",
+    tag = "themes",
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
+    params(TenantHeader),
+    responses((status = 200, body = ComponentLibrary))
+)]
+async fn component_library(
+    caller: Caller,
+    State(s): State<AppState>,
+) -> Result<Json<ComponentLibrary>, Error> {
+    let library = in_tx(&s, caller.tenant_id, async |tx| {
+        themes::component_library(tx).await
+    });
+    Ok(Json(library.await?))
+}
+
+/// A new revision of the shop's own theme with the ready-made components it lacks. Files are only
+/// added, and nothing changes in the shop until the revision is published.
+#[utoipa::path(
+    post,
+    path = "/admin/v1/themes/revisions/components",
+    tag = "themes",
+    security(("staff_jwt" = []), ("api_key" = ["themes:write"])),
+    params(TenantHeader),
+    responses(
+        (status = 201, body = RevisionSummary),
+        (status = 409, description = "builds_in_progress | no_new_components | default_source_missing", body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn add_components(caller: Caller, State(s): State<AppState>) -> Result<Response, Error> {
+    caller.require(Role::Admin)?;
+    let (storage, actor) = (s.storage.clone(), caller.actor().to_owned());
+    let rev = in_tx(&s, caller.tenant_id, async |tx| {
+        themes::add_components(tx, &storage, &actor).await
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(rev)).into_response())
 }
 
 /// Uploads a theme source archive (`.tar.gz`, at most 20 MB, expanded at most 50 MB) for power

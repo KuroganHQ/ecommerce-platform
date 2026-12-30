@@ -23,7 +23,7 @@ const { reduced, before } = reduction(p);
         <span class:list={["price price-fit", reduced && "text-sale"]}>{p.price_varies ? t("product.price_from", { price: p.price.formatted }) : p.price.formatted}</span>
         {reduced && <s class="price text-sm font-medium whitespace-nowrap text-muted-foreground"><span class="sr-only">{t("price.original")}: </span>{before}</s>}
       </p>
-      {p.unit_price && <p class="text-[0.8125rem] font-semibold tabular-nums">{t("price.unit", { price: p.unit_price.price.formatted, unit: p.unit_price.unit })}</p>}
+      {p.unit_price && <p class="text-[0.8125rem] font-semibold [font-variant-numeric:tabular-nums]">{t("price.unit", { price: p.unit_price.price.formatted, unit: p.unit_price.unit })}</p>}
       {reduced && <p class="mt-0.5 text-[0.8125rem] leading-snug text-muted-foreground">{t("price.lowest_30_days_short", { price: before })}</p>}
     </div>
     <div class="flex flex-1 flex-col gap-1 px-1 pb-1">

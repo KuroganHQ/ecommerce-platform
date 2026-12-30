@@ -1,0 +1,23 @@
+---
+import type { ComponentProps } from "theme:components";
+import { imageAttrs } from "@platform/storefront-sdk/format";
+
+type Props = ComponentProps<"banner">;
+const { heading, text, image, button, tone, side } = Astro.props.settings;
+const dark = tone === "dark";
+const ground = dark
+  ? "bg-panel text-panel-foreground [--focus-ring:var(--color-panel-ink)]"
+  : "bg-muted";
+const sizes = "(min-width: 80rem) 77rem, (min-width: 48rem) calc(100vw - 3rem), calc(100vw - 2rem)";
+---
+
+<div class="container-shop">
+  <div class:list={["relative overflow-hidden rounded-xl", ground, image && ["md:flex md:min-h-[30rem] md:items-end md:p-8", side === "right" && "md:justify-end"]]}>
+    {image && <img {...imageAttrs(image, { sizes, width: 720 })} class="aspect-[4/3] w-full bg-muted object-cover md:absolute md:inset-0 md:aspect-auto md:size-full" />}
+    <div class:list={["relative grid gap-4 p-5 md:p-10", image ? ["justify-items-start md:max-w-md md:rounded-lg", dark ? "bg-panel" : "md:bg-card"] : "justify-items-center text-center"]}>
+      <h2 class:list={["text-[1.75rem] md:text-[2.5rem]", dark && "text-panel-ink"]}>{heading}</h2>
+      {text.map((line) => <p class:list={["max-w-prose leading-relaxed", !dark && "text-muted-foreground"]}>{line}</p>)}
+      {button && <a href={button.href} class:list={["btn mt-1", dark ? "bg-panel-ink text-panel hover:bg-panel-foreground" : "btn-accent"]}>{button.label}</a>}
+    </div>
+  </div>
+</div>

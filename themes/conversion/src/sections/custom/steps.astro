@@ -1,0 +1,39 @@
+---
+import type { ComponentProps } from "theme:components";
+import SectionHeading from "../../components/SectionHeading.astro";
+
+type Props = ComponentProps<"steps">;
+const { id, settings } = Astro.props;
+const { heading, steps, button } = settings;
+const row =
+  steps.length === 4
+    ? "sm:grid-cols-2 lg:grid-cols-4"
+    : steps.length === 2
+      ? "md:grid-cols-2"
+      : "md:grid-cols-3";
+const StepHeading = heading ? "h3" : "h2";
+---
+
+<div class="container-shop">
+  {heading && <SectionHeading id={`${id}-title`} title={heading} />}
+  <ol class:list={["grid gap-x-8 gap-y-8", steps.length > 1 && row]}>
+    {
+      steps.map(({ heading: title, text }, i) => (
+        <li class="flex gap-4 border-t border-border pt-5 md:flex-col md:gap-3">
+          <span class="w-8 shrink-0 font-display [font-variant-numeric:lining-nums] text-[2rem] leading-none font-[number:var(--heading-weight,700)] text-identity-ink">{i + 1}</span>
+          <div class="grid min-w-0 content-start gap-2">
+            <StepHeading class="text-lg leading-snug font-bold md:text-xl">{title}</StepHeading>
+            {text.map((line) => <p class="leading-relaxed text-muted-foreground">{line}</p>)}
+          </div>
+        </li>
+      ))
+    }
+  </ol>
+  {
+    button && (
+      <p class="mt-8 [text-align:var(--heading-align,start)]">
+        <a href={button.href} class="btn btn-accent">{button.label}</a>
+      </p>
+    )
+  }
+</div>
