@@ -1722,9 +1722,13 @@ ${
     if (req.method !== "GET") return text(405, "Method not allowed", { allow: "GET" });
     if (!STOREFRONT_OPERATIONS.some((o) => o.path.test(rest)))
       return problem(404, "not_found", "unknown public operation");
+    const draft = site.preview?.homeToken;
     const res = await upstream(
       new Request(`${opts.apiOrigin}/storefront/v1${rest}${url.search}`, {
-        headers: apiHeaders(site, { accept: "application/json" }),
+        headers: apiHeaders(site, {
+          accept: "application/json",
+          ...(draft && { "x-preview-token": draft }),
+        }),
       }),
     );
     return new Response(await res.arrayBuffer(), {

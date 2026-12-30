@@ -11,7 +11,7 @@ const { title, subtitle, cta, image } = section;
   <div class:list={["grid overflow-hidden rounded-xl bg-muted", image && "md:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"]}>
     <div class="order-2 grid content-center [justify-items:var(--hero-align,start)] gap-5 px-5 py-8 [text-align:var(--hero-align,start)] md:order-1 md:gap-6 md:px-10 md:py-14 lg:px-14 lg:py-20">
       <h1 class="text-display md:text-display-lg">{title}</h1>
-      <p class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground md:text-lg">{subtitle}</p>
+      {subtitle && <p class="max-w-md text-[1.0625rem] leading-relaxed text-muted-foreground md:text-lg">{subtitle}</p>}
       <div class="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
         <a href={cta.href} class="btn btn-primary h-13 px-7 text-base">{cta.label}</a>
         {firstRow && <a href={`#${firstRow.id}`} class="btn btn-secondary h-13 px-7 text-base">{firstRow.title}</a>}

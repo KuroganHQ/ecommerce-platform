@@ -1,0 +1,10 @@
+---
+import Blocks from "../components/Blocks.astro";
+import type { SectionProps } from "../lib/sections";
+
+const { section, shop, follows } = Astro.props as SectionProps<"page_text">;
+---
+
+<section id={section.id} class:list={["container-shop scroll-mt-32 pb-8", follows && "mt-12 md:mt-16"]}>
+  <Blocks blocks={section.blocks} shop={shop} />
+</section>
