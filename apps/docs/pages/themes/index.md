@@ -31,9 +31,9 @@ Click **Save as a version** and write what you changed. The platform builds the 
 
 ## 5. Look and publish
 
-When the version has passed the checks, click **Preview**. If you like it, click **Publish**. You find both also under **Online store → Theme**.
+Go to **Online store → Theme**. The new version is at the top. When it is ready to publish, click **Preview**. If you like it, click **Publish**.
 
-Something wrong? On the page **Theme** open **Version history**. The actions of an earlier version have **Go back to this version**.
+Something wrong? On the same page open **Version history**. The actions of an earlier version have **Go back to this version**.
 
 ## Which way to change the code
 

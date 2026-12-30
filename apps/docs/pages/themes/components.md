@@ -23,7 +23,7 @@ If **New component** cannot be clicked, the version is older than components: it
 
 ## 2. Check, save and publish
 
-Click **Check**, then **Save as a version**. When the version has passed the checks, publish it.
+Click **Check**, then **Save as a version**. When the version is ready, publish it under **Online store → Theme**.
 
 ## 3. Add it to the home page
 
