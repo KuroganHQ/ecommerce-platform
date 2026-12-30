@@ -2202,6 +2202,7 @@ export const sk: Dictionary = {
     auditLog: "História zmien",
     security: "Zabezpečenie účtu",
     webhooks: "Webhooky",
+    developers: "Pre vývojárov",
     adTracking: "Reklamné meranie",
     ecomail: "Ecomail",
     heureka: "Heureka: dotazníky",
@@ -2903,6 +2904,8 @@ export const sk: Dictionary = {
     attestation_required: "Zaškrtnite vyhlásenie: bez neho vlastnú doménu potvrdiť nemožno.",
     unsupported_attestation_version: "Aktuálne vyhlásenie má verziu 1.",
     invalid_origin: "Adresa musí byť presný pôvod prehliadača, napríklad https://shop.example.",
+    too_many_api_keys:
+      "Obchod má 20 kľúčov a viac ich mať nemôže. Zrušte ten, ktorý už nepoužívate.",
     insufficient_role: "Vaša rola túto akciu neumožňuje.",
     not_a_member: "Nie ste členom tohto obchodu.",
     not_found: "Záznam už neexistuje.",
@@ -3892,6 +3895,7 @@ export const sk: Dictionary = {
     platform: "Prevádzkovateľ platformy",
     you: "Vy",
     automatic: "Automaticky",
+    apiKey: "{{name}} (API kľúč)",
     former: "Bývalý člen tímu",
     other: "Vykonaná zmena",
     deleted: "(medzitým zmazané)",
@@ -4164,6 +4168,10 @@ export const sk: Dictionary = {
         deleted: "Zmazaný webhook",
         secret_rotated: "Vymenený tajný kľúč webhooku",
         redelivered: "Vyžiadané nové odoslanie správy webhooku",
+      },
+      api_key: {
+        created: "Vytvorený API kľúč",
+        revoked: "Zrušený API kľúč",
       },
       staff: {
         invited: "Pozvaný člen tímu",
@@ -4542,6 +4550,89 @@ export const sk: Dictionary = {
       "Neuložené. Na sklade je teraz {{stock}} a {{reserved}} z toho je rezervovaných pre objednávky, nižšie to teda nejde.",
     savedNow: "Uložené. Na sklade {{stock}}, k dispozícii {{available}}",
     savedNowUntracked: "Uložené. Na sklade {{stock}}",
+  },
+  developers: {
+    title: "Pre vývojárov",
+    lead: "Pripojte k obchodu vlastný program, napríklad sklad, účtovníctvo alebo robota na ceny. Každý program dostane kľúč, ktorý dovolí len to, čo vyberiete.",
+    new: "Nový kľúč",
+    keys: "API kľúče",
+    emptyTitle: "Zatiaľ žiadne kľúče",
+    emptyDesc:
+      "Kľúč dovolí jednému programu pracovať s vaším obchodom. Dajte každému programu vlastný, aby ste ho mohli vypnúť samostatne.",
+    name: "Na čo kľúč slúži?",
+    nameHint:
+      "Názov programu, napríklad Sklad. Protokol aktivít ho ukáže pri každej zmene, ktorú program urobí.",
+    access: "Čo smie program robiť?",
+    accessHint:
+      "Vyberte len to, čo potrebuje. Platby, vracanie peňazí, tím a nastavenia obchodu nie sú kľúču nikdy dostupné.",
+    personal: "Osobné údaje",
+    create: "Vytvoriť kľúč",
+    createdTitle: "Skopírujte si kľúč",
+    createdDesc: "Celý kľúč sa ukáže len teraz. Uložte ho hneď do programu.",
+    key: "API kľúč",
+    keepSecret:
+      "Kto má kľúč, môže všetko, čo ste mu dovolili. Neposielajte ho e-mailom a nevkladajte ho do webovej stránky. Ak unikne, zrušte ho tu a vytvorte nový.",
+    stored: "Mám uložené",
+    copy: "Kopírovať",
+    copied: "Skopírované",
+    copyFailed: "Kopírovanie sa nepodarilo. Označte text a skopírujte ho ručne.",
+    createdOn: "vytvorený {{date}}",
+    usedAt: "naposledy použitý {{at}}",
+    neverUsed: "zatiaľ nepoužitý",
+    revoke: "Zrušiť kľúč",
+    revokeTitle: "Zrušiť kľúč „{{name}}“?",
+    revokeDesc:
+      "Program, ktorý ho používa, hneď stratí prístup k obchodu. Nedá sa to vrátiť; môžete vytvoriť nový kľúč.",
+    revoked: "Kľúč zrušený",
+    first: "Prvá požiadavka",
+    firstText:
+      "Táto požiadavka prečíta päť produktov. Namiesto ecp_... vložte svoj kľúč a spustite ju v termináli. Kľúč musí smieť čítať produkty.",
+    address: "Adresa API",
+    copyExample: "Kopírovať príklad",
+    more: "Ďalšie možnosti pre vývojárov",
+    webhooksDesc:
+      "Obchod dá vášmu programu hneď vedieť o novej objednávke alebo zmene zásob, takže sa nemusí stále pýtať.",
+    docs: "Dokumentácia pre vývojárov",
+    docsDesc: "Všetky požiadavky s príkladmi, chybami a limitmi.",
+    levels: {
+      none: "Bez prístupu",
+      read: "Smie čítať",
+      write: "Smie čítať a meniť",
+    },
+    allowed: {
+      read: "smie čítať",
+      write: "smie čítať a meniť",
+    },
+    areas: {
+      products: {
+        name: "Produkty",
+        desc: "Produkty, kategórie, parametre, kolekcie, ceny a obrázky.",
+      },
+      inventory: {
+        name: "Sklad",
+        desc: "Koľko máte kusov a každá zmena zásob.",
+      },
+      orders: {
+        name: "Objednávky",
+        desc: "Objednávky, zásielky, vrátenia a faktúry vrátane mien, adries, telefónov a e-mailov zákazníkov. So zmenami aj nové objednávky a zásielky, nikdy vracanie peňazí.",
+      },
+      customers: {
+        name: "Zákazníci",
+        desc: "Mená, e-maily, telefóny a adresy zákazníkov a čo kúpili.",
+      },
+      discounts: {
+        name: "Zľavy",
+        desc: "Výpredaje a kupóny.",
+      },
+      content: {
+        name: "Obsah",
+        desc: "Stránky, blog a právne stránky, menu a presmerovania. Zmeny sú v obchode hneď viditeľné.",
+      },
+      themes: {
+        name: "Šablóna",
+        desc: "Verzie šablóny a ich kód. Zverejniť verziu môže len človek.",
+      },
+    },
   },
   webhooks: {
     title: "Webhooky",

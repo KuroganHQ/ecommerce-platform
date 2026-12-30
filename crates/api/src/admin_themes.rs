@@ -33,7 +33,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id};
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -75,15 +75,15 @@ pub struct RevisionList {
     get,
     path = "/admin/v1/themes/revisions",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
     params(TenantHeader),
     responses((status = 200, body = RevisionList))
 )]
 async fn list_revisions(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
 ) -> Result<Json<RevisionList>, Error> {
-    let items = in_tx(&s, staff.tenant_id, async |tx| themes::list(tx).await).await?;
+    let items = in_tx(&s, caller.tenant_id, async |tx| themes::list(tx).await).await?;
     Ok(Json(RevisionList { items }))
 }
 
@@ -93,7 +93,7 @@ async fn list_revisions(
     get,
     path = "/admin/v1/themes/revisions/{id}",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = RevisionDetail),
@@ -101,14 +101,14 @@ async fn list_revisions(
     )
 )]
 async fn get_revision(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<RevisionDetail>, Error> {
     let id = path_id(id)?;
     let storage = s.storage.clone();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             themes::detail(tx, &storage, &s.public_urls, id, Utc::now()).await
         })
         .await?,
@@ -120,17 +120,17 @@ async fn get_revision(
     post,
     path = "/admin/v1/themes/revisions/fork",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:write"])),
     params(TenantHeader),
     responses(
         (status = 201, body = RevisionSummary),
         (status = 409, description = "builds_in_progress | default_source_missing", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn fork(staff: TenantStaff, State(s): State<AppState>) -> Result<Response, Error> {
-    staff.require(Role::Admin)?;
-    let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
-    let rev = in_tx(&s, staff.tenant_id, async |tx| {
+async fn fork(caller: Caller, State(s): State<AppState>) -> Result<Response, Error> {
+    caller.require(Role::Admin)?;
+    let (storage, actor) = (s.storage.clone(), caller.actor().to_owned());
+    let rev = in_tx(&s, caller.tenant_id, async |tx| {
         themes::fork(tx, &storage, &actor).await
     })
     .await?;
@@ -142,17 +142,17 @@ async fn fork(staff: TenantStaff, State(s): State<AppState>) -> Result<Response,
     post,
     path = "/admin/v1/themes/revisions/reset",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:write"])),
     params(TenantHeader),
     responses(
         (status = 201, body = RevisionSummary),
         (status = 409, description = "builds_in_progress | default_source_missing", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn reset(staff: TenantStaff, State(s): State<AppState>) -> Result<Response, Error> {
-    staff.require(Role::Admin)?;
-    let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
-    let rev = in_tx(&s, staff.tenant_id, async |tx| {
+async fn reset(caller: Caller, State(s): State<AppState>) -> Result<Response, Error> {
+    caller.require(Role::Admin)?;
+    let (storage, actor) = (s.storage.clone(), caller.actor().to_owned());
+    let rev = in_tx(&s, caller.tenant_id, async |tx| {
         themes::reset(tx, &storage, &actor).await
     })
     .await?;
@@ -164,17 +164,17 @@ async fn reset(staff: TenantStaff, State(s): State<AppState>) -> Result<Response
     get,
     path = "/admin/v1/themes/presets",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
     params(TenantHeader),
     responses((status = 200, body = PresetGallery))
 )]
 async fn list_presets(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
 ) -> Result<Json<PresetGallery>, Error> {
     let storage = s.storage.clone();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             themes::preset_gallery(tx, &storage).await
         })
         .await?,
@@ -194,7 +194,7 @@ pub struct SwitchPreset {
     post,
     path = "/admin/v1/themes/revisions/preset",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:write"])),
     params(TenantHeader),
     request_body = SwitchPreset,
     responses(
@@ -204,14 +204,14 @@ pub struct SwitchPreset {
     )
 )]
 async fn switch_preset(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     body: Bytes,
 ) -> Result<Response, Error> {
-    staff.require(Role::Admin)?;
+    caller.require(Role::Admin)?;
     let input: SwitchPreset = parse_json(&body)?;
-    let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
-    let rev = in_tx(&s, staff.tenant_id, async |tx| {
+    let (storage, actor) = (s.storage.clone(), caller.actor().to_owned());
+    let rev = in_tx(&s, caller.tenant_id, async |tx| {
         themes::switch_preset(tx, &storage, &actor, &input.preset, &serde_json::json!({})).await
     })
     .await?;
@@ -226,7 +226,7 @@ async fn switch_preset(
     post,
     path = "/admin/v1/themes/revisions/upload",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:write"])),
     params(TenantHeader),
     request_body(content = Vec<u8>, content_type = "application/gzip"),
     responses(
@@ -236,17 +236,13 @@ async fn switch_preset(
         (status = 422, description = "invalid_archive (detail: one reason per line)", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn upload(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-    body: Body,
-) -> Result<Response, Error> {
-    staff.require(Role::Admin)?;
+async fn upload(caller: Caller, State(s): State<AppState>, body: Body) -> Result<Response, Error> {
+    caller.require(Role::Admin)?;
     let gz = axum::body::to_bytes(body, themes::archive::MAX_UPLOAD_BYTES)
         .await
         .map_err(|_| Error::PayloadTooLarge)?;
-    let (storage, actor) = (s.storage.clone(), staff.user.user_id.clone());
-    let rev = in_tx(&s, staff.tenant_id, async |tx| {
+    let (storage, actor) = (s.storage.clone(), caller.actor().to_owned());
+    let rev = in_tx(&s, caller.tenant_id, async |tx| {
         themes::upload(tx, &storage, &actor, &gz).await
     })
     .await?;
@@ -258,7 +254,7 @@ async fn upload(
     get,
     path = "/admin/v1/themes/revisions/{id}/source",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = Download),
@@ -266,15 +262,15 @@ async fn upload(
     )
 )]
 async fn source(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<Download>, Error> {
-    staff.require(Role::Admin)?;
+    caller.require(Role::Admin)?;
     let id = path_id(id)?;
     let storage = s.storage.clone();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             themes::source_download(tx, &storage, id).await
         })
         .await?,
@@ -287,7 +283,7 @@ async fn source(
     post,
     path = "/admin/v1/themes/revisions/{id}/preview",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = PreviewLink),
@@ -297,7 +293,7 @@ async fn source(
     )
 )]
 async fn preview(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<PreviewLink>, Error> {
@@ -305,7 +301,7 @@ async fn preview(
     let keys = keys(&s)?.clone();
     let urls = s.public_urls.clone();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             themes::preview_link(tx, &keys, &urls, id, Utc::now()).await
         })
         .await?,
@@ -351,7 +347,7 @@ async fn publish(
     get,
     path = "/admin/v1/themes/revisions/{id}/diff",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = RevisionDiff),
@@ -359,14 +355,14 @@ async fn publish(
     )
 )]
 async fn revision_diff(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<RevisionDiff>, Error> {
     let id = path_id(id)?;
     let storage = s.storage.clone();
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             ai_edit::revision_diff(tx, &storage, id).await
         })
         .await?,

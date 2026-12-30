@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::admin::{IdParam, TenantHeader, in_tx, parse_json, path_id};
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -29,18 +29,17 @@ pub fn routes() -> OpenApiRouter<AppState> {
     get,
     path = "/admin/v1/themes/look",
     tag = "themes",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["themes:read"])),
     params(TenantHeader),
     responses(
         (status = 200, body = LookEditor),
         (status = 409, description = "no_look", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
-async fn get_look(
-    staff: TenantStaff,
-    State(s): State<AppState>,
-) -> Result<Json<LookEditor>, Error> {
-    Ok(Json(in_tx(&s, staff.tenant_id, themes::look_editor).await?))
+async fn get_look(caller: Caller, State(s): State<AppState>) -> Result<Json<LookEditor>, Error> {
+    Ok(Json(
+        in_tx(&s, caller.tenant_id, themes::look_editor).await?,
+    ))
 }
 
 #[derive(Serialize, ToSchema)]

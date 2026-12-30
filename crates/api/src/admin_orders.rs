@@ -29,7 +29,7 @@ use crate::admin::{
     IdParam, IdempotencyHeader, Paging, TenantHeader, create_idempotent, csv_file, filter_params,
     in_tx, parse_json, path_id, query_params,
 };
-use crate::auth::TenantStaff;
+use crate::auth::{Caller, TenantStaff};
 
 pub fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -68,17 +68,17 @@ pub struct ShippingMethodList {
     get,
     path = "/admin/v1/shipping-methods",
     tag = "checkout",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, MarketQuery),
     responses((status = 200, body = ShippingMethodList))
 )]
 async fn list_shipping(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     query: Result<Query<MarketQuery>, QueryRejection>,
 ) -> Result<Json<ShippingMethodList>, Error> {
     let q = query_params(query)?;
-    let list = in_tx(&s, staff.tenant_id, async |tx| {
+    let list = in_tx(&s, caller.tenant_id, async |tx| {
         Ok(ShippingMethodList {
             items: shipping::list(tx, q.market_id).await?,
             counter_recording: shipping::counter_recording(tx).await?,
@@ -113,7 +113,7 @@ async fn create_shipping(
     let actor = staff.user.user_id.clone();
     create_idempotent(
         &s,
-        &staff,
+        staff.tenant_id,
         &headers,
         "POST /admin/v1/shipping-methods",
         &input,
@@ -126,7 +126,7 @@ async fn create_shipping(
     get,
     path = "/admin/v1/shipping-methods/{id}",
     tag = "checkout",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = ShippingMethod),
@@ -134,13 +134,13 @@ async fn create_shipping(
     )
 )]
 async fn get_shipping(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<ShippingMethod>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| shipping::get(tx, id).await).await?,
+        in_tx(&s, caller.tenant_id, async |tx| shipping::get(tx, id).await).await?,
     ))
 }
 
@@ -329,7 +329,7 @@ async fn configure_payment_method(
     get,
     path = "/admin/v1/orders",
     tag = "checkout",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, OrderFilter, Paging),
     responses(
         (status = 200, body = AdminOrderPage),
@@ -337,7 +337,7 @@ async fn configure_payment_method(
     )
 )]
 async fn list_orders(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     filter: RawQuery,
     paging: Result<Query<Paging>, QueryRejection>,
@@ -345,7 +345,7 @@ async fn list_orders(
     let filter: OrderFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             let (items, next_cursor) =
                 orders::admin_list(tx, &filter, paging.cursor, paging.limit.unwrap_or(50)).await?;
             Ok(AdminOrderPage {
@@ -398,7 +398,7 @@ async fn export_orders(
     get,
     path = "/admin/v1/customers",
     tag = "checkout",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["customers:read"])),
     params(TenantHeader, CustomerFilter, Paging),
     responses(
         (status = 200, body = customers::CustomerPage),
@@ -406,7 +406,7 @@ async fn export_orders(
     )
 )]
 async fn list_customers(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     filter: RawQuery,
     paging: Result<Query<Paging>, QueryRejection>,
@@ -414,7 +414,7 @@ async fn list_customers(
     let filter: CustomerFilter = filter_params(filter)?;
     let paging = query_params(paging)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             customers::list(tx, &filter, paging.cursor, paging.limit).await
         })
         .await?,
@@ -458,7 +458,7 @@ async fn export_customers(
     get,
     path = "/admin/v1/customers/{id}",
     tag = "checkout",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["customers:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = customers::CustomerDetail),
@@ -466,13 +466,13 @@ async fn export_customers(
     )
 )]
 async fn get_customer(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<customers::CustomerDetail>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             customers::detail(tx, id).await
         })
         .await?,
@@ -484,7 +484,7 @@ async fn get_customer(
     get,
     path = "/admin/v1/orders/{id}",
     tag = "checkout",
-    security(("staff_jwt" = [])),
+    security(("staff_jwt" = []), ("api_key" = ["orders:read"])),
     params(TenantHeader, IdParam),
     responses(
         (status = 200, body = AdminOrder),
@@ -492,13 +492,13 @@ async fn get_customer(
     )
 )]
 async fn get_order(
-    staff: TenantStaff,
+    caller: Caller,
     State(s): State<AppState>,
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<Json<AdminOrder>, Error> {
     let id = path_id(id)?;
     Ok(Json(
-        in_tx(&s, staff.tenant_id, async |tx| {
+        in_tx(&s, caller.tenant_id, async |tx| {
             orders::admin_detail(tx, id).await
         })
         .await?,

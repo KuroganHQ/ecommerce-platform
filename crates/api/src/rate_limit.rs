@@ -47,6 +47,10 @@ impl StorefrontLimiter {
         Self::with(Quota::per_minute(PER_MINUTE))
     }
 
+    pub fn api_keys() -> Self {
+        Self::new(10, 50)
+    }
+
     fn with(quota: Quota) -> Self {
         Self {
             limiter: RateLimiter::keyed(quota),
