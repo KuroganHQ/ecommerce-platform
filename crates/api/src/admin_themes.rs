@@ -35,6 +35,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::admin::{
     IdParam, IdempotencyHeader, TenantHeader, create_idempotent, in_tx, parse_json, path_id,
+    query_params,
 };
 use crate::auth::TenantStaff;
 
@@ -350,10 +351,7 @@ async fn theme_code_file(
 ) -> Result<Json<CodeFileContent>, Error> {
     staff.require(Role::Admin)?;
     let id = path_id(id)?;
-    let Query(q) = q.map_err(|e| Error::BadRequest {
-        code: "invalid_query",
-        detail: e.body_text(),
-    })?;
+    let q = query_params(q)?;
     let storage = s.storage.clone();
     Ok(Json(
         in_tx(&s, staff.tenant_id, async |tx| {
@@ -426,7 +424,7 @@ async fn check_theme_code(
         (status = 404, body = platform::Problem, content_type = "application/problem+json"),
         (status = 409, description = "theme_changed | builds_in_progress | ai_run_not_accepted | idempotency_conflict", body = platform::Problem, content_type = "application/problem+json"),
         (status = 413, body = platform::Problem, content_type = "application/problem+json"),
-        (status = 422, description = "invalid_files (detail: one reason per line) | nothing_changed", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "invalid_files (detail: one reason per line) | nothing_changed | theme_too_large (field: the size in bytes)", body = platform::Problem, content_type = "application/problem+json"),
     )
 )]
 async fn save_theme_code(

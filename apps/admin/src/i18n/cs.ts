@@ -2732,6 +2732,8 @@ export const cs: Dictionary = {
     invalid_files: "Některé soubory nejde uložit. Důvody jsou v části Problémy.",
     nothing_changed: "Soubory jsou stejné jako ve verzi.",
     check_in_progress: "Ještě běží jiná kontrola kódu vašeho obchodu. Zkuste to za chvíli.",
+    theme_too_large:
+      "Vzhled by měl zabalený {{ size }} MB a vejde se nejvýš 20 MB. Smažte obrázky, které nepotřebuje, nebo použijte menší. Nic se neuložilo.",
     builds_in_progress: "Ještě běží tři sestavení vzhledu. Počkejte, až jedno doběhne.",
     default_source_missing: "Výchozí vzhled zatím není k dispozici.",
     no_presets: "Váš vzhled je starší než výběr témat. Nejdřív vraťte základní vzhled.",

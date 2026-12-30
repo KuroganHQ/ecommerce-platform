@@ -604,6 +604,12 @@ mod tests {
         let refused = call(&mut f, "delete_file", json!({ "path": path }));
         assert!(refused.is_error && refused.content.contains("in the admin"));
         assert!(f.contains_key(path));
+
+        for own in ["src/sections/own.astro", "src/sections/custom/own.astro"] {
+            f.insert(own.to_owned(), b"<p>x</p>".to_vec());
+            let deleted = call(&mut f, "delete_file", json!({ "path": own }));
+            assert!(!deleted.is_error, "{deleted:?}");
+        }
     }
 
     #[test]

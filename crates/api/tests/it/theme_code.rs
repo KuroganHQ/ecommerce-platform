@@ -113,6 +113,15 @@ async fn changed_files_become_a_version_and_the_shop_stays(db: PgPool) {
     let picture_uri = at(id, "code/file?path=public%2Flogo.png");
     let (_, content) = c.call(Call::get(&picture_uri)).await;
     assert_eq!(content["base64"], STANDARD.encode(picture));
+    let other = json!({ "path": "public/logo.png", "base64": STANDARD.encode([1; 6]) });
+    let (_, next) = c
+        .save(id, json!({ "state": code["state"], "files": [other] }))
+        .await;
+    let next = c.read(next["id"].as_str().unwrap()).await;
+    let digest = |code: &Value| file(code, "public/logo.png")["digest"].clone();
+    assert_eq!(digest(&code).as_str().map(str::len), Some(64));
+    assert_ne!(digest(&code), digest(&next), "same size, another picture");
+    assert_eq!(file(&code, PAGE)["digest"], Value::Null);
     let live_code = c.read(&live).await;
     assert_eq!(live_code["revision"]["active"], true);
     assert_eq!(file(&live_code, PAGE)["text"], "<h1>x</h1>");
@@ -219,6 +228,68 @@ async fn files_outside_the_theme_are_refused_with_every_reason(db: PgPool) {
         assert_eq!(refused(status, &body), (422, code));
     }
     assert_eq!(c.version("ORDER BY number DESC LIMIT 1").await, live);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_the_sections_every_theme_needs_have_to_stay(db: PgPool) {
+    let c = setup(db).await;
+    let live = c.live().await;
+    let own = ["src/sections/own.astro", "src/sections/custom/own.astro"];
+    let needed = "src/sections/hero.astro";
+    let added: Vec<Value> = [own[0], own[1], needed]
+        .iter()
+        .map(|path| json!({ "path": path, "text": "<p>x</p>" }))
+        .collect();
+    let state = c.read(&live).await["state"].clone();
+    let (_, made) = c
+        .save(&live, json!({ "state": state, "files": added }))
+        .await;
+    let id = made["id"].as_str().unwrap();
+    let without = |paths: &[&str]| {
+        let files: Vec<Value> = paths.iter().map(|path| json!({ "path": path })).collect();
+        json!({ "state": state, "files": files })
+    };
+    let (status, body) = c.save(id, without(&[needed])).await;
+    assert_eq!(refused(status, &body), (422, "invalid_files"));
+    let (status, body) = c.save(id, without(&own)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_version_too_large_to_be_opened_again_is_not_saved(db: PgPool) {
+    let c = setup(db).await;
+    let live = c.live().await;
+    let state = c.read(&live).await["state"].clone();
+    let photos = |from: u64, n: u64| {
+        let files: Vec<Value> = (from..from + n)
+            .map(|i| json!({ "path": format!("public/{i}.jpg"), "base64": noise(i) }))
+            .collect();
+        json!({ "state": state, "files": files })
+    };
+    let (status, made) = c.save(&live, photos(1, 7)).await;
+    assert_eq!(status, StatusCode::CREATED, "{made}");
+    let id = made["id"].as_str().unwrap();
+    let (status, body) = c.save(id, photos(8, 4)).await;
+    assert_eq!(refused(status, &body), (422, "theme_too_large"));
+    let size: usize = body["field"].as_str().unwrap().parse().unwrap();
+    assert!((20 << 20..23 << 20).contains(&size), "{body}");
+    assert_eq!(c.version("ORDER BY number DESC LIMIT 1").await, id);
+    c.read(id).await;
+}
+
+/// 2 MB that do not get smaller when packed.
+fn noise(seed: u64) -> String {
+    let mut x = seed;
+    let bytes: Vec<u8> = std::iter::repeat_with(|| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x.to_le_bytes()
+    })
+    .take(2 * 1024 * 1024 / 8)
+    .flatten()
+    .collect();
+    STANDARD.encode(bytes)
 }
 
 #[sqlx::test(migrations = "../../migrations")]

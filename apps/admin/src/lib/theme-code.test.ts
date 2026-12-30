@@ -119,6 +119,16 @@ describe("another version was published meanwhile", () => {
     expect(draft && moveDraft(draft, to)?.changedOnBothSides).toEqual([PAGE]);
   });
 
+  test("another picture of the same size is a change", () => {
+    const logo = (digest: string) => [file("public/logo.png", null, { digest })];
+    const mine = { "public/logo.png": { base64: btoa("mine") } };
+    const empty = { base: "12", state: "", changes: {}, textBefore: {}, changedOnBothSides: [] };
+    const draft = redraft(logo("one"), empty, mine);
+    const both = (digest: string) =>
+      draft && moveDraft(draft, { ...to, items: logo(digest) })?.changedOnBothSides;
+    expect([both("one"), both("two")]).toEqual([[], ["public/logo.png"]]);
+  });
+
   test("nothing is left when they did the same", () => {
     expect(moveDraft(draftOf({ [PAGE]: { text: "<h1>Theirs</h1>" } }), to)).toBeUndefined();
   });

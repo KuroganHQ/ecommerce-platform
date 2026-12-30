@@ -28,7 +28,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::ai_edit::pictures;
-use super::archive::{self, Source, TOKENS_FILE};
+use super::archive::{self, MAX_UPLOAD_BYTES, Source, TOKENS_FILE};
 use super::keys::{PREVIEW_TTL_SECS, ThemeKeys};
 use super::look;
 use super::presets::{self, LeftOut};
@@ -442,14 +442,22 @@ pub(crate) async fn create(
             detail: format!("{pending} theme builds are still running; wait for one to finish"),
         });
     }
+    let packed = archive::write(source);
+    if packed.len() > MAX_UPLOAD_BYTES {
+        return Err(Error::Field {
+            code: "theme_too_large",
+            detail: format!(
+                "the packed theme would have {} bytes, at most {MAX_UPLOAD_BYTES} fit",
+                packed.len()
+            ),
+            field: packed.len().to_string(),
+        });
+    }
     let id = Uuid::now_v7();
     let key = source_key(tx.tenant_id(), id);
     // Stored before the row: a rolled-back transaction leaves an unreferenced object, never a
     // revision without its source.
-    storage
-        .private
-        .put(&key, PutPayload::from(archive::write(source)))
-        .await?;
+    storage.private.put(&key, PutPayload::from(packed)).await?;
     sqlx::query!(
         "INSERT INTO theme_revisions (id, tenant_id, number, parent_id, origin, change, status,
                                       source_key, created_by, prompt, ai_run_id, check_stage)

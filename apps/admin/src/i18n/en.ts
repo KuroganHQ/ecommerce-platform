@@ -2756,6 +2756,8 @@ export const en = {
     invalid_files: "Some files cannot be saved. The reasons are under Problems.",
     nothing_changed: "The files are the same as in the version.",
     check_in_progress: "Another check of your shop's code is still running. Try again in a moment.",
+    theme_too_large:
+      "The theme would have {{ size }} MB packed, and at most 20 MB fit. Delete pictures it does not need, or use smaller ones. Nothing was saved.",
     builds_in_progress: "Three theme builds are still running. Wait until one finishes.",
     default_source_missing: "The default theme is not available yet.",
     no_presets: "Your theme is older than this selection. Go back to the standard theme first.",

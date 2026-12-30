@@ -8980,6 +8980,8 @@ export interface components {
             problems: components["schemas"]["CodeProblem"][];
         };
         CodeFile: {
+            /** @description SHA-256 of a file without `text`. */
+            digest?: string | null;
             /** @description Belongs to the platform: it can be read, not changed. */
             locked: boolean;
             path: string;
@@ -13262,7 +13264,8 @@ export interface components {
             /**
              * @description The refused section or field, where the route names it, e.g. `s-story.text.sk`; for
              *     `label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for
-             *     `payu_open_payments` the time until which a payment may still arrive.
+             *     `payu_open_payments` the time until which a payment may still arrive; for `theme_too_large`
+             *     the size in bytes.
              */
             field?: string | null;
             /** Format: int32 */
@@ -29448,7 +29451,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description invalid_files (detail: one reason per line) | nothing_changed */
+            /** @description invalid_files (detail: one reason per line) | nothing_changed | theme_too_large (field: the size in bytes) */
             422: {
                 headers: {
                     [name: string]: unknown;

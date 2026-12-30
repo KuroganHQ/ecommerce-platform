@@ -8,6 +8,15 @@ pub type Files = BTreeMap<String, Vec<u8>>;
 /// One file that is read or written as text.
 pub const MAX_TEXT_BYTES: usize = 256 * 1024;
 
+const REQUIRED_SECTIONS: [&str; 6] = [
+    "blog",
+    "categories",
+    "for_you",
+    "hero",
+    "products",
+    "text_picture",
+];
+
 /// A valid archive path under `src/` or `public/`, the tokens file, or a functional check
 /// `checks/<name>.spec.ts`. Everything else belongs to the platform.
 pub fn check_path(path: &str) -> Result<(), String> {
@@ -86,14 +95,30 @@ pub fn remove(files: &mut Files, path: &str) -> Result<(), String> {
     if path == TOKENS_FILE {
         return Err(format!("{path}: a theme cannot be without it"));
     }
-    if path
+    let section = path
         .strip_prefix("src/sections/")
-        .is_some_and(|name| !name.contains('/'))
-    {
+        .and_then(|name| name.strip_suffix(".astro"));
+    if section.is_some_and(|name| REQUIRED_SECTIONS.contains(&name)) {
         return Err(format!(
             "{path}: the shop's home page can use every section type, so its file stays; staff hide or remove a section in the admin"
         ));
     }
     files.remove(path);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sections_that_stay_are_those_the_lint_asks_for() {
+        let list = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packages/theme-kit/src/required-sections.json"
+        );
+        let list: Vec<String> =
+            serde_json::from_str(&std::fs::read_to_string(list).unwrap()).unwrap();
+        assert_eq!(list, REQUIRED_SECTIONS);
+    }
 }

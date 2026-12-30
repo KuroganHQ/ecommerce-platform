@@ -21891,7 +21891,7 @@
             }
           },
           "422": {
-            "description": "invalid_files (detail: one reason per line) | nothing_changed",
+            "description": "invalid_files (detail: one reason per line) | nothing_changed | theme_too_large (field: the size in bytes)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -39620,6 +39620,13 @@
           "unused"
         ],
         "properties": {
+          "digest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SHA-256 of a file without `text`."
+          },
           "locked": {
             "type": "boolean",
             "description": "Belongs to the platform: it can be read, not changed."
@@ -52838,7 +52845,7 @@
               "string",
               "null"
             ],
-            "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`; for\n`label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for\n`payu_open_payments` the time until which a payment may still arrive."
+            "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`; for\n`label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for\n`payu_open_payments` the time until which a payment may still arrive; for `theme_too_large`\nthe size in bytes."
           },
           "status": {
             "type": "integer",

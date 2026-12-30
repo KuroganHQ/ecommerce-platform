@@ -116,7 +116,9 @@ export function SaveDialog(props: {
       size="sm"
       footer={
         <>
-          <Button onClick={() => props.onClose()}>{t("common.cancel")}</Button>
+          <Button disabled={props.pending} onClick={() => props.onClose()}>
+            {t("common.cancel")}
+          </Button>
           <Button variant="confirm" type="submit" form={id} loading={props.pending}>
             {t("themes.code.save")}
           </Button>

@@ -2744,6 +2744,8 @@ export const sk: Dictionary = {
     invalid_files: "Niektoré súbory sa nedajú uložiť. Dôvody sú v časti Problémy.",
     nothing_changed: "Súbory sú rovnaké ako vo verzii.",
     check_in_progress: "Ešte beží iná kontrola kódu vášho obchodu. Skúste to o chvíľu.",
+    theme_too_large:
+      "Vzhľad by mal zabalený {{ size }} MB a zmestí sa najviac 20 MB. Zmažte obrázky, ktoré nepotrebuje, alebo použite menšie. Nič sa neuložilo.",
     builds_in_progress: "Ešte bežia tri zostavenia vzhľadu. Počkajte, kým jedno dobehne.",
     default_source_missing: "Predvolený vzhľad zatiaľ nie je k dispozícii.",
     no_presets: "Váš vzhľad je starší ako výber tém. Najprv vráťte základný vzhľad.",

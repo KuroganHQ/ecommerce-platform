@@ -8,6 +8,7 @@ use platform::Error;
 use platform::db::TenantTx;
 use platform::storage::Storage;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -36,6 +37,8 @@ pub struct CodeFile {
     pub unused: bool,
     /// `null`: a picture, a font or another file that is not edited as text.
     pub text: Option<String>,
+    /// SHA-256 of a file without `text`.
+    pub digest: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -92,12 +95,16 @@ pub async fn theme_code(
     let items = source
         .files
         .iter()
-        .map(|(path, bytes)| CodeFile {
-            path: path.clone(),
-            size: bytes.len(),
-            locked: files::check_path(path).is_err(),
-            unused: unused(path),
-            text: files::text(bytes).map(str::to_owned),
+        .map(|(path, bytes)| {
+            let text = files::text(bytes);
+            CodeFile {
+                path: path.clone(),
+                size: bytes.len(),
+                locked: files::check_path(path).is_err(),
+                unused: unused(path),
+                digest: text.is_none().then(|| hex::encode(Sha256::digest(bytes))),
+                text: text.map(str::to_owned),
+            }
         })
         .collect();
     Ok(ThemeCode {

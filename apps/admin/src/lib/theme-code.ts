@@ -5,6 +5,7 @@ export type SavedFile = Schemas["CodeFile"];
 
 export type Change = { text: string } | { base64: string } | null;
 export type Changes = Readonly<Record<string, Change>>;
+export const NO_CHANGES: Changes = {};
 
 export interface Draft {
   base: string;
@@ -23,9 +24,6 @@ export interface EditorFile {
   base64?: string;
   mark?: "new" | "changed";
 }
-
-export const hasChanges = (draft: Draft | undefined): draft is Draft =>
-  draft !== undefined && Object.keys(draft.changes).length > 0;
 
 const encoder = new TextEncoder();
 const byPath = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1);
@@ -76,7 +74,7 @@ export function withoutChange(changes: Changes, path: string): Changes {
 
 const contentOf = (files: readonly SavedFile[], path: string): string | null => {
   const file = files.find((f) => f.path === path);
-  return file ? (file.text ?? `binary ${file.size}`) : null;
+  return file ? (file.text ?? `binary ${file.digest}`) : null;
 };
 
 export function redraft(

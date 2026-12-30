@@ -172,6 +172,44 @@ test("a version published meanwhile is neither lost nor hidden", async () => {
   expect(madeFromTheFirst(4)).toBe("f");
 });
 
+test("what is added while a save runs is still there after it", async () => {
+  await openFile(CARD);
+  await editor(CARD).focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type("<p>Saved</p>");
+  await button("Save as a version").click();
+  const dialog = page.getByRole("dialog");
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/themes/revisions/*/code", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await dialog.getByRole("button", { name: "Save as a version" }).click();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await page.getByLabel("Upload a picture or font").setInputFiles({
+    name: "late.png",
+    mimeType: "image/png",
+    buffer: pngFixture(4, 4),
+  });
+  await expect(page.locator("main")).toContainText("2 files changed.");
+  release();
+  await expect(dialog).toBeHidden();
+  await page.unroute("**/themes/revisions/*/code");
+  failBuild(5);
+  await changed("2 files changed.");
+  await page.reload();
+  await expect(page.getByRole("img", { name: "Picture public/late.png" })).toBeVisible();
+  await button("Save as a version").click();
+  await dialog.getByRole("button", { name: "Save as a version" }).click();
+  await changed("Version 6 is being checked");
+  failBuild(6);
+});
+
 test("another version waits until the unsaved changes are decided", async () => {
   await openFile(CARD);
   await editor(CARD).focus();
@@ -180,7 +218,7 @@ test("another version waits until the unsaved changes are decided", async () => 
   await page
     .getByLabel("Version", { exact: true })
     .selectOption({ label: "Version 1 · Standard theme" });
-  await changed("You have unsaved changes in version 4");
+  await changed("You have unsaved changes in version 6");
   await button("Go on with my changes").click();
   await changed("1 file changed.");
   await page
@@ -189,6 +227,18 @@ test("another version waits until the unsaved changes are decided", async () => 
   await button("Throw them away").click();
   await changed("This is version 1. Version 3 is in your shop now");
   await expect(button("Save as a version")).toBeDisabled();
+});
+
+test("a check belongs to the version and the changes it was made of", async () => {
+  test.setTimeout(240_000);
+  await button("Check").click();
+  await expect(problems()).toContainText("No problem found.", { timeout: 200_000 });
+  await expect(problems()).not.toContainText("You have changed the files");
+  await page
+    .getByLabel("Version", { exact: true })
+    .selectOption({ label: "Version 3 · in your shop" });
+  await expect(page).toHaveURL(/version=/);
+  await expect(problems()).toBeHidden();
 });
 
 test("on a phone the code can be read", async () => {

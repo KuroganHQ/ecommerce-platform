@@ -61,6 +61,7 @@ import {
   type Draft,
   type EditorFile,
   moveDraft,
+  NO_CHANGES,
   redraft,
   requestFiles,
   searchFiles,
@@ -72,6 +73,8 @@ import { codeOpens } from "../lib/themes.ts";
 
 type Version = Schemas["RevisionSummary"];
 type Problem = Schemas["CodeProblem"];
+type Saved = { version: Version; from: Draft };
+type Checked = { version: string; changes: Changes };
 
 const FIRST_FILE = "src/pages/index.astro";
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -170,7 +173,7 @@ function Editor(props: { draftKey: string }) {
       before?.revision.id === base() ? before : undefined,
   }));
   const saved = () => code.data?.items ?? [];
-  const changes = (): Changes => draft()?.changes ?? {};
+  const changes = () => draft()?.changes ?? NO_CHANGES;
   const files = createMemo(() => currentFiles(saved(), changes()));
   const byPath = createMemo(() => new Map(files().map((f) => [f.path, f])));
   const deleted = () => Object.keys(changes()).filter((path) => changes()[path] === null);
@@ -231,24 +234,26 @@ function Editor(props: { draftKey: string }) {
   };
 
   const [error, setError] = createSignal<unknown>();
-  const [report, setReport] = createSignal<{ problems: Problem[]; of: Changes }>();
+  const [reported, setReport] = createSignal<Checked & { problems: Problem[] }>();
+  const report = () => (reported()?.version === base() ? reported() : undefined);
+  const toCheck = (): Checked => ({ version: base() ?? "", changes: changes() });
   const refused = (e: unknown) => {
     setError(e);
     if (e instanceof ApiError && e.code === "invalid_files")
       setReport({
+        ...toCheck(),
         problems: (e.detail ?? "").split("\n").map((message) => ({ message })),
-        of: changes(),
       });
   };
   const check = createMutation(() => ({
-    mutationFn: async (of: Changes) => ({
+    mutationFn: async (what: Checked) => ({
+      ...what,
       ...(await unwrap(
         api.POST("/admin/v1/themes/revisions/{id}/code/check", {
-          ...at(base() ?? ""),
-          body: { files: requestFiles(of) },
+          ...at(what.version),
+          body: { files: requestFiles(what.changes) },
         }),
       )),
-      of,
     }),
     onMutate: () => {
       setError(undefined);
@@ -282,10 +287,10 @@ function Editor(props: { draftKey: string }) {
       }),
     );
     sent.done();
-    return version;
+    return { version, from };
   };
   const save = createMutation(() => ({
-    mutationFn: async (ask: { note: string; without?: Version }): Promise<Version | undefined> => {
+    mutationFn: async (ask: { note: string; without?: Version }): Promise<Saved | undefined> => {
       let from = draft();
       if (!from) return undefined;
       if (!ask.without)
@@ -305,14 +310,15 @@ function Editor(props: { draftKey: string }) {
       return from && !from.changedOnBothSides.length ? send(from, ask.note) : undefined;
     },
     onMutate: () => setError(undefined),
-    onSuccess: async (version, ask) => {
-      if (version) {
+    onSuccess: async (saved, ask) => {
+      if (saved) {
         await refreshVersions();
-        put(undefined);
-        setReport(undefined);
-        go(version.id);
+        if (draft() === saved.from) {
+          put(undefined);
+          go(saved.version.id);
+        }
         showToast({
-          title: t("themes.queued", { number: version.number }),
+          title: t("themes.queued", { number: saved.version.number }),
           closeLabel: t("common.close"),
         });
       }
@@ -544,7 +550,7 @@ function Editor(props: { draftKey: string }) {
                 <div class="min-w-0 flex-1 basis-64">{unsaved()}</div>
               </Show>
               <div class="ml-auto flex flex-wrap gap-2">
-                <Button loading={check.isPending} onClick={() => check.mutate(changes())}>
+                <Button loading={check.isPending} onClick={() => check.mutate(toCheck())}>
                   {t("themes.code.check")}
                 </Button>
                 <Button variant="confirm" disabled={!changed()} onClick={askToSave}>
@@ -703,9 +709,9 @@ function Editor(props: { draftKey: string }) {
                 )}
               </Show>
               <Problems
-                checking={check.isPending}
+                checking={check.isPending && check.variables.version === base()}
                 problems={report()?.problems}
-                outdated={report() !== undefined && report()?.of !== changes()}
+                outdated={report() !== undefined && report()?.changes !== changes()}
                 has={(p) => byPath().has(p)}
                 onOpen={(p) => p.file && open(p.file, p.line ?? 1, p.column ?? 1)}
               />

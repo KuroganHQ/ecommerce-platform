@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { presetProblems } from "./presets.ts";
+import requiredSections from "./required-sections.json" with { type: "json" };
 import { validateTokens } from "./tokens.ts";
 
 /**
@@ -20,14 +21,7 @@ export const REQUIRED_ROUTES = [
   "src/pages/404.astro",
 ];
 
-export const BASELINE_SECTIONS = [
-  "blog",
-  "categories",
-  "for_you",
-  "hero",
-  "products",
-  "text_picture",
-].map((type) => `src/sections/${type}.astro`);
+export const BASELINE_SECTIONS = requiredSections.map((type) => `src/sections/${type}.astro`);
 
 const RULES: { id: string; re: RegExp; message: string; files?: RegExp }[] = [
   {
