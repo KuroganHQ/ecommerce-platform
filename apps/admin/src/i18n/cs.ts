@@ -2096,7 +2096,7 @@ export const cs: Dictionary = {
       budgetShort: "Přístupnost a velikost skriptů",
     },
     measured: "Zobrazit naměřené hodnoty",
-    componentsPage: "Vlastní sekce tématu se vším vyplněným, stránka {{page}}",
+    componentsPage: "Vlastní sekce vzhledu se vším vyplněným, stránka {{page}}",
     shots: {
       "home-mobile": "Úvodní stránka na telefonu",
       "home-desktop": "Úvodní stránka na počítači",
