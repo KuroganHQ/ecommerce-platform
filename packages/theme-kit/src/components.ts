@@ -267,8 +267,6 @@ ${entries.join("\n")}
     id: string;
     settings: ComponentSettings[K];
     shop: ShopModel;
-    /** The component stands near the top: load its first large picture with \`priority\`. */
-    priority: boolean;
   }
 }
 `;

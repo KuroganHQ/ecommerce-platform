@@ -39,7 +39,7 @@ const { id, settings } = Astro.props;
 - `category`: banner, text, media, products, trust, contact or other. `en` is required in every name and label; add the languages of the shop.
 - Settings, at most 24, and what the `.astro` file gets for each:
   - `text` (`max` up to 200): string. `multiline` (`max` up to 2000): string[], one entry per line. `rich_text`: `{ content_html }`, show it with `<Prose content_html={settings.body.content_html} />`.
-  - `image`: `Image` with its description in `alt`; show it with `imageAttrs(image, { sizes, width })` from `@platform/storefront-sdk/format`; the first large picture of a component also gets `priority: Astro.props.priority`. `url`: string. `button`: `Link` (`label`, `href`).
+  - `image`: `Image` with its description in `alt`; show it with `imageAttrs(image, { sizes, width })` from `@platform/storefront-sdk/format`. `url`: string. `button`: `Link` (`label`, `href`).
   - `select` (`options`: 2 to 12 of `{ "value", "label" }`, and `default`): the value. `toggle` (`default`): boolean. `number` (`min`, `max`, `default`, whole): number.
   - `products` (`max` up to 8): ProductCard[], show them with `ProductGrid`. `category`: `CategoryTile` (`label`, `href`, `image`).
   - `list` (`max` up to 12, `item`: 1 to 8 settings, no list): one object per item.
