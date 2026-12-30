@@ -56,7 +56,7 @@ test.each(components.map((c) => [c.key, c] as const))(
   async (_key, component) => {
     const html = await show(component, least(component.settings));
     expect(html).not.toMatch(/undefined|null|NaN|\[object/);
-    expect(html).not.toMatch(/<(h2|h3|p|a|button|figcaption|address|dl|ul|ol)\b[^>]*>\s*<\/\1>/);
+    expect(html).not.toMatch(/<(h2|h3|p|a|span|button|figcaption|address|dl|ul|ol)\b[^>]*>\s*<\/\1>/);
     for (const link of html.match(/<a\b[\s\S]*?<\/a>/g) ?? [])
       expect(link.replace(/<[^>]*>/g, "").trim() || /alt="[^"]+"/.exec(link)).toBeTruthy();
   },
