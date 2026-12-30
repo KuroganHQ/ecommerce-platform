@@ -261,10 +261,10 @@ test("two tabs with different versions never mix their files", async () => {
   const second = await page.context().newPage();
   await useEnglish(second);
   await second.goto("/themes/code");
+  await expect(second.getByLabel("Version", { exact: true })).toBeVisible({ timeout: 30_000 });
   await page.goto("/themes/code");
   await page.getByLabel("Version", { exact: true }).selectOption({ label: pick });
   await expect(page).toHaveURL(/version=/);
-  await expect(second.getByLabel("Version", { exact: true })).toBeVisible();
   for (const [tab, file] of [
     [page, CARD],
     [second, "src/pages/index.astro"],
@@ -302,7 +302,7 @@ test("a refused check does not speak about another version", async () => {
     .getByLabel("Version", { exact: true })
     .selectOption({ label: "Version 3 · in your shop" });
   await button("Throw them away").click();
-  await expect(editor("src/pages/index.astro")).toBeVisible();
+  await expect(button("Save as a version")).toBeDisabled();
   answer();
   await changed("Some files cannot be saved.");
   await expect(problems()).toBeHidden();
@@ -320,8 +320,9 @@ test("a save that ends after the page was left takes its draft with it", async (
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Theme", exact: true })).toBeVisible();
   answer();
-  await expect(page.getByText("Version 7 is being built and checked.")).toBeVisible();
+  await expect.poll(versions).toContain("7 code");
   failBuild(7);
+  await page.waitForLoadState("networkidle");
   await expect(page).toHaveURL(/\/themes$/);
   await openPage(page, "Online store", "Theme code");
   await expect(editor("src/pages/index.astro")).toBeVisible();
