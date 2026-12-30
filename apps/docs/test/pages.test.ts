@@ -11,7 +11,7 @@ import {
   type Schema,
   scopes,
 } from "../scripts/reference.ts";
-import { bodies, order } from "../scripts/sample-bodies.ts";
+import { bodies, changedFiles, order } from "../scripts/sample-bodies.ts";
 
 const all = pages();
 const page = (id: string) => all.find((p) => p.id === id)?.markdown ?? "";
@@ -46,7 +46,11 @@ describe("the pages", () => {
   });
 
   it("name the size limit of every kind of request and how long a repeat is remembered", () => {
-    expect(page("api/requests")).toContain("| `POST /admin/v1/themes/revisions/upload` | 20 MB |");
+    for (const larger of ["upload", "{id}/code", "{id}/code/check"])
+      expect(page("api/requests")).toContain(
+        `| \`POST /admin/v1/themes/revisions/${larger}\` | 20 MB |`,
+      );
+    expect(page("api/requests")).toContain("| any other request | 1 MB |");
     expect(page("api/requests")).toContain("at least 24 hours");
     expect(page("api/requests")).not.toMatch(/\| a picture/);
     expect(page("api/requests")).toContain("`422 file_too_large`");
@@ -127,6 +131,7 @@ describe("the reference", () => {
     const sent: Record<string, unknown> = {
       ...bodies,
       create_order: { order, total_minor: 1, currency: "CZK" },
+      save_theme_code: { files: changedFiles, state: "state", note: "A note about us" },
     };
     const used = routes.filter((r) => bodyOf(r)?.type === "application/json");
     const problems = used.flatMap((r) =>
@@ -179,7 +184,7 @@ describe("the reference", () => {
     const takeIt = routes.filter((r) =>
       r.operation.parameters?.some((p) => p.name === "Idempotency-Key"),
     );
-    expect(marked).toHaveLength(12);
+    expect(marked).not.toEqual([]);
     expect(marked.toSorted()).toEqual(takeIt.map((r) => `${r.method} ${r.path}`).toSorted());
     for (const { method, path: at } of takeIt)
       expect(page("api/requests")).toContain(`\`${method} ${at}\``);

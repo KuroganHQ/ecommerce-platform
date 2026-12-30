@@ -44,6 +44,10 @@ export const order = {
   payment: { method: "bank_transfer" },
 };
 
+export const changedFiles = [
+  { path: "src/components/Note.astro", text: "<p>Handmade in Brno</p>\n" },
+];
+
 export const bodies: Record<string, unknown> = {
   create_upload: { content_type: "image/jpeg", filename: "shirt.jpg", size: 184320 },
   create_category: category,
@@ -78,5 +82,6 @@ export const bodies: Record<string, unknown> = {
   update_redirect: { ...redirect, code: 302 },
   create_sale: sale,
   update_sale: { ...sale, name: "Summer sale, second week" },
+  check_theme_code: { files: changedFiles },
   switch_preset: { preset: "PRESET" },
 };
