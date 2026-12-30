@@ -80,6 +80,7 @@ const LIST_PAGES: Record<string, string> = {
   staff_member: "/staff",
   stripe_account: "/settings/payments",
   tax_profile: "/settings/tax",
+  theme_github: "/themes/github",
   theme_revision: "/themes",
   webhook_delivery: "/settings/webhooks",
   webhook_subscription: "/settings/webhooks",
@@ -156,6 +157,7 @@ function nameInChange(e: Entry): string | undefined {
     case "checkout_origin":
     case "email_suppression":
     case "search_console":
+    case "theme_github":
       return id;
   }
   const o = fields(diff.after) ?? fields(diff.before) ?? diff;
@@ -285,6 +287,7 @@ export function actorName(e: Pick<Entry, "actor" | "actor_email">, me: string | 
   if (e.actor === "platform") return t("audit.platform");
   if (e.actor === "stripe") return "Stripe";
   if (e.actor === "payu") return "PayU";
+  if (e.actor === "github") return "GitHub";
   return isAutomatic(e.actor) ? t("audit.automatic") : t("audit.former");
 }
 

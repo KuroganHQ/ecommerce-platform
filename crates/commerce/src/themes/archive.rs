@@ -6,6 +6,9 @@
 //! [`MAX_EXPANDED_BYTES`] of content are rejected with every problem listed, so a merchant sees
 //! why an upload was refused. Decompression is capped while reading (gzip bombs).
 //!
+//! A repository from GitHub goes through the same reader and limits ([`read_repository`]): its outer
+//! folder is taken off and files outside a theme are counted instead of refused.
+//!
 //! [`write`] produces a deterministic archive (sorted paths, mtime 0, mode 0644, uid/gid 0),
 //! which is what the builder unpacks inside the sandbox.
 
@@ -117,8 +120,43 @@ impl<R: Read> Read for Capped<R> {
     }
 }
 
+/// A repository at one commit: its theme files, and how many others it has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repository {
+    pub source: Source,
+    pub left_out: usize,
+}
+
+impl Repository {
+    /// `false` for a new repository, or one that holds something else than a theme.
+    pub fn has_theme(&self) -> bool {
+        has_theme(&self.source.files)
+    }
+}
+
+fn has_theme(files: &BTreeMap<String, Vec<u8>>) -> bool {
+    files.keys().any(|p| p == TOKENS_FILE || p.contains('/'))
+}
+
+fn in_theme(path: &str) -> bool {
+    match path.split_once('/') {
+        Some((top, _)) => THEME_DIRS.contains(&top),
+        None => THEME_FILES.contains(&path) || PLATFORM_FILES.contains(&path),
+    }
+}
+
 /// Parses and validates a `.tar.gz` theme source (A6).
 pub fn read(gz: &[u8]) -> Result<Source, ArchiveError> {
+    Ok(unpack(gz, false)?.source)
+}
+
+/// The theme in GitHub's `.tar.gz` of a commit. Files outside a theme are left out; one inside it
+/// that breaks a rule refuses the whole, as in an upload.
+pub fn read_repository(gz: &[u8]) -> Result<Repository, ArchiveError> {
+    unpack(gz, true)
+}
+
+fn unpack(gz: &[u8], repository: bool) -> Result<Repository, ArchiveError> {
     if gz.len() > MAX_UPLOAD_BYTES {
         return Err(ArchiveError::one(format!(
             "the archive is larger than {} MB",
@@ -137,7 +175,7 @@ pub fn read(gz: &[u8]) -> Result<Source, ArchiveError> {
         left: limit,
         exceeded: false,
     };
-    let result = read_entries(&mut capped);
+    let result = read_entries(&mut capped, repository);
     if capped.exceeded {
         return Err(ArchiveError::one(format!(
             "the expanded archive is larger than {} MB",
@@ -147,12 +185,14 @@ pub fn read(gz: &[u8]) -> Result<Source, ArchiveError> {
     result
 }
 
-fn read_entries<R: Read>(reader: R) -> Result<Source, ArchiveError> {
+fn read_entries<R: Read>(reader: R, repository: bool) -> Result<Repository, ArchiveError> {
     let mut archive = tar::Archive::new(reader);
     let mut problems = Vec::new();
     let mut files = BTreeMap::new();
     let mut total: u64 = 0;
     let mut count = 0usize;
+    let mut left_out = 0usize;
+    let mut folder: Option<String> = None;
     let broken = |e: io::Error| ArchiveError::one(format!("the archive cannot be read: {e}"));
     for entry in archive.entries().map_err(broken)? {
         let mut entry = entry.map_err(broken)?;
@@ -167,10 +207,24 @@ fn read_entries<R: Read>(reader: R) -> Result<Source, ArchiveError> {
             problems.push("a path is not valid UTF-8".to_owned());
             continue;
         };
-        let name = name.strip_prefix("./").unwrap_or(&name).to_owned();
+        let mut name = name.strip_prefix("./").unwrap_or(&name).to_owned();
         let kind = entry.header().entry_type();
         if kind.is_pax_global_extensions() {
             continue;
+        }
+        if repository {
+            let (outer, inner) = name.split_once('/').unwrap_or((&name, ""));
+            if folder.get_or_insert_with(|| outer.to_owned()) != outer {
+                return Err(ArchiveError::one("not the archive of a repository"));
+            }
+            if kind.is_dir() {
+                continue;
+            }
+            if !in_theme(inner) {
+                left_out += 1;
+                continue;
+            }
+            name = inner.to_owned();
         }
         if kind.is_dir() {
             let dir = name.trim_end_matches('/');
@@ -211,7 +265,8 @@ fn read_entries<R: Read>(reader: R) -> Result<Source, ArchiveError> {
             break;
         }
     }
-    if !files.contains_key(TOKENS_FILE) && problems.is_empty() {
+    let nothing_yet = repository && !has_theme(&files);
+    if !files.contains_key(TOKENS_FILE) && problems.is_empty() && !nothing_yet {
         problems.push(format!("{TOKENS_FILE} is missing"));
     }
     if let Some(bytes) = files.get(TOKENS_FILE)
@@ -220,7 +275,10 @@ fn read_entries<R: Read>(reader: R) -> Result<Source, ArchiveError> {
         problems.push(format!("{TOKENS_FILE}: {e}"));
     }
     if problems.is_empty() {
-        Ok(Source { files })
+        Ok(Repository {
+            source: Source { files },
+            left_out,
+        })
     } else {
         problems.truncate(MAX_PROBLEMS);
         Err(ArchiveError { problems })
@@ -456,6 +514,87 @@ mod tests {
         ] {
             assert!(err.contains(needle), "missing {needle:?} in\n{err}");
         }
+    }
+
+    #[test]
+    fn a_repository_keeps_its_theme_and_counts_the_rest() {
+        let (t, file) = (tokens(), tar::EntryType::Regular);
+        let packed = raw(&[
+            ("acme-theme-1a2b3c/", tar::EntryType::Directory, b"", None),
+            ("acme-theme-1a2b3c/.github/ci.yml", file, b"on: push", None),
+            ("acme-theme-1a2b3c/LICENSE", file, b"MIT", None),
+            (
+                "acme-theme-1a2b3c/docs",
+                tar::EntryType::Symlink,
+                b"",
+                Some("/etc"),
+            ),
+            ("acme-theme-1a2b3c/theme.tokens.json", file, &t, None),
+            ("acme-theme-1a2b3c/src/pages/index.astro", file, b"x", None),
+        ]);
+        let found = read_repository(&packed).unwrap();
+        assert!(found.has_theme());
+        assert_eq!(found.left_out, 3);
+        assert_eq!(
+            found.source,
+            source(&[(TOKENS_FILE, &t), ("src/pages/index.astro", b"x")])
+        );
+        assert!(read(&packed).is_err(), "an upload stays strict");
+    }
+
+    #[test]
+    fn a_repository_is_refused_for_a_bad_file_inside_its_theme() {
+        let (t, file) = (tokens(), tar::EntryType::Regular);
+        let err = read_repository(&raw(&[
+            ("r/theme.tokens.json", file, &t, None),
+            (
+                "r/src/evil",
+                tar::EntryType::Symlink,
+                b"",
+                Some("/etc/passwd"),
+            ),
+            ("r/src/../../escape", file, b"x", None),
+            ("r/public/.hidden", file, b"x", None),
+        ]))
+        .unwrap_err();
+        let said = err.problems.join("\n");
+        for needle in [
+            "\"src/evil\": symbolic links are not allowed",
+            "\"src/../../escape\": '..' is not allowed",
+            "\"public/.hidden\": invalid path segment",
+        ] {
+            assert!(said.contains(needle), "missing {needle:?} in\n{said}");
+        }
+        for two_folders in [["r/a", "s/b"], ["r/theme.tokens.json", "../src/x"]] {
+            let packed = raw(&two_folders.map(|p| (p, file, &t[..], None)));
+            assert!(read_repository(&packed).is_err(), "{two_folders:?}");
+        }
+        let half = raw(&[("r/src/pages/index.astro", file, b"x", None)]);
+        assert_eq!(
+            read_repository(&half).unwrap_err().problems,
+            vec![format!("{TOKENS_FILE} is missing")]
+        );
+    }
+
+    #[test]
+    fn a_repository_without_a_theme_is_no_error() {
+        let file = tar::EntryType::Regular;
+        let new = read_repository(&raw(&[("r/README.md", file, b"# New", None)])).unwrap();
+        assert!(!new.has_theme());
+        let other = read_repository(&raw(&[("r/notes/a.txt", file, b"x", None)])).unwrap();
+        assert!(!other.has_theme() && other.left_out == 1);
+    }
+
+    #[test]
+    fn a_repository_has_the_limits_of_an_upload() {
+        let file = tar::EntryType::Regular;
+        let names: Vec<String> = (0..=MAX_ENTRIES).map(|i| format!("r/docs/{i}")).collect();
+        let many: Vec<_> = names.iter().map(|n| (&**n, file, &b""[..], None)).collect();
+        let err = read_repository(&raw(&many)).unwrap_err();
+        assert!(err.problems[0].contains("more than 5000 entries"), "{err}");
+        let big = vec![0u8; 71 * 1024 * 1024];
+        let err = read_repository(&raw(&[("r/video.mp4", file, &big, None)])).unwrap_err();
+        assert!(err.problems[0].contains("larger than 50 MB"), "{err}");
     }
 
     #[test]

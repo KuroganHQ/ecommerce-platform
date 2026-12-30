@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT shop AS \"shop!\" FROM platform.theme_github_shops($1, $2, $3) AS shop",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shop!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c55a7c6433bc965039095e392845c3c9382c8b47d5aefd8f2d33844d8fbec32d"
+}

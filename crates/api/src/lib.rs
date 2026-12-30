@@ -41,6 +41,7 @@ pub mod admin_search;
 pub mod admin_search_console;
 pub mod admin_staff;
 pub mod admin_storefront;
+pub mod admin_theme_github;
 pub mod admin_themes;
 pub mod admin_todo;
 pub mod admin_webhooks;
@@ -140,6 +141,8 @@ pub struct AppState {
     pub billing: Option<commerce::billing::Billing>,
     /// `None` without `SEARCH_CONSOLE_EMAIL`: the feature does not exist (404).
     pub search_console: Option<commerce::search_console::SearchConsole>,
+    /// `None` without `GITHUB_APP_SLUG`: the feature does not exist (404).
+    pub github: Option<commerce::themes::github::Github>,
     pub domains: platform::config::DomainConfig,
     /// Customers signing in with Google; `None` = nobody is offered it.
     pub google: Option<Arc<google::GoogleSignIn>>,
@@ -251,6 +254,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_search::routes())
         .merge(admin_storefront::routes())
         .merge(admin_themes::routes())
+        .merge(admin_theme_github::routes())
         .merge(admin_look::routes())
         .merge(admin_content::routes())
         .merge(admin_feeds::routes())

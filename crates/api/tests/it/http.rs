@@ -97,6 +97,7 @@ fn state(db: PgPool) -> AppState {
         self_signup: None,
         billing: None,
         search_console: None,
+        github: None,
         domains: crate::common::domains(),
         google: None,
     }

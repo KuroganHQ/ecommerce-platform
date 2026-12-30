@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_github_connections\n         SET synced_commit = $3, checked_at = greatest(checked_at, $4), problem = NULL,\n             problem_details = '[]'\n         WHERE id = $1 AND synced_commit = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d931023f4bc180891e139b8377e89aa87a868dfe2c583c305606c389659a177f"
+}

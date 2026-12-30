@@ -149,7 +149,7 @@ fn name_in_change(entry: &AuditEntry, locale: Locale) -> Option<String> {
                     .replace("{{number}}", &number.to_string()),
             );
         }
-        "domain" | "checkout_origin" | "email_suppression" | "search_console" => {
+        "domain" | "checkout_origin" | "email_suppression" | "search_console" | "theme_github" => {
             return id.map(str::to_owned);
         }
         _ => {}
@@ -186,6 +186,7 @@ fn person(entry: &AuditEntry) -> Words {
         ),
         "stripe" => words("Stripe", "Stripe", "Stripe"),
         "payu" => words("PayU", "PayU", "PayU"),
+        "github" => words("GitHub", "GitHub", "GitHub"),
         actor if actor == "seed" || actor.starts_with("system") => {
             words("Automaticky", "Automaticky", "Automatic")
         }

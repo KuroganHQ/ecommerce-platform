@@ -300,6 +300,16 @@ async fn serve() -> anyhow::Result<()> {
         search_console: platform::config::SearchConsoleConfig::from_env(cfg.env)?
             .map(|c| commerce::search_console::SearchConsole::new(&c))
             .transpose()?,
+        github: platform::config::GithubConfig::from_env(cfg.env)?
+            .map(|c| {
+                commerce::themes::github::Github::new(
+                    &c,
+                    platform::http::SafeClient::from_env()?,
+                    &auth.admin_origin,
+                )
+                .map_err(anyhow::Error::from)
+            })
+            .transpose()?,
         fetch: platform::http::SafeClient::from_env()?,
         same_origin_ready: checkout_cfg.same_origin_ready,
         domains: platform::config::DomainConfig::from_env(cfg.env)?,

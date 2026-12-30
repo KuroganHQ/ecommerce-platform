@@ -534,6 +534,22 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "theme.github_connected",
+        words(
+            "Vzhled obchodu propojen s repozitářem na GitHubu",
+            "Vzhľad obchodu prepojený s repozitárom na GitHube",
+            "Connected the look of the shop to the GitHub repository",
+        ),
+    ),
+    (
+        "theme.github_disconnected",
+        words(
+            "Vzhled obchodu odpojen od repozitáře na GitHubu",
+            "Vzhľad obchodu odpojený od repozitára na GitHube",
+            "Disconnected the look of the shop from the GitHub repository",
+        ),
+    ),
+    (
         "theme.ai_run_started",
         words(
             "Zadána změna vzhledu obchodu pomocí AI",

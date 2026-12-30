@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE line AS (\n               SELECT parent_id, NULL::uuid AS id, NULL::text AS commit, 0 AS step\n               FROM theme_revisions WHERE id = $1\n               UNION ALL\n               SELECT p.parent_id, p.id,\n                      CASE WHEN p.github_connection = $2 THEN p.github_commit END, l.step + 1\n               FROM line l JOIN theme_revisions p ON p.id = l.parent_id WHERE l.commit IS NULL)\n           SELECT id AS \"id!\", commit AS \"commit!\" FROM line WHERE commit IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "commit!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "4cd384a26eecbb5fca47256c33cca18383da60f8db0a3b00fa276c4141605115"
+}

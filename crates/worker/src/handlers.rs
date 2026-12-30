@@ -74,6 +74,7 @@ pub struct Extra {
     pub fulfillment: Option<Fulfillment>,
     pub billing: Option<commerce::billing::Billing>,
     pub search_console: Option<commerce::search_console::SearchConsole>,
+    pub github: Option<themes::github::Github>,
     pub admin_origin: String,
     pub domains: Option<domain_checks::Checker>,
 }
@@ -114,6 +115,7 @@ impl Extra {
             heureka: None,
             billing: None,
             search_console: None,
+            github: None,
             admin_origin: "http://admin.localhost".into(),
             domains: None,
         })
@@ -176,7 +178,8 @@ pub fn all(
     );
     let theme_builder = extra.theme_builder.clone();
     let ai_builder = extra.theme_builder.clone();
-    let (theme_storage, ai_storage, alt_storage, start_storage) = (
+    let (theme_storage, ai_storage, alt_storage, start_storage, github_storage) = (
+        storage.clone(),
         storage.clone(),
         storage.clone(),
         storage.clone(),
@@ -196,6 +199,9 @@ pub fn all(
     let flow_tick_urls = campaign_urls.clone();
     let billing = e4.billing.clone();
     let search_console = e4.search_console.clone();
+    let to_github = e4.github.clone();
+    let github = move || (to_github.clone(), github_storage.clone());
+    let (github1, github2, github3) = (github.clone(), github.clone(), github);
     Handlers::default()
         .register(EDGE_PURGE, move |_ctx, job| {
             edge_purge(job, e1.edge.clone())
@@ -362,6 +368,15 @@ pub fn all(
         .register(themes::BUILD_JOB, move |_ctx, job| {
             theme_build(job, theme_builder.clone())
         })
+        .register(themes::github::SYNC_JOB, move |ctx, job| {
+            theme_github(ctx, job, github1())
+        })
+        .register(themes::github::SEND_JOB, move |ctx, job| {
+            theme_github(ctx, job, github2())
+        })
+        .register(themes::github::REPORT_JOB, move |ctx, job| {
+            theme_github(ctx, job, github3())
+        })
         .register(experiments::GUARDRAILS_JOB, experiment_guardrails)
         .register(themes::MAINTENANCE_JOB, move |ctx, job| {
             theme_maintenance(ctx, job, theme_storage.clone())
@@ -375,6 +390,34 @@ pub fn all(
                 ai_builder.clone(),
             )
         })
+}
+
+async fn theme_github(
+    ctx: Ctx,
+    job: Job,
+    (github, storage): (Option<themes::github::Github>, Storage),
+) -> Result<(), JobError> {
+    let tenant = job
+        .tenant_id
+        .ok_or_else(|| JobError::Permanent(format!("{} without tenant", job.kind)))?;
+    let Some(github) = github else {
+        return Ok(());
+    };
+    let revision = || {
+        let id = job.payload["revision_id"].as_str();
+        id.and_then(|v| Uuid::try_parse(v).ok())
+            .ok_or_else(|| JobError::Permanent(format!("{} without revision_id", job.kind)))
+    };
+    let done = match job.kind.as_str() {
+        themes::github::SEND_JOB => {
+            themes::github::send(&ctx.db, &github, &storage, tenant, revision()?).await
+        }
+        themes::github::REPORT_JOB => {
+            themes::github::report(&ctx.db, &github, tenant, revision()?).await
+        }
+        _ => themes::github::sync(&ctx.db, &github, &storage, tenant).await,
+    };
+    done.map_err(|e| JobError::Retry(e.to_string()))
 }
 
 /// WP23: asks the theme builder to build a revision. The builder answers 202 at once and

@@ -10,7 +10,7 @@ import {
   Menu,
   showToast,
 } from "@platform/ui";
-import { A, useLocation, useNavigate } from "@solidjs/router";
+import { A, useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
@@ -46,7 +46,8 @@ function reasons(e: unknown): string {
 
 export default function Themes() {
   const qc = useQueryClient();
-  const { can } = useMembership();
+  const { can, themeGithub } = useMembership();
+  const [address, setAddress] = useSearchParams<{ version?: string }>();
   const location = useLocation<{ aiPrompt: unknown; insightId: unknown }>();
   const navigate = useNavigate();
   createEffect(() => {
@@ -66,6 +67,12 @@ export default function Themes() {
   const items = () => list.data?.items ?? [];
   const byId = (id: string | undefined) => items().find((r) => r.id === id);
   const live = createMemo(() => items().find((r) => r.active));
+  createEffect(() => {
+    const linked = byId(address.version);
+    if (!linked) return;
+    setChecksOf(linked.id);
+    setAddress({ version: undefined }, { replace: true });
+  });
   const aiRuns = createMemo(() => (runs.data?.items ?? []).filter((r) => !r.test_goal));
   const waiting = createMemo(() => waitingVersion(items(), aiRuns()));
   const presets = useThemePresets(() => live()?.id);
@@ -319,6 +326,17 @@ export default function Themes() {
                   onBack={goBack()}
                 />
               )}
+            </Show>
+            <Show when={themeGithub() && can("admin")}>
+              <Card
+                title={t("themeGithub.title")}
+                description={t("themeGithub.cardHint")}
+                actions={
+                  <A href="/themes/github" class={buttonClass()}>
+                    {t("themeGithub.open")}
+                  </A>
+                }
+              />
             </Show>
             <VersionHistory
               versions={items()}

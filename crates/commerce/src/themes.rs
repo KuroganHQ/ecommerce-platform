@@ -14,6 +14,7 @@ pub mod ai_edit;
 pub mod archive;
 mod builder;
 pub mod direct;
+pub mod github;
 pub mod keys;
 pub(crate) mod look;
 pub(crate) mod presets;

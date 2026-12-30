@@ -42,6 +42,17 @@ x-search-console: &search-console
   SEARCH_CONSOLE_API_URL: ${SEARCH_CONSOLE_API_URL:-http://mocks:4010/google/webmasters/v3}
   SEARCH_CONSOLE_TOKEN_URL: ${SEARCH_CONSOLE_TOKEN_URL:-http://mocks:4010/google/service-account/token}
 
+# The code of a theme on GitHub: the stand-in, or the platform's own GitHub App (docs/runbook.md).
+x-github: &github
+  GITHUB_APP_SLUG: ${GITHUB_APP_SLUG-local-shop-themes}
+  GITHUB_APP_CLIENT_ID: ${GITHUB_APP_CLIENT_ID-local-github-client}
+  GITHUB_APP_CLIENT_SECRET: ${GITHUB_APP_CLIENT_SECRET-local-github-secret}
+  GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY------BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQChdDE/MyfyehSX\ncdHOrMpeNzv+Gh5OKSL0kUp1JVZrgMnN8VcNBKAMhtPUutmvgE7TzauTpl3Sq7VM\ntsmEg3tmaY67wYvb9R5Uhf6zCUfyf8R7Qjs7WDIGDdgcPMjU1yhS5qhjowtYsIaj\nl10l7pt/NuX9OcN8Y/NfHC72MzwFx85p0ilBNAs3YfnmE1XlPkApNOLRQOQX/c1N\n0mqeBZSRFsDDvB57XQbsFDRljpD+8gWMevtIOWS+D6th6nOzOJKL2B9KZKhiNQc2\nivx7jikjafW0r3Flg8Jw7Kg/SYQPr8MDftbfJbgt7v21BoSwz977+ziir08I6MFb\n9ZwgfXoJAgMBAAECggEAFNwx1rQR17rdOTn7/SOHHAgv6KNQQhH/kbDJ+XvDAC3K\nJSEm+agc07GB4gzoPkwqIySCJBgNLECCMrC1NblVMsS1q92UZ+1yJ0KOx2wODy9h\n3/kNNRwujmiwgOl7m0BXVeq2W/U/bIyWQMG4R8Pd9GBP89lIQCSb17CJAsdY3Hgh\nMtWr/PLsl8BwuQMbdqsQkVxcrubJHr45UYnfy+4owcLI2OjfoZuLGSL6mB7YjIEr\ns3WuC/e0wHhiU02/wmAuvZ29YplH9Y6qGkk5zJzqoCS3vZ0bD05bqqI6r1y/2g8N\nsy2re8SXuOtPh9eWYynqidvfiVnigGZifX1v+4C2TwKBgQDZzNczFcgjxi76DINo\nBnF0U40pMYs/GY+msCSRPV51dNAtnsfmEaMMQSg6tTgbFya6jMD5QOGDc2PVX2rR\npBZ0BPcMfexUIr5WIB/RTWKydaUekzFlvR0rwgJH+rQn6hghfxneK0u2ZKEV1Cph\nEYcAXV2ZYH7ZAY4Vk0RLOWmKAwKBgQC9xWvT4aewZbHIhkJ463eEJ2C0s/d96qHZ\nC2uB27QV/18XNmB0QqEugyHramzX2b5/gphEdjdP7Mccz3KOJZFvPZgqeenDMZU1\nFmDjBLqFJMGvOmEEMV/7xLOk7MICCt51qCYv8MjN91k6ydVvgAOo20gI8ntSsUx2\n+GNFDZL0AwKBgDwqUehSxA7d2GxKuKIr5Xt0+TG/9e9gaEZrsi5M/aMEud1gV2g+\nxwPDnBFbrjwNkS1HZKd2PNXLMnDnAuMWqP0zwes5fedgEaRJC4EOF42k4hAoKSUp\nsL09wtOPdeTwzemy6rpsy2V/NuCI04wtA1YedJTCC0h3HYDoRZ1iJr1xAoGASCdG\nBjuoHIOuAwY5Q+yTdqXaORqsIS4S94lGCQvV/v8n0pWUOuASlLK7NN00ISXjLmwj\nJPSltzfZxPSDI9TY5SjQMGZGITc6+gJWODrWCEWfdtaFiKiVTA7QFwcGBOzJBIc4\nbcXpM5a2UInpIwnTWmJ1kyFPDnPnFN0AMYMluq0CgYEAuIYr55BwNlaGwoaADZWY\nEM4xjlucx0d8ykRJiRNxwITgEXBjb2jgVichAtp/DMnzyL4o912y81cJo6AI33SH\nmsj6yIZDWEHMOFkcKgELPZQTRZzuJXeGozZ6mkyH5N8oYkKUd/OhEmxXFwTXCCWn\nY8IZ3QbWuapnxGYD6zB4cIk=\n-----END PRIVATE KEY-----\n}
+  GITHUB_APP_WEBHOOK_SECRET: ${GITHUB_APP_WEBHOOK_SECRET-local-github-webhook-secret}
+  GITHUB_APP_API_URL: ${GITHUB_APP_API_URL:-http://mocks:4010/github/api}
+  GITHUB_APP_WEB_URL: ${GITHUB_APP_WEB_URL:-http://mocks.localhost:${HTTP_PORT:-8080}/github}
+  GITHUB_APP_TOKEN_URL: ${GITHUB_APP_TOKEN_URL:-http://mocks:4010/github/login/oauth/access_token}
+
 services:
   postgres:
     <<: *infra
@@ -310,7 +321,7 @@ services:
     <<: *rust-app
     command: ["/usr/local/bin/api"]
     environment:
-      <<: [*runtime-db, *ai, *search-console]
+      <<: [*runtime-db, *ai, *search-console, *github]
       API_BIND: 0.0.0.0:8000
       METRICS_BIND: 0.0.0.0:9100
       # Storefront API rate limit per storefront token + client IP (spec §8.1).
@@ -411,7 +422,7 @@ services:
     <<: *rust-app
     command: ["/usr/local/bin/worker"]
     environment:
-      <<: [*runtime-db, *ai, *search-console]
+      <<: [*runtime-db, *ai, *search-console, *github]
       # Default queue slots; media has one additional serial slot, AI its own two slots.
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
       METRICS_BIND: 0.0.0.0:9101

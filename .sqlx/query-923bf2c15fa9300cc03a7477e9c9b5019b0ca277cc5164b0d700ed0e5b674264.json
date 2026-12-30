@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE theme_revisions\n             SET github_connection = $2, github_commit = $3, github_url = $4, github_author = NULL,\n                 github_message = $5, github_pull_request = NULL\n             WHERE id = $1 AND EXISTS (SELECT FROM theme_github_connections WHERE id = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "923bf2c15fa9300cc03a7477e9c9b5019b0ca277cc5164b0d700ed0e5b674264"
+}

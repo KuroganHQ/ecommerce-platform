@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM theme_github_attempts WHERE staff_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a42757d6730d784a4f67121b7e2b95e97c6747efa94c871a6cdf85de1b29f50"
+}

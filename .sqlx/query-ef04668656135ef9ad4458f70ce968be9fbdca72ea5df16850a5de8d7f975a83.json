@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO theme_github_attempts\n             (tenant_id, staff_id, state_hash, code_verifier, expires_at)\n         VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5))\n         ON CONFLICT (tenant_id, staff_id) DO UPDATE\n         SET state_hash = EXCLUDED.state_hash, code_verifier = EXCLUDED.code_verifier,\n             repositories = NULL, expires_at = EXCLUDED.expires_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef04668656135ef9ad4458f70ce968be9fbdca72ea5df16850a5de8d7f975a83"
+}
