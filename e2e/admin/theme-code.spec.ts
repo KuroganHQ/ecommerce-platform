@@ -133,6 +133,12 @@ test("not even the last keys before a reload are lost", async () => {
 
 test("a component, a picture and a changed file become a version of their own", async () => {
   test.setTimeout(240_000);
+  await button("File actions").click();
+  await page.getByRole("menuitem", { name: "Undo my changes" }).click();
+  await expect(button("Save as a version")).toBeDisabled();
+  await editor(CARD).focus();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("<p>Handmade</p>");
   await button("New").click();
   await page.getByRole("menuitem", { name: "New component" }).click();
   const dialog = page.getByRole("dialog");
