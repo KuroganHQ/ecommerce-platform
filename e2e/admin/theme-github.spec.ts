@@ -10,6 +10,7 @@ const TOKENS = "theme.tokens.json";
 let page: Page;
 let port = "";
 let before = 0;
+let newest = 0;
 let pushed = 0;
 
 interface Hub {
@@ -90,6 +91,7 @@ test.beforeAll(async ({ browser }) => {
   port = new URL(page.url()).port;
   await mock("", { method: "DELETE" });
   before = live();
+  newest = number("max(number)");
 });
 
 test.afterAll(async () => {
@@ -128,7 +130,7 @@ test("an owner connects an empty repository, and it gets the live theme", async 
   await screenshot(page, "theme-github-connected");
   const files = Object.keys((await hub()).branches.main?.files ?? {});
   expect(files).toEqual(expect.arrayContaining([TOKENS, "src/pages/index.astro"]));
-  expect(number("max(number)"), "the first commit makes no version").toBe(before);
+  expect(number("max(number)"), "the first commit makes no version").toBe(newest);
 });
 
 test("a push becomes a checked version and changes nothing for customers", async () => {
