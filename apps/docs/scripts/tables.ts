@@ -31,7 +31,8 @@ export function scopeTable(): string {
 }
 
 const EVENTS: Record<string, string> = {
-  "order.created": "A customer placed an order, or staff took one. It may not be paid yet",
+  "order.created":
+    "A customer placed an order, or staff or a program created one. It may not be paid yet",
   "order.paid":
     "The payment of an order arrived online or by bank transfer. Cash on delivery does not send it, nor does money for an order that was already cancelled",
   "order.cancelled": "An order was cancelled, by a person or because nobody paid in time",
@@ -60,7 +61,8 @@ const STAFF_ONLY = [
 ];
 const ERRORS: Record<string, string> = {
   invalid_tenant_id: "`X-Tenant-Id` is not a UUID. Leave the header out: the key knows its shop",
-  invalid_idempotency_key: "`Idempotency-Key` is empty, too long, or has a space in it",
+  invalid_idempotency_key:
+    "`Idempotency-Key` is empty, too long, or has a space or a letter with an accent in it",
   missing_token: "There is no `Authorization: Bearer ...` header",
   invalid_api_key: "The key is wrong or was revoked, or the shop is suspended",
   not_for_apps: "No key can do this. A person does it in the admin",
@@ -85,9 +87,9 @@ export function errorTable(): string {
   for (const code of STAFF_ONLY)
     if (!all.delete(code)) throw new Error(`the platform has no error ${code} any more`);
   const body = rows([...all.keys()], ERRORS, "error")
-    .map(([code, text]) => ({ code, text, status: all.get(code) ?? 0 }))
-    .sort((a, b) => a.status - b.status)
-    .map(({ code, text, status }) => `| ${status} | \`${code}\` | ${text} |`);
+    .map(([code, text]) => ({ code, text, status: all.get(code) ?? [] }))
+    .sort((a, b) => (a.status[0] ?? 0) - (b.status[0] ?? 0))
+    .map(({ code, text, status }) => `| ${status.join(" or ")} | \`${code}\` | ${text} |`);
   return ["| Status | `code` | What it means |", "|---|---|---|", ...body].join("\n");
 }
 
@@ -105,7 +107,6 @@ export function bodyTable(): string {
     "| Body of | At most |",
     "|---|---|",
     ...larger,
-    `| a picture, sent to the address from \`POST /admin/v1/assets/uploads\` | ${limits["requests.picture"]} |`,
     `| any other request | ${limits["requests.body"]} |`,
   ].join("\n");
 }

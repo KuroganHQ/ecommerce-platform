@@ -108,17 +108,20 @@ const STATUS: Record<string, number> = {
   NotConfigured: 503,
 };
 
-export function sharedErrors(): Map<string, number> {
+export function sharedErrors(): Map<string, number[]> {
   const all = new Map([
-    ["not_found", 404],
-    ["method_not_allowed", 405],
-    ["payload_too_large", 413],
-    ["internal_error", 500],
-    ["service_unavailable", 503],
+    ["not_found", [404]],
+    ["method_not_allowed", [405]],
+    ["payload_too_large", [413]],
+    ["internal_error", [500]],
+    ["service_unavailable", [503]],
   ]);
   for (const code of all.keys()) find(FILES.errors, new RegExp(`=> "(${code})"`));
   const shared = [FILES.auth, FILES.requests, FILES.repeats, FILES.rates].map(source).join("\n");
-  for (const [, kind = "", code = ""] of shared.matchAll(/Error::(\w+) \{\s*code: "(\w+)"/g))
-    all.set(code, STATUS[kind] ?? 500);
+  for (const [, kind = "", code = ""] of shared.matchAll(/Error::(\w+) \{\s*code: "(\w+)"/g)) {
+    const status = STATUS[kind];
+    if (!status) throw new Error(`scripts/facts.ts does not know the status of Error::${kind}`);
+    all.set(code, [...new Set([...(all.get(code) ?? []), status])].sort());
+  }
   return all;
 }

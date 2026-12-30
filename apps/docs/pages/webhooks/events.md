@@ -33,7 +33,7 @@ The data is short on purpose: it says what changed. Ask the API for the rest, fo
 | `order.shipped` | `shipment_id`, `carrier`, `tracking_number` (`null` when there is none) |
 | `order.refunded` | `total_minor`, `currency`, `refunded_minor`, `full` |
 
-`refunded_minor` is the sum of all refunds of the order so far, not of the last one. `full` says whether everything went back. For the exact refunds read the order.
+`refunded_minor` is the sum of the refunds so far, not the last one. It counts refunds that went through, of the payment that the order keeps. It leaves out a refund that is still pending or failed, and money sent back because it came twice or too late. `full` says whether the whole payment went back. For each refund read the order.
 
 **Products**: `product_id`.
 
@@ -54,4 +54,4 @@ The data is short on purpose: it says what changed. Ask the API for the rest, fo
 }
 ```
 
-`kind` is `settings` when somebody changed whether the stock is kept at all. `before` and `after` then hold `track`, `allow_backorder` and `available`.
+`kind` is `settings` when somebody changed whether the stock is counted, or whether it may be sold below zero. `before` and `after` then hold `track`, `allow_backorder` and `available`.

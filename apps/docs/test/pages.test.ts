@@ -39,14 +39,17 @@ describe("the pages", () => {
   it("name every scope, event and shared error of the platform", () => {
     for (const scope of scopes) expect(page("api/keys")).toContain(`\`${scope}\``);
     for (const event of events()) expect(page("webhooks/events")).toContain(`| \`${event}\` |`);
-    expect(sharedErrors().get("missing_scope")).toBe(403);
+    expect(sharedErrors().get("missing_scope")).toEqual([403]);
     expect(page("api/errors")).toContain("| 429 | `rate_limited` |");
+    expect(page("api/errors")).toContain("| 400 or 422 | `invalid_query` |");
     expect(page("api/requests")).toContain(`${limits["keys.perSecond"]} a second`);
   });
 
   it("name the size limit of every kind of request and how long a repeat is remembered", () => {
     expect(page("api/requests")).toContain("| `POST /admin/v1/themes/revisions/upload` | 20 MB |");
     expect(page("api/requests")).toContain("at least 24 hours");
+    expect(page("api/requests")).not.toMatch(/\| a picture/);
+    expect(page("api/requests")).toContain("`422 file_too_large`");
   });
 
   it("give the signature that the platform computes in its own test", () => {
@@ -138,10 +141,23 @@ describe("the reference", () => {
       expect(command(route), route.path).not.toMatch(/Idempotency-Key: \$\(/);
   });
 
-  it("takes the total of a new order from the preview", () => {
-    const create = routes.find((r) => r.operation.operationId === "create_order");
-    expect(create && command(create)).toContain("/orders/preview");
-    expect(create && command(create)).not.toMatch(/"total_minor": \d/);
+  it("prepares a new order once and repeats only the creation", () => {
+    const orders = page("reference/orders").split(/^## /m);
+    const create = orders.find((section) => section.startsWith("Create order")) ?? "";
+    const blocks = [...create.matchAll(/```bash\n(.*?)```/gs)];
+    const [prepare = "", send = ""] = blocks.map(([, block]) => block);
+    expect(prepare).toContain("ONCE=$(uuidgen)");
+    expect(prepare).toContain("/orders/preview");
+    expect(prepare).toContain("currency: .checkout.totals.total.currency");
+    expect(send).toContain("Idempotency-Key: $ONCE");
+    expect(send).not.toContain("/orders/preview");
+  });
+
+  it("names the fields of an answer that the request to change it refuses", () => {
+    expect(page("reference/categories")).toContain(
+      "`created_at`, `id`, `parent_id`, `position`, `updated_at`",
+    );
+    expect(page("reference/coupons")).toContain("`used_count`");
   });
 
   it("marks the requests that can be repeated, and no other", () => {

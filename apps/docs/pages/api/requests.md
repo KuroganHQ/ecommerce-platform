@@ -60,7 +60,9 @@ Every other request ignores the header. After a lost answer to one of those, rea
 
 ## PUT replaces a document
 
-A `PUT` takes the whole document. Read it first, change what you need, and send all of it back. What you leave out is emptied, and a variant you leave out of a product is deleted.
+A `PUT` takes the whole document. Read it first, then build the body from the fields that the reference lists for the request, with your changes in it. What you leave out is emptied, and a variant you leave out of a product is deleted.
+
+Do not send the answer of `GET` back as it is. It has fields such as `id` and `created_at`, and a field that the request does not know gets `422 invalid_body`. The reference names them at each `PUT`.
 
 `PUT /admin/v1/price-lists/{id}/prices` is different. It changes the prices of the variants you send and leaves the others alone.
 
@@ -76,5 +78,7 @@ Some documents have parts that a `PUT` does not touch, such as the parent of a c
 | Webhooks of one shop | {{webhooks.subscriptions}} | The admin refuses a new one |
 
 {{bodies}}
+
+A picture does not go through the API. You announce it with `POST /admin/v1/assets/uploads` and send the file to the address in the answer. It can have at most {{requests.picture}}. A larger one gets `422 file_too_large`.
 
 If you ask for the same thing again and again to see whether it changed, use a [webhook](/webhooks/) instead.

@@ -297,20 +297,26 @@ const withPlaceholders = (path: string) =>
 export const repeatable = ({ operation }: Route) =>
   operation.parameters?.some((p) => p.name === "Idempotency-Key") ?? false;
 
-const newOrder = `ORDER='${JSON.stringify(order, null, 2)}'
-TOTAL=$(curl -s "$API/admin/v1/orders/preview" \\
+const PREPARED: Record<string, string> = {
+  create_order: `ORDER='${JSON.stringify(order, null, 2)}'
+NEW=$(curl -s "$API/admin/v1/orders/preview" \\
   -H "Authorization: Bearer $KEY" \\
   -H "Content-Type: application/json" \\
-  -d "$ORDER" | jq .checkout.totals.total.amount_minor)
-curl "$API/admin/v1/orders" \\
-  -H "Authorization: Bearer $KEY" \\
-  -H "Idempotency-Key: $ONCE" \\
-  -H "Content-Type: application/json" \\
-  -d "{ \\"order\\": $ORDER, \\"total_minor\\": $TOTAL, \\"currency\\": \\"CZK\\" }"`;
+  -d "$ORDER" |
+  jq --argjson order "$ORDER" '{
+    order: $order,
+    total_minor: .checkout.totals.total.amount_minor,
+    currency: .checkout.totals.total.currency
+  }')`,
+};
+
+export function preparation(route: Route): string | undefined {
+  if (!repeatable(route)) return undefined;
+  return ["ONCE=$(uuidgen)", PREPARED[route.operation.operationId]].filter(Boolean).join("\n");
+}
 
 export function command(route: Route): string {
   const { method, path, operation } = route;
-  if (operation.operationId === "create_order") return newOrder;
   const body = bodyOf(route);
   const asked = (operation.parameters ?? [])
     .filter((p) => p.in === "query" && p.required)
@@ -320,7 +326,9 @@ export function command(route: Route): string {
   const query = asked.length > 0 ? `?${asked.join("&")}` : "";
   const lines = [`"$API${withPlaceholders(path)}${query}"`, '-H "Authorization: Bearer $KEY"'];
   if (repeatable(route)) lines.push('-H "Idempotency-Key: $ONCE"');
-  if (body?.type === "application/json") {
+  if (PREPARED[operation.operationId]) {
+    lines.push('-H "Content-Type: application/json"', '-d "$NEW"');
+  } else if (body?.type === "application/json") {
     const value = bodies[operation.operationId];
     if (value === undefined) throw new Error(`sample-bodies.ts has no ${operation.operationId}`);
     lines.push(`-H "Content-Type: application/json"`, `-d '${JSON.stringify(value, null, 2)}'`);
@@ -355,6 +363,29 @@ function refusals({ operation }: Route): string {
   return `Can refuse with:\n\n${rows.join("\n")}`;
 }
 
+function onlyIn(answer: Schema, body: Schema, prefix = ""): string[] {
+  const known = resolve(body).properties ?? {};
+  return Object.entries(resolve(answer).properties ?? {}).flatMap(([name, value]) => {
+    const taken = known[name];
+    if (!taken) return [`${prefix}${name}`];
+    const [inside, sent] = [resolve(value), resolve(taken)];
+    return inside.items
+      ? onlyIn(inside.items, sent.items ?? {}, `${prefix}${name}[].`)
+      : onlyIn(inside, sent, `${prefix}${name}.`);
+  });
+}
+
+function refusedFields(route: Route): string {
+  const read = routes.find((r) => r.path === route.path && r.method === "GET");
+  const answered = read?.operation.responses["200"]?.content?.["application/json"]?.schema;
+  const body = bodyOf(route);
+  if (route.method !== "PUT" || !answered || !body) return "";
+  const names = onlyIn(answered, body.schema).toSorted();
+  return names.length === 0
+    ? ""
+    : `The answer of \`GET\` also has ${names.map((n) => `\`${n}\``).join(", ")}. Leave them out: this request refuses them.`;
+}
+
 function section(route: Route): string {
   const { method, path, operation, scopes: named } = route;
   const text = withoutDecisionNumbers(
@@ -377,7 +408,8 @@ function section(route: Route): string {
     text,
     parameters.length > 0 && `**Parameters**\n\n${table(parameters)}`,
     inBody.length > 0 && `**Body**\n\n${table(inBody)}`,
-    repeatable(route) && REPEAT,
+    refusedFields(route),
+    repeatable(route) && repeat(route),
     `\`\`\`bash\n${command(route)}\n\`\`\``,
     answer(route),
     refusals(route),
@@ -407,13 +439,13 @@ export const resources: Resource[] = [...new Set(routes.map((r) => resourceOf(r.
   },
 );
 
-const REPEAT = `**Safe to repeat.** Choose a key once:
+const repeat = (route: Route) => `**Safe to repeat.** Prepare the request once:
 
 \`\`\`bash
-ONCE=$(uuidgen)
+${preparation(route)}
 \`\`\`
 
-Then send the request. If you get no answer, send it again with the same \`$ONCE\`. See [Repeat a request safely](/api/requests/#repeat-a-request-safely).`;
+Then send it. If you get no answer, send exactly this command again, without preparing it again. See [Repeat a request safely](/api/requests/#repeat-a-request-safely).`;
 
 const INTRO =
   "The samples use `$API` and `$KEY` from [First request](/api/). Words in capitals, such as `PRODUCT_ID`, stand for something of your shop.";
