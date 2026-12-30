@@ -55,7 +55,7 @@ The commit on GitHub gets a status with a link:
 ## What is read
 
 - `src/`, `public/`, `checks/`, `theme.tokens.json`, `package.json`, `astro.config.mjs` and `tsconfig.json`. The last three [belong to the platform](/themes/files/#files-of-the-platform).
-- Anything else, such as `README.md` or `.github/`, is left alone. It still counts: the whole repository has to fit into the limits of [an archive](/themes/files/#send-an-archive).
+- Anything else, such as `README.md` or `.github/`, is left alone. It still counts for the packed size and the number of files and folders, which are [limited as in an archive](/themes/files/#send-an-archive), and for the cap on everything unpacked together. The {{themes.unpacked}} for unpacked files count only the files of the theme.
 - The platform reads what the branch holds at that moment. When you push several times quickly, it can leave out the commits in between.
 
 ## When a version is published in the admin

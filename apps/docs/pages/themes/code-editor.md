@@ -21,7 +21,7 @@ Changes that you did not save stay in this browser, also after a reload. Another
 | `src/`, `public/`, `theme.tokens.json`, `checks/<name>.spec.ts` | yours, except [the two files in `src/theme/`](/themes/files/#files-of-the-platform) |
 | everything else | belongs to the platform, read only |
 | a text file | at most {{themes.textFile}} |
-| a picture or a font | only in `public/`, at most {{themes.mediaFile}}: {{media}} |
+| a picture or a font that you upload | into `public/`, at most {{themes.mediaFile}} for each file: {{media}}. A theme from GitHub or from an archive can have them in `src/` too, as the default theme has its fonts |
 | one save | at most {{themes.save}}. A picture or a font counts for a third more here than its size |
 | the whole theme | at most {{themes.files}} files, {{themes.unpacked}}, and {{themes.packed}} packed |
 
@@ -31,12 +31,12 @@ You cannot delete `theme.tokens.json`, the [sections that have to stay](/themes/
 
 Somebody can publish another version, or change colours and fonts, after you opened the files. When your files do not have what is new, the editor does not save. It asks you:
 
-- **Move my changes to version ...** puts your files into the version that is in the shop now. It moves whole files. Where both of you changed the same file, yours replaces theirs, and the editor names the file. Before you save, put their part back: copy your lines, choose **Undo my changes** for that file, and write your lines into the text you see.
+- **Move my changes to version ...** puts your files into the version that is in the shop now. It moves whole files. Where both of you changed the same file, yours replaces theirs, and the editor names the file. Before you save, put their part back. For a file that you edited, copy your edits, choose **Undo my changes** and write them into the current text. For a file that you deleted, choose **Bring back** and look at the current copy.
 - **Save without what is new** makes a version from the one you started with. When it is published, what the others changed is gone from the shop.
 
 When the version you work in already contains the one in the shop, the editor saves without asking. It stops only when the same file changed on both sides.
 
-When you open an older version yourself, the editor does not ask. A note above the files says that they do not have what is new.
+When you open an older version yourself, a note above the files says that they do not have what is new. When you choose a different version while you have a draft, the editor asks whether to go on with the draft or throw it away.
 
 ## With the keyboard
 

@@ -26,8 +26,8 @@ You can change what is in them:
 The platform opens these pages in a real browser that behaves like a phone on a slow network:
 
 - a home page with samples: every kind of section, filled up to its limits. It is not the home page that the shop has now
-- pages with your [components](/themes/components/), also filled up to their limits
-- a category of the shop and a product in it. A shop with nothing to sell skips them
+- pages with your [components](/themes/components/), with long sample texts and full lists
+- a category of the shop and a product in it, when the platform finds a suitable pair
 
 Each page has to stay within these limits:
 
@@ -39,9 +39,9 @@ Colours, fonts and corners that the shop changes in the admin without code make 
 
 ## What else is tried
 
-- A visitor opens a category and a product, puts the product into the cart and clicks through to the checkout. A preview has no real checkout, only a page that says so, and there the test ends. A shop with nothing to sell skips this.
-- Every component has to show what was filled in.
-- Your own tests run too. Put them directly into `checks/` and name them with letters, digits, `_` and `-`, for example `footer-mobile.spec.ts`. A test called `footer.mobile.spec.ts` or in a folder inside `checks/` does not run.
+- A visitor opens a category and a product, puts the product into the cart and clicks through to the checkout. A preview has no real checkout, only a page that says so, and there the test ends. This is skipped when no active product has a current price. When it runs, it needs a category that it can open and a product that it can put into the cart.
+- Every component has to show [its sample texts](/themes/components/#rules-for-the-astro-file).
+- Your own tests run when at least one of them is directly in `checks/` and has only letters, digits, `_` or `-` in its name before `.spec.ts`, for example `footer-mobile.spec.ts`. Playwright can then also run `.spec.ts` files with more dots in the name or in folders inside `checks/`.
 
 ## When a version did not pass
 

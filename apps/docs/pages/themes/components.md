@@ -68,7 +68,7 @@ A list cannot hold another list.
 ## Rules for the .astro file
 
 - Take every text from a setting. A text in the `.astro` file has one language, and the shop cannot change it.
-- Show every setting. The checks fill in everything up to its limit. They fail when the component shows nothing, or leaves out a text, the name of a product, an address or the description of a picture. The label of a `button` has to be in a link that can be seen. For a `url` it is enough that the address is somewhere, so look in the preview whether it is a link.
+- Show every setting. The checks use long sample texts and full lists, the default choice of a `select` and a `toggle` that is on. They fail when the component shows nothing, or when the mark of a sample text, the name of a product, an address or the description of a picture is not inside it. The label of a `button` has to be in a link that can be seen. For a `url` it is enough that the address is somewhere, so look in the preview whether it is a link. Look there at the other choices and at the full text too.
 - Start with `container-shop`. `src/sections/component.astro` puts your component into a `<section>` and keeps the distance to the sections around it. Do not change how it does that.
 - Use `h2` for the heading of the section, or `SectionHeading`, and `h3` inside.
 - Build the `id` of your own elements from `id`: the same component can be on the page twice.
