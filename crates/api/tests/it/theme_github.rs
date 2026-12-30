@@ -951,7 +951,10 @@ async fn a_published_version_goes_to_the_branch_or_to_a_pull_request(db: PgPool)
     {
         let hub = c.hub.hub.lock().unwrap();
         let own = hub.pulls[0]["head"].as_str().unwrap();
-        assert_eq!(hub.commits[&hub.branches[own]].parents, [theirs.clone()]);
+        assert_eq!(
+            hub.commits[&hub.branches[own]].parents,
+            std::slice::from_ref(&theirs)
+        );
         assert_eq!(hub.pulls[0]["base"], "main");
     }
     c.sync().await;
@@ -1305,7 +1308,11 @@ async fn two_proposals_leave_the_branch_where_it_is(db: PgPool) {
         assert_eq!(c.hub.hub.lock().unwrap().pulls.len(), n + 1);
         own.insert("docs/a.md".into(), b"a".to_vec());
         assert_eq!(c.proposed(), own);
-        assert_eq!(c.proposed_parents(), [head.clone()], "on the real head");
+        assert_eq!(
+            c.proposed_parents(),
+            std::slice::from_ref(&head),
+            "on the real head"
+        );
         let view = c.view().await;
         assert_eq!(view["proposed"]["revision_id"], version.to_string());
     }
