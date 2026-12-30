@@ -315,32 +315,43 @@ fn check_scope(parts: &Parts, held: &[Scope]) -> Result<(), Error> {
     }
 }
 
-async fn key_caller(parts: &Parts, state: &AppState, token: &str) -> Result<Caller, Response> {
-    let refused = |e: Error| e.into_response();
+pub enum Refused {
+    Because(Error),
+    TooBusy(Duration),
+}
+
+impl From<Error> for Refused {
+    fn from(e: Error) -> Self {
+        Self::Because(e)
+    }
+}
+
+impl IntoResponse for Refused {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Because(e) => e.into_response(),
+            Self::TooBusy(wait) => crate::rate_limit::rate_limited(wait),
+        }
+    }
+}
+
+async fn key_caller(parts: &Parts, state: &AppState, token: &str) -> Result<Caller, Refused> {
     let key = api_keys::active(&state.db, token)
-        .await
-        .map_err(refused)?
-        .ok_or_else(|| {
-            refused(Error::Unauthorized {
-                code: "invalid_api_key",
-            })
+        .await?
+        .ok_or(Error::Unauthorized {
+            code: "invalid_api_key",
         })?;
     state
         .api_keys
         .check(&key.id.to_string(), "")
-        .map_err(crate::rate_limit::rate_limited)?;
-    if named_tenant(parts)
-        .map_err(refused)?
-        .is_some_and(|id| id != key.tenant_id)
-    {
-        return Err(refused(Error::Forbidden {
+        .map_err(Refused::TooBusy)?;
+    if named_tenant(parts)?.is_some_and(|id| id != key.tenant_id) {
+        return Err(Refused::Because(Error::Forbidden {
             code: "key_of_another_shop",
         }));
     }
-    check_scope(parts, &key.scopes).map_err(refused)?;
-    api_keys::mark_used(&state.db, &key)
-        .await
-        .map_err(refused)?;
+    check_scope(parts, &key.scopes)?;
+    api_keys::mark_used(&state.db, &key).await?;
     Ok(Caller {
         tenant_id: key.tenant_id,
         actor: api_keys::actor(key.id),
@@ -349,15 +360,13 @@ async fn key_caller(parts: &Parts, state: &AppState, token: &str) -> Result<Call
 }
 
 impl FromRequestParts<AppState> for Caller {
-    type Rejection = Response;
+    type Rejection = Refused;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Response> {
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Refused> {
         if let Some(token) = bearer(parts).filter(|t| api_keys::is_api_key(t)) {
             return key_caller(parts, state, token).await;
         }
-        let staff = TenantStaff::from_request_parts(parts, state)
-            .await
-            .map_err(IntoResponse::into_response)?;
+        let staff = TenantStaff::from_request_parts(parts, state).await?;
         Ok(Self {
             tenant_id: staff.tenant_id,
             actor: staff.user.user_id,
