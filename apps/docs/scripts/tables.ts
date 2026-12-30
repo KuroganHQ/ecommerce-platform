@@ -1,5 +1,5 @@
-import { events, largerBodies, limits, personalData, sharedErrors } from "./facts.ts";
-import { exchange, repeatable, routes, scopes } from "./reference.ts";
+import { bodyLimit, events, limits, personalData, sharedErrors } from "./facts.ts";
+import { bodyOf, exchange, repeatable, routes, scopes } from "./reference.ts";
 
 function rows(names: string[], words: Record<string, string>, what: string): [string, string][] {
   const stale = Object.keys(words).find((name) => !names.includes(name));
@@ -101,15 +101,13 @@ export const repeatableList = () =>
     .join("\n");
 
 export function bodyTable(): string {
-  const larger = [...largerBodies()].flatMap(([path, size]) =>
-    routes.filter((r) => r.path === path).map((r) => `| \`${r.method} ${path}\` | ${size} |`),
+  const usual = limits["requests.body"];
+  const larger = routes
+    .filter((r) => bodyOf(r) && bodyLimit(r.path) !== usual)
+    .map((r) => `| \`${r.method} ${r.path}\` | ${bodyLimit(r.path)} |`);
+  return ["| Body of | At most |", "|---|---|", ...larger, `| any other request | ${usual} |`].join(
+    "\n",
   );
-  return [
-    "| Body of | At most |",
-    "|---|---|",
-    ...larger,
-    `| any other request | ${limits["requests.body"]} |`,
-  ].join("\n");
 }
 
 const EXCHANGE: Record<string, string> = {

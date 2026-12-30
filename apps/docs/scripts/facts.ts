@@ -61,15 +61,35 @@ const purges = readdirSync(path.join(ROOT, "migrations"))
   .filter((file) => /FUNCTION platform\.purge_idempotency_keys\(\) RETURNS/.test(source(file)));
 const [repeatHours] = find(purges.at(-1) ?? "migrations", PURGE);
 
-export function largerBodies(): Map<string, string> {
-  const [body = ""] = find(FILES.server, /pub fn body_limit\(path: &str\) -> usize \{(.*?)\n\}/s);
-  const branches = body.matchAll(/path == "([^"]+)" \{\s*commerce::([\w:]+)::(\w+)/g);
-  return new Map(
-    [...branches].map(([, route = "", module = "", name = ""]) => [
-      route,
-      megabytes(whole(`crates/commerce/src/${module.replaceAll("::", "/")}.rs`, name)),
-    ]),
-  );
+const [limitCode = ""] = find(
+  FILES.server,
+  /pub fn body_limit\(path: &str\) -> usize \{(.*?)\n\}/s,
+);
+const prefixes = new Map(
+  [...limitCode.matchAll(/let (\w+) = path\.strip_prefix\("([^"]+)"\)/g)].map(
+    ([, name = "", prefix = ""]) => [name, prefix],
+  ),
+);
+
+export function bodyLimit(path: string): string {
+  for (const [, condition = "", size = ""] of limitCode.matchAll(/if (.*?)\s*\{\s*(.*?)\s*\}/gs)) {
+    const prefix = prefixes.get(/^\w+/.exec(condition)?.[0] ?? "") ?? "";
+    const tests = [...condition.matchAll(/(?: == |\.(ends_with|contains)\()"([^"]+)"/g)];
+    if (tests.length === 0)
+      throw new Error(`scripts/facts.ts cannot read body_limit: ${condition}`);
+    const rest = path.startsWith(prefix) ? path.slice(prefix.length) : undefined;
+    const applies = tests.some(([, how, text = ""]) =>
+      how === "ends_with"
+        ? rest?.endsWith(text)
+        : how === "contains"
+          ? rest?.includes(text)
+          : rest === text,
+    );
+    if (!applies) continue;
+    const [, module = "", name = ""] = /^commerce::([\w:]+)::(\w+)/.exec(size) ?? [];
+    return megabytes(whole(`crates/commerce/src/${module.replaceAll("::", "/")}.rs`, name));
+  }
+  return megabytes(whole(FILES.server, "BODY_LIMIT_BYTES"));
 }
 
 const [codeMinutes] = find(
