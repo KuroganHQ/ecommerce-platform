@@ -1,0 +1,60 @@
+{
+  "name": {
+    "en": "Questions and answers",
+    "cs": "Otázky a odpovědi",
+    "sk": "Otázky a odpovede"
+  },
+  "description": {
+    "en": "Questions that open their answer after a click",
+    "cs": "Otázky, které po kliknutí ukážou odpověď",
+    "sk": "Otázky, ktoré po kliknutí ukážu odpoveď"
+  },
+  "category": "text",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Heading",
+        "cs": "Nadpis",
+        "sk": "Nadpis"
+      },
+      "max": 60
+    },
+    {
+      "id": "questions",
+      "type": "list",
+      "label": {
+        "en": "Questions",
+        "cs": "Otázky",
+        "sk": "Otázky"
+      },
+      "required": true,
+      "max": 12,
+      "item": [
+        {
+          "id": "question",
+          "type": "text",
+          "label": {
+            "en": "Question",
+            "cs": "Otázka",
+            "sk": "Otázka"
+          },
+          "required": true,
+          "max": 120
+        },
+        {
+          "id": "answer",
+          "type": "multiline",
+          "label": {
+            "en": "Answer",
+            "cs": "Odpověď",
+            "sk": "Odpoveď"
+          },
+          "required": true,
+          "max": 600
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+---
+import type { ComponentProps } from "theme:components";
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import Icon from "../../components/Icon.astro";
+import SectionHeading from "../../components/SectionHeading.astro";
+import { i18n } from "../../lib/i18n";
+
+type Props = ComponentProps<"comparison">;
+const { id, settings, shop } = Astro.props;
+const { heading, columns, rows } = settings;
+const { t } = i18n(shop);
+const cells = (row: (typeof rows)[number]) =>
+  [row.first, row.second, row.third].slice(0, columns.length).map((value) => value?.trim());
+---
+
+<div class="container-shop">
+  {heading && <SectionHeading id={`${id}-title`} title={heading} />}
+  <div class="surface px-3 py-5 md:px-8 md:py-8">
+    <table class="w-full table-fixed text-center text-sm md:text-base">
+      <thead>
+        <tr class="align-bottom">
+          {
+            columns.map(({ name, image, link }) => (
+              <th scope="col" class="px-1.5 pb-5 font-bold md:px-4 md:text-lg">
+                {image && <img {...imageAttrs(image, { sizes: "(min-width: 48rem) 11rem, 28vw", width: 240 })} class="mx-auto mb-3 aspect-square w-full max-w-44 rounded-md bg-muted object-cover" />}
+                {link ? <a href={link} class="inline-flex min-h-11 items-center underline underline-offset-4 hover:decoration-2">{name}</a> : name}
+              </th>
+            ))
+          }
+        </tr>
+      </thead>
+      {
+        rows.map((row) => (
+          <tbody>
+            <tr>
+              <th scope="rowgroup" colspan={columns.length} class="border-t border-border px-1.5 pt-4 text-[0.8125rem] font-medium text-muted-foreground">{row.label}</th>
+            </tr>
+            <tr>
+              {cells(row).map((value) => (
+                <td class="px-1.5 pt-1 pb-4 font-semibold md:px-4">
+                  {value === "+" ? (
+                    <><Icon name="check" class="mx-auto size-6 text-stock-in" /><span class="sr-only">{t("common.yes")}</span></>
+                  ) : value === "-" || value === "–" ? (
+                    <><Icon name="close" class="mx-auto size-6 text-muted-foreground" /><span class="sr-only">{t("common.no")}</span></>
+                  ) : value}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        ))
+      }
+    </table>
+  </div>
+</div>

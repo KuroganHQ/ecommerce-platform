@@ -1,0 +1,43 @@
+---
+import type { ComponentProps } from "theme:components";
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import Icon from "../../components/Icon.astro";
+
+type Props = ComponentProps<"opening-hours">;
+const { heading, address, days, note, phone, map, image } = Astro.props.settings;
+const sizes =
+  "(min-width: 80rem) 38.5rem, (min-width: 48rem) calc(50vw - 1.5rem), calc(100vw - 2rem)";
+---
+
+<div class="container-shop">
+  <div class:list={["surface grid overflow-hidden", image && "md:grid-cols-2"]}>
+    {
+      image && (
+        <div class="relative aspect-[4/3] bg-muted md:order-2 md:aspect-auto md:min-h-[26rem]">
+          <img {...imageAttrs(image, { sizes, width: 720 })} class="absolute inset-0 size-full object-cover" />
+        </div>
+      )
+    }
+    <div class:list={["grid content-center gap-6 p-5 md:p-10", !image && "md:grid-cols-2 md:gap-x-16"]}>
+      <div class="grid content-start justify-items-start gap-3">
+        <h2 class="text-2xl md:text-[2rem]">{heading}</h2>
+        {address.length > 0 && <address class="grid leading-relaxed not-italic">{address.map((line) => <span>{line}</span>)}</address>}
+        {phone && <a href={`tel:${phone.replace(/[^+\d]/g, "")}`} class="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 hover:decoration-2">{phone}</a>}
+        {map && <a href={map.href} class="btn btn-secondary"><Icon name="pin" class="size-5" />{map.label}</a>}
+      </div>
+      <div class="grid content-start gap-3">
+        <dl class="divide-y divide-border border-y border-border">
+          {
+            days.map(({ day, hours }) => (
+              <div class="flex justify-between gap-4 py-2.5">
+                <dt>{day}</dt>
+                <dd class="text-right font-semibold tabular-nums">{hours}</dd>
+              </div>
+            ))
+          }
+        </dl>
+        {note.map((line) => <p class="text-sm text-muted-foreground">{line}</p>)}
+      </div>
+    </div>
+  </div>
+</div>

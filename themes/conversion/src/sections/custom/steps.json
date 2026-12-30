@@ -1,0 +1,68 @@
+{
+  "name": {
+    "en": "Steps",
+    "cs": "Postup",
+    "sk": "Postup"
+  },
+  "description": {
+    "en": "How something works, step by step",
+    "cs": "Jak něco funguje, krok za krokem",
+    "sk": "Ako niečo funguje, krok za krokom"
+  },
+  "category": "text",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Heading",
+        "cs": "Nadpis",
+        "sk": "Nadpis"
+      },
+      "max": 60
+    },
+    {
+      "id": "steps",
+      "type": "list",
+      "label": {
+        "en": "Steps",
+        "cs": "Kroky",
+        "sk": "Kroky"
+      },
+      "required": true,
+      "max": 6,
+      "item": [
+        {
+          "id": "heading",
+          "type": "text",
+          "label": {
+            "en": "Name of the step",
+            "cs": "Název kroku",
+            "sk": "Názov kroku"
+          },
+          "required": true,
+          "max": 60
+        },
+        {
+          "id": "text",
+          "type": "multiline",
+          "label": {
+            "en": "Text",
+            "cs": "Text",
+            "sk": "Text"
+          },
+          "max": 300
+        }
+      ]
+    },
+    {
+      "id": "button",
+      "type": "button",
+      "label": {
+        "en": "Button",
+        "cs": "Tlačítko",
+        "sk": "Tlačidlo"
+      }
+    }
+  ]
+}

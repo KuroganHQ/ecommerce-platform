@@ -1,0 +1,109 @@
+{
+  "name": {
+    "en": "Shop and opening hours",
+    "cs": "Prodejna a otevírací doba",
+    "sk": "Predajňa a otváracie hodiny"
+  },
+  "description": {
+    "en": "Where your shop is, when it is open and a link to the map",
+    "cs": "Kde máte prodejnu, kdy je otevřeno a odkaz na mapu",
+    "sk": "Kde máte predajňu, kedy je otvorené a odkaz na mapu"
+  },
+  "category": "contact",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Name of the shop",
+        "cs": "Název prodejny",
+        "sk": "Názov predajne"
+      },
+      "required": true,
+      "max": 60
+    },
+    {
+      "id": "address",
+      "type": "multiline",
+      "label": {
+        "en": "Address",
+        "cs": "Adresa",
+        "sk": "Adresa"
+      },
+      "max": 200
+    },
+    {
+      "id": "phone",
+      "type": "text",
+      "label": {
+        "en": "Phone",
+        "cs": "Telefon",
+        "sk": "Telefón"
+      },
+      "max": 30
+    },
+    {
+      "id": "days",
+      "type": "list",
+      "label": {
+        "en": "Opening hours",
+        "cs": "Otevírací doba",
+        "sk": "Otváracie hodiny"
+      },
+      "required": true,
+      "max": 8,
+      "item": [
+        {
+          "id": "day",
+          "type": "text",
+          "label": {
+            "en": "Day",
+            "cs": "Den",
+            "sk": "Deň"
+          },
+          "required": true,
+          "max": 40
+        },
+        {
+          "id": "hours",
+          "type": "text",
+          "label": {
+            "en": "Hours",
+            "cs": "Hodiny",
+            "sk": "Hodiny"
+          },
+          "required": true,
+          "max": 40
+        }
+      ]
+    },
+    {
+      "id": "note",
+      "type": "multiline",
+      "label": {
+        "en": "Note, for example holidays",
+        "cs": "Poznámka, třeba svátky",
+        "sk": "Poznámka, napríklad sviatky"
+      },
+      "max": 200
+    },
+    {
+      "id": "map",
+      "type": "button",
+      "label": {
+        "en": "Button with a link to the map",
+        "cs": "Tlačítko s odkazem na mapu",
+        "sk": "Tlačidlo s odkazom na mapu"
+      }
+    },
+    {
+      "id": "image",
+      "type": "image",
+      "label": {
+        "en": "Photo of the shop",
+        "cs": "Fotka prodejny",
+        "sk": "Fotka predajne"
+      }
+    }
+  ]
+}

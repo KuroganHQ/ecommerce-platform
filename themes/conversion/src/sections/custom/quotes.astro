@@ -1,0 +1,36 @@
+---
+import type { ComponentProps } from "theme:components";
+import { imageAttrs } from "@platform/storefront-sdk/format";
+import SectionHeading from "../../components/SectionHeading.astro";
+
+type Props = ComponentProps<"quotes">;
+const { id, settings } = Astro.props;
+const { heading, quotes } = settings;
+const alone = quotes.length === 1;
+const row = alone || [2, 4].includes(quotes.length) ? "md:grid-cols-2" : "md:grid-cols-3";
+---
+
+<div class="container-shop">
+  {heading && <SectionHeading id={`${id}-title`} title={heading} />}
+  <ul class:list={["grid gap-3 md:gap-5", !alone && row]}>
+    {
+      quotes.map(({ text, name, detail, image }) => (
+        <li>
+          <figure class:list={["surface flex h-full flex-col gap-5 p-5 md:p-7", alone && "items-center text-center md:px-24 md:py-14"]}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" class="size-7 shrink-0 text-identity-ink"><path d="M10 6C6 7 3.500 10 3.500 14.500A3.500 3.500 0 1 0 7 11c.2-1.700 1.300-3 3-3.700ZM20 6c-4 1-6.500 4-6.500 8.500A3.500 3.500 0 1 0 17 11c.2-1.700 1.300-3 3-3.700Z" /></svg>
+            <blockquote class:list={["grid flex-1 content-start gap-2 leading-relaxed", alone ? "font-display text-xl md:text-[1.75rem] md:leading-snug" : "text-[1.0625rem]"]}>
+              {text.map((line) => <p>{line}</p>)}
+            </blockquote>
+            <figcaption class="flex items-center gap-3">
+              {image && <img {...imageAttrs(image, { sizes: "3rem", width: 96 })} class="size-12 shrink-0 rounded-full bg-muted object-cover" />}
+              <span class="text-left text-sm">
+                <span class="block font-semibold">{name}</span>
+                {detail && <span class="block text-muted-foreground">{detail}</span>}
+              </span>
+            </figcaption>
+          </figure>
+        </li>
+      ))
+    }
+  </ul>
+</div>

@@ -1,0 +1,60 @@
+{
+  "name": {
+    "en": "Numbers",
+    "cs": "Čísla",
+    "sk": "Čísla"
+  },
+  "description": {
+    "en": "Up to four facts about you, each with a large number",
+    "cs": "Až čtyři údaje o vás, každý s velkým číslem",
+    "sk": "Až štyri údaje o vás, každý s veľkým číslom"
+  },
+  "category": "trust",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Heading",
+        "cs": "Nadpis",
+        "sk": "Nadpis"
+      },
+      "max": 60
+    },
+    {
+      "id": "numbers",
+      "type": "list",
+      "label": {
+        "en": "Numbers",
+        "cs": "Čísla",
+        "sk": "Čísla"
+      },
+      "required": true,
+      "max": 4,
+      "item": [
+        {
+          "id": "value",
+          "type": "text",
+          "label": {
+            "en": "Number",
+            "cs": "Číslo",
+            "sk": "Číslo"
+          },
+          "required": true,
+          "max": 12
+        },
+        {
+          "id": "label",
+          "type": "text",
+          "label": {
+            "en": "What it says",
+            "cs": "Co říká",
+            "sk": "Čo hovorí"
+          },
+          "required": true,
+          "max": 80
+        }
+      ]
+    }
+  ]
+}

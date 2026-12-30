@@ -1,0 +1,79 @@
+{
+  "name": {
+    "en": "Customer quotes",
+    "cs": "Slova zákazníků",
+    "sk": "Slová zákazníkov"
+  },
+  "description": {
+    "en": "What real customers wrote or told you",
+    "cs": "Co vám opravdoví zákazníci napsali nebo řekli",
+    "sk": "Čo vám skutoční zákazníci napísali alebo povedali"
+  },
+  "category": "trust",
+  "settings": [
+    {
+      "id": "heading",
+      "type": "text",
+      "label": {
+        "en": "Heading",
+        "cs": "Nadpis",
+        "sk": "Nadpis"
+      },
+      "max": 60
+    },
+    {
+      "id": "quotes",
+      "type": "list",
+      "label": {
+        "en": "Quotes",
+        "cs": "Citáty",
+        "sk": "Citáty"
+      },
+      "required": true,
+      "max": 6,
+      "item": [
+        {
+          "id": "text",
+          "type": "multiline",
+          "label": {
+            "en": "What the customer said",
+            "cs": "Co zákazník řekl",
+            "sk": "Čo zákazník povedal"
+          },
+          "required": true,
+          "max": 300
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": {
+            "en": "Name",
+            "cs": "Jméno",
+            "sk": "Meno"
+          },
+          "required": true,
+          "max": 60
+        },
+        {
+          "id": "detail",
+          "type": "text",
+          "label": {
+            "en": "City or product",
+            "cs": "Město nebo produkt",
+            "sk": "Mesto alebo produkt"
+          },
+          "max": 60
+        },
+        {
+          "id": "image",
+          "type": "image",
+          "label": {
+            "en": "Photo of the customer",
+            "cs": "Fotka zákazníka",
+            "sk": "Fotka zákazníka"
+          }
+        }
+      ]
+    }
+  ]
+}
