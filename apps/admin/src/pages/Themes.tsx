@@ -1,6 +1,7 @@
 import {
   Badge,
   buttonClass,
+  Card,
   EmptyState,
   ErrorState,
   Icon,
