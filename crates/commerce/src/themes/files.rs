@@ -55,7 +55,6 @@ pub fn put_text(files: &mut Files, path: &str, content: String) -> Result<(), St
 
 pub fn put(files: &mut Files, path: &str, bytes: Vec<u8>) -> Result<(), String> {
     check_path(path)?;
-    // A path cannot be both a file and a directory.
     let dir = format!("{path}/");
     if files.keys().any(|p| p.starts_with(&dir)) {
         return Err(format!("{path}: is a directory"));
