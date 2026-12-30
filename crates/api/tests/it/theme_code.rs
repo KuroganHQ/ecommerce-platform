@@ -1,5 +1,3 @@
-//! The code editor (SHOP-297): reading, checking and saving the files of a theme version.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -119,7 +117,6 @@ async fn changed_files_become_a_version_and_the_shop_stays(db: PgPool) {
     assert_eq!(live_code["revision"]["active"], true);
     assert_eq!(file(&live_code, PAGE)["text"], "<h1>x</h1>");
 
-    // A failed version opens too: that is where its author repairs it.
     c.sql("UPDATE theme_revisions SET status = 'failed' WHERE change = 'code'")
         .await;
     let code = c.read(id).await;
@@ -295,7 +292,6 @@ impl Lane {
     }
 }
 
-/// A builder that finds a problem in each file that says "bad".
 async fn builder(lane: Arc<Lane>) -> commerce::themes::ThemeBuilder {
     let answer = move |body: axum::body::Bytes| async move {
         lane.arrived.add_permits(1);

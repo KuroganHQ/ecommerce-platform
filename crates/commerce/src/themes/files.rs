@@ -1,6 +1,3 @@
-//! Changes of single files in a theme source: what the AI editor's tools and the code editor may
-//! touch. Every path and content is untrusted.
-
 use std::collections::BTreeMap;
 
 use super::archive::{self, MAX_ENTRIES, MAX_EXPANDED_BYTES, TOKENS_FILE};
@@ -32,7 +29,6 @@ pub fn check_path(path: &str) -> Result<(), String> {
     }
 }
 
-/// The file as text, unless it is binary or larger than [`MAX_TEXT_BYTES`].
 pub fn text(bytes: &[u8]) -> Option<&str> {
     (bytes.len() <= MAX_TEXT_BYTES)
         .then(|| std::str::from_utf8(bytes).ok())

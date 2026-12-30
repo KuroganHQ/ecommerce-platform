@@ -9,8 +9,7 @@ import { extension } from "../../../lib/theme-code.ts";
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)^---/m;
 
-/** Close enough: HTML with its styles and scripts, and TypeScript between the first two `---`. */
-const astro = () =>
+const roughlyAstro = () =>
   new LanguageSupport(
     htmlLanguage.configure({
       dialect: "selfClosing",
@@ -31,7 +30,7 @@ const astro = () =>
 export function languageOf(path: string): Extension {
   switch (extension(path)) {
     case "astro":
-      return astro();
+      return roughlyAstro();
     case "ts":
     case "js":
     case "mjs":

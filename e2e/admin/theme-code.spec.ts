@@ -1,7 +1,3 @@
-/**
- * The code editor (SHOP-297) in a shop of its own: edit, reload, check with the real builder, save as
- * a version, and what happens when somebody publishes meanwhile.
- */
 import { expect, type Page, test } from "@playwright/test";
 import { testContext } from "../rate-client";
 import {
@@ -36,7 +32,6 @@ const madeFromTheFirst = (number: number) =>
   sql(`SELECT parent_id = (SELECT id FROM theme_revisions p WHERE p.tenant_id = r.tenant_id
                              AND p.number = 1) FROM theme_revisions r
        WHERE tenant_id = ${TENANT} AND number = ${number}`).trim();
-/** Stops the build of a saved version, so the suite does not wait for it. */
 const failBuild = (number: number) =>
   sql(`UPDATE theme_revisions SET status = 'failed', status_changed_at = now()
        WHERE tenant_id = ${TENANT} AND number = ${number}`);

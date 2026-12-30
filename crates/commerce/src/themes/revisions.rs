@@ -570,7 +570,6 @@ pub(crate) async fn ensure_validated_base(tx: &mut TenantTx, id: Uuid) -> Result
     ensure_ai_accepted(tx, &b).await
 }
 
-/// A version whose code may be opened: a failed one too, so that its author can repair it.
 pub(super) async fn open_for_code(tx: &mut TenantTx, id: Uuid) -> Result<RevisionSummary, Error> {
     let r = fetch(tx, id, false).await?;
     ensure_ai_accepted(tx, &r).await?;

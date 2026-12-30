@@ -207,7 +207,6 @@ export interface Problem {
 
 const TYPE_ERROR = /^(\S+):(\d+):(\d+) - error (.+)$/;
 
-/** The errors in an `astro check` log, or the log itself when it names none. */
 function typeProblems(log: string): Problem[] {
   const plain = stripVTControlCharacters(log);
   const found = plain.split("\n").flatMap((line): Problem[] => {

@@ -3,20 +3,15 @@ import type { Schemas } from "./api.ts";
 type Version = Pick<Schemas["RevisionSummary"], "id" | "parent_id">;
 export type SavedFile = Schemas["CodeFile"];
 
-/** The new content of a file. `null`: the file is deleted. */
 export type Change = { text: string } | { base64: string } | null;
 export type Changes = Readonly<Record<string, Change>>;
 
 export interface Draft {
-  /** The version the changes are made in. */
   base: string;
-  /** What the server said the shop was like when its files were read. */
   state: string;
   changes: Changes;
-  /** What each changed file held before. `null`: it was not there. */
-  was: Readonly<Record<string, string | null>>;
-  /** Files that a version published meanwhile had changed too. */
-  both: readonly string[];
+  textBefore: Readonly<Record<string, string | null>>;
+  changedOnBothSides: readonly string[];
 }
 
 export interface EditorFile {
@@ -62,7 +57,6 @@ export function currentFiles(saved: readonly SavedFile[], changes: Changes): Edi
   ].sort(byPath);
 }
 
-/** `changes` with one more; a change that brings the saved content back is none. */
 export function withChange(
   saved: readonly SavedFile[],
   changes: Changes,
@@ -85,7 +79,6 @@ const contentOf = (files: readonly SavedFile[], path: string): string | null => 
   return file ? (file.text ?? `binary ${file.size}`) : null;
 };
 
-/** The draft with other changes in it, or none when nothing is left of them. */
 export function redraft(
   saved: readonly SavedFile[],
   draft: Draft,
@@ -93,13 +86,20 @@ export function redraft(
 ): Draft | undefined {
   const paths = Object.keys(changes);
   if (!paths.length) return undefined;
-  const was = Object.fromEntries(
-    paths.map((p) => [p, p in draft.was ? (draft.was[p] ?? null) : contentOf(saved, p)]),
+  const textBefore = Object.fromEntries(
+    paths.map((p) => [
+      p,
+      p in draft.textBefore ? (draft.textBefore[p] ?? null) : contentOf(saved, p),
+    ]),
   );
-  return { ...draft, changes, was, both: draft.both.filter((p) => p in changes) };
+  return {
+    ...draft,
+    changes,
+    textBefore,
+    changedOnBothSides: draft.changedOnBothSides.filter((p) => p in changes),
+  };
 }
 
-/** Takes a draft over to a version, and names the files that are not what they were before it. */
 export function moveDraft(
   draft: Draft,
   to: { revision: { id: string }; state: string; items: readonly SavedFile[] },
@@ -114,15 +114,16 @@ export function moveDraft(
     base: to.revision.id,
     state: to.state,
     changes,
-    was: now,
-    both: paths.filter((p) => draft.both.includes(p) || now[p] !== draft.was[p]),
+    textBefore: now,
+    changedOnBothSides: paths.filter(
+      (p) => draft.changedOnBothSides.includes(p) || now[p] !== draft.textBefore[p],
+    ),
   };
 }
 
 export const requestFiles = (changes: Changes): Schemas["FileChange"][] =>
   Object.entries(changes).map(([path, change]) => ({ path, ...change }));
 
-/** Whether what shoppers see now is in `id`: it is that version, or that version came from it. */
 export function containsLive(
   versions: readonly Version[],
   live: string | undefined,
@@ -140,11 +141,9 @@ export interface TreeRow {
   level: number;
   file?: EditorFile;
   open?: boolean;
-  /** A closed folder with changes in it. */
   holdsChanges?: boolean;
 }
 
-/** The rows a file tree shows: folders first, and only what is inside the open ones. */
 export function treeRows(files: readonly EditorFile[], open: ReadonlySet<string>): TreeRow[] {
   const rows = (dir: string, level: number): TreeRow[] => {
     const inside = files.filter((f) => f.path.startsWith(dir));
@@ -202,12 +201,13 @@ export const slug = (name: string) =>
     .replace(/-*\.-*/g, ".")
     .replace(/^[-.]+|[-.]+$/g, "");
 
-/** `^[a-z][a-z0-9-]{1,39}$`, or nothing when the name has no such key in it. */
+const MAX_KEY_LENGTH = 40;
+
 export function componentKey(name: string): string | undefined {
   const key = slug(name)
     .replace(/\./g, "-")
     .replace(/^[^a-z]+/, "")
-    .slice(0, 40)
+    .slice(0, MAX_KEY_LENGTH)
     .replace(/-+$/, "");
   return key.length > 1 ? key : undefined;
 }

@@ -130,7 +130,6 @@ pub struct AppState {
     /// WP23: the theme builder's service token (`THEME_BUILDER_TOKEN`, distinct from the
     /// edge's, A7); `None` = builder callbacks are refused.
     pub builder_token: Option<auth::ServiceToken>,
-    /// The theme builder as the code editor asks it for a quick check; `None` = that answers 503.
     pub theme_builder: Option<commerce::themes::ThemeBuilder>,
     /// Packeta/PPL (WP12); `None` in tools and tests without carrier endpoints.
     pub carriers: Option<commerce::carriers::Carriers>,

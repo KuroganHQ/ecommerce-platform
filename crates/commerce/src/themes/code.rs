@@ -1,6 +1,3 @@
-//! The code editor (SHOP-297): the files of a theme version, the quick check of changes to them,
-//! and a new version made from them. The shop keeps its version until somebody publishes one.
-
 use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -124,7 +121,6 @@ pub async fn code_file(
     })
 }
 
-/// The source of version `id` with the changes, ready for [`check_code`].
 pub async fn changed_source(
     tx: &mut TenantTx,
     storage: &Storage,
@@ -241,30 +237,28 @@ fn write(files: &mut Files, change: FileChange) -> Result<(), String> {
 
 static CHECKING: Mutex<BTreeSet<Uuid>> = Mutex::new(BTreeSet::new());
 
-struct Checking(Uuid);
+struct OnlyCheckOfShop(Uuid);
 
-impl Checking {
+impl OnlyCheckOfShop {
     fn start(tenant: Uuid) -> Option<Self> {
         let mut running = CHECKING.lock().unwrap_or_else(PoisonError::into_inner);
         running.insert(tenant).then(|| Self(tenant))
     }
 }
 
-impl Drop for Checking {
+impl Drop for OnlyCheckOfShop {
     fn drop(&mut self) {
         let mut running = CHECKING.lock().unwrap_or_else(PoisonError::into_inner);
         running.remove(&self.0);
     }
 }
 
-/// The builder's quick check of `source`. All shops share one lane there, so a shop has one check
-/// at a time.
 pub async fn check_code(
     builder: &ThemeBuilder,
     tenant: Uuid,
     source: Source,
 ) -> Result<CodeCheck, Error> {
-    let _running = Checking::start(tenant).ok_or(Error::Conflict {
+    let _running = OnlyCheckOfShop::start(tenant).ok_or(Error::Conflict {
         code: "check_in_progress",
         detail: "another check of this shop's code is still running".into(),
     })?;

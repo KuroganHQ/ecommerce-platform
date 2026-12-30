@@ -210,7 +210,13 @@ function Editor(props: { draftKey: string }) {
   const change = (work: (now: Changes) => Changes) => {
     const data = code.data;
     if (!data) return;
-    const empty = { base: data.revision.id, state: data.state, changes: {}, was: {}, both: [] };
+    const empty = {
+      base: data.revision.id,
+      state: data.state,
+      changes: {},
+      textBefore: {},
+      changedOnBothSides: [],
+    };
     const now = draft() ?? empty;
     put(redraft(data.items, now, work(now.changes)));
   };
@@ -256,7 +262,6 @@ function Editor(props: { draftKey: string }) {
   const [meanwhile, setMeanwhile] = createSignal<{ live: Version; note: string }>();
   const go = (id: string) => navigate(`/themes/code?version=${id}`, { replace: true });
 
-  /** Reads version `id` as it is now and takes the unsaved changes over to it. */
   const moveTo = async (id: string, liveId: string): Promise<Draft | undefined> => {
     const fresh = await readCode(id);
     const mine = draft();
@@ -297,12 +302,11 @@ function Editor(props: { draftKey: string }) {
         return undefined;
       }
       from = await moveTo(from.base, now.id);
-      return from && !from.both.length ? send(from, ask.note) : undefined;
+      return from && !from.changedOnBothSides.length ? send(from, ask.note) : undefined;
     },
     onMutate: () => setError(undefined),
     onSuccess: async (version, ask) => {
       if (version) {
-        // The dialog stays until the draft is gone: what is typed before that would go with it.
         await refreshVersions();
         put(undefined);
         setReport(undefined);
@@ -381,7 +385,7 @@ function Editor(props: { draftKey: string }) {
           .filter(Boolean)
           .join(" · "),
       }));
-  const both = () => draft()?.both ?? [];
+  const both = () => draft()?.changedOnBothSides ?? [];
   const unsaved = () => (
     <p class="text-sm">
       <strong class="font-semibold text-heading">{plural("themes.code.count", changed())}</strong>{" "}
@@ -468,7 +472,7 @@ function Editor(props: { draftKey: string }) {
               live
               onDismiss={() => {
                 const d = draft();
-                if (d) put({ ...d, both: [] });
+                if (d) put({ ...d, changedOnBothSides: [] });
               }}
               dismissLabel={t("common.close")}
             >

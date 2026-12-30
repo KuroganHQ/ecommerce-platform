@@ -30,7 +30,6 @@ async function inStore(
 export const storedDraft = (key: string): Promise<Draft | undefined> =>
   inStore("readonly", (store) => store.get(key));
 
-/** Keeps the newest draft in this browser; `failed` when the browser does not let it. */
 export function draftKeeper(key: string, failed: () => void) {
   let next: { draft: Draft | undefined } | undefined;
   let writing = false;

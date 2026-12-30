@@ -75,7 +75,13 @@ describe("another version was published meanwhile", () => {
 
   const to = { revision: { id: "14" }, state: "after", items: theirs };
   const draftOf = (changes: Changes) => {
-    const empty = { base: "12", state: "before", changes: {}, was: {}, both: [] };
+    const empty = {
+      base: "12",
+      state: "before",
+      changes: {},
+      textBefore: {},
+      changedOnBothSides: [],
+    };
     const draft = redraft(saved, empty, changes);
     if (!draft) throw new Error("no changes");
     return draft;
@@ -95,22 +101,22 @@ describe("another version was published meanwhile", () => {
       base: "14",
       state: "after",
       changes: { [PAGE]: { text: "mine" }, "src/only-me.ts": { text: "x" } },
-      was: { [PAGE]: "<h1>Theirs</h1>", "src/only-me.ts": null },
-      both: [PAGE],
+      textBefore: { [PAGE]: "<h1>Theirs</h1>", "src/only-me.ts": null },
+      changedOnBothSides: [PAGE],
     });
-    expect(moved && moveDraft(moved, to)?.both).toEqual([PAGE]);
+    expect(moved && moveDraft(moved, to)?.changedOnBothSides).toEqual([PAGE]);
   });
 
   test("deleting a file they changed is named too", () => {
     const path = "src/components/Card.astro";
-    expect(moveDraft(draftOf({ [path]: null }), to)?.both).toEqual([path]);
+    expect(moveDraft(draftOf({ [path]: null }), to)?.changedOnBothSides).toEqual([path]);
   });
 
   test("their change is seen although the files were read again after it", () => {
     const draft = redraft(theirs, draftOf({ [PAGE]: { text: "mine" } }), {
       [PAGE]: { text: "me" },
     });
-    expect(draft && moveDraft(draft, to)?.both).toEqual([PAGE]);
+    expect(draft && moveDraft(draft, to)?.changedOnBothSides).toEqual([PAGE]);
   });
 
   test("nothing is left when they did the same", () => {

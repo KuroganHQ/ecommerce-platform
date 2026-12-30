@@ -15,7 +15,6 @@ pub struct ThemeBuilder {
 #[derive(Deserialize)]
 pub struct QuickCheck {
     pub failures: Vec<String>,
-    /// The same, one entry for each place in the code.
     #[serde(default)]
     pub problems: Vec<CodeProblem>,
 }
