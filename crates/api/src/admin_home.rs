@@ -168,7 +168,8 @@ async fn preview_home(
             Shown::DraftOrLive
         };
         let (locale, market) = (&input.locale, input.market);
-        themes::home_link(tx, keys, &s.public_urls, shown, locale, market, Utc::now()).await
+        let (urls, now) = (&s.public_urls, Utc::now());
+        themes::page_link(tx, keys, urls, shown, "/", locale, market, now).await
     })
     .await?;
     Ok(Json(link))

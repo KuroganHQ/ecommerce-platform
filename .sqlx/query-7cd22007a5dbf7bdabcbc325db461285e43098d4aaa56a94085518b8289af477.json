@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT max(updated_at) AS updated_at,\n                  coalesce(bool_or(number IS NULL), false) AS \"unpublished_changes!\"\n           FROM home_versions WHERE page_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "unpublished_changes!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "7cd22007a5dbf7bdabcbc325db461285e43098d4aaa56a94085518b8289af477"
+}

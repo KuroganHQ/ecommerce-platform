@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE home_versions SET number = $1, created_by = $2, updated_at = now()\n         WHERE id = $3 AND number IS NULL AND page_id IS NOT DISTINCT FROM $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ecca2238a119738bd872a59b79037ca8ce0485c7d432b2aab729186f8927fd7"
+}

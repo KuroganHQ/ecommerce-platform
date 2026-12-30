@@ -15113,6 +15113,83 @@
         ]
       }
     },
+    "/admin/v1/pages/from-template": {
+      "post": {
+        "tags": [
+          "content"
+        ],
+        "summary": "Creates a content page that shoppers do not see yet, with the sections of a template as its\ndraft. Honors `Idempotency-Key`.",
+        "operationId": "start_page",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/pages/{id}": {
       "get": {
         "tags": [
@@ -15305,6 +15382,464 @@
             "api_key": [
               "content:write"
             ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/pages/{id}/sections": {
+      "get": {
+        "tags": [
+          "content"
+        ],
+        "summary": "The live sections of a content page and their draft, and what the draft lacks.",
+        "operationId": "get_page_sections",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageEditor"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "also for legal pages and posts, which have no sections",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/pages/{id}/sections/draft": {
+      "put": {
+        "tags": [
+          "content"
+        ],
+        "summary": "Saves the draft of the sections, which only a preview shows.",
+        "operationId": "save_page_draft",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageSections"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedDraft"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "home_draft_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_body, invalid_home, invalid_home_image, invalid_blocks, invalid_href, unknown_reference",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "content"
+        ],
+        "summary": "Drops the draft; the live sections stay.",
+        "operationId": "discard_page_draft",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/pages/{id}/sections/preview": {
+      "post": {
+        "tags": [
+          "content"
+        ],
+        "summary": "A preview link (1 hour) that shows the page with its draft in the live theme, also before the\npage is published.",
+        "operationId": "preview_page",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomePreview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewLink"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "no_live_theme | no_domain",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/pages/{id}/sections/publish": {
+      "post": {
+        "tags": [
+          "content"
+        ],
+        "summary": "Puts the draft live, if it is still the page's draft, and the page in the shop.",
+        "operationId": "publish_page",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishPage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "home_draft_changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "home_picture_undescribed, invalid_home",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/pages/{id}/sections/versions": {
+      "get": {
+        "tags": [
+          "content"
+        ],
+        "summary": "The newest 50 published versions of the sections; the first is live. None before the first\nchange.",
+        "operationId": "list_page_versions",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageVersionList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/pages/{id}/sections/versions/{version}/restore": {
+      "post": {
+        "tags": [
+          "content"
+        ],
+        "summary": "Puts an earlier version of the sections live again, as a new version.",
+        "operationId": "restore_page_version",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
           }
         ]
       }
@@ -38520,6 +39055,8 @@
               "page.created",
               "page.updated",
               "page.deleted",
+              "page.published",
+              "page.restored",
               "menu.saved",
               "menu.deleted",
               "home.published",
@@ -41332,6 +41869,7 @@
         "type": "object",
         "required": [
           "title",
+          "sections",
           "blocks",
           "breadcrumbs",
           "seo",
@@ -41342,7 +41880,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BlockView"
-            }
+            },
+            "description": "The text of `sections`, for themes written before them."
           },
           "breadcrumbs": {
             "type": "array",
@@ -41352,6 +41891,13 @@
           },
           "cache": {
             "$ref": "#/components/schemas/CacheHints"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSectionView"
+            },
+            "description": "What the page shows, in this order. When the first one is a hero, its title is the h1 of\nthe page."
           },
           "seo": {
             "$ref": "#/components/schemas/Seo"
@@ -44942,7 +45488,7 @@
       },
       "EmptyReason": {
         "type": "string",
-        "description": "Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones\nare gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not\nstarted or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.\n`incomplete`: a setting that the component needs is not filled in, or what it names is gone.",
+        "description": "Why a section shows nothing. `no_categories`: the shop has no main category, or the chosen ones\nare gone. `no_products`: nothing to sell in this market now. `collection_closed`: it is gone, has not\nstarted or has ended. `picks_too_high`: fewer than two sections stand above the personal picks.\n`incomplete`: a setting that the component needs is not filled in, or what it names is gone.\n`no_text`: nobody has written the text of the page yet.",
         "enum": [
           "no_categories",
           "no_products",
@@ -44950,7 +45496,8 @@
           "collection_closed",
           "no_posts",
           "picks_too_high",
-          "incomplete"
+          "incomplete",
+          "no_text"
         ]
       },
       "EmptySection": {
@@ -47574,7 +48121,7 @@
             }
           }
         ],
-        "description": "One section of the home page. The hero is always the first one."
+        "description": "One section of the home page or of a content page. A hero is always the first one."
       },
       "HomeSectionContent": {
         "oneOf": [
@@ -47772,6 +48319,28 @@
                 "type": "string",
                 "enum": [
                   "text_picture"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The own text of a content page.",
+            "required": [
+              "blocks",
+              "type"
+            ],
+            "properties": {
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BlockView"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "page_text"
                 ]
               }
             }
@@ -48013,6 +48582,34 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The text of a content page. At most 1 section, and none on the home page.",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "blocks": {
+                "type": "object",
+                "description": "By language.",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Block"
+                  }
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "page_text"
+                ]
+              }
+            }
           }
         ],
         "description": "A heading that is left out is the built-in one. At most 60 characters per language."
@@ -48035,7 +48632,27 @@
             }
           }
         ],
-        "description": "One section of the home page, ready to render. Sections without content are left out."
+        "description": "One section of the home page or a content page, ready to render. Sections without content are left out."
+      },
+      "HomeSummary": {
+        "type": "object",
+        "description": "The home page beside the content pages.",
+        "required": [
+          "unpublished_changes"
+        ],
+        "properties": {
+          "unpublished_changes": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null before the first change."
+          }
+        }
       },
       "HomeText": {
         "type": "object",
@@ -51731,6 +52348,24 @@
         },
         "additionalProperties": false
       },
+      "NewPage": {
+        "type": "object",
+        "required": [
+          "template",
+          "title"
+        ],
+        "properties": {
+          "template": {
+            "$ref": "#/components/schemas/PageTemplate"
+          },
+          "title": {
+            "type": "string",
+            "description": "In the language of the shop's main market. The other languages of the shop get the title of\nthe template; an empty page has only this one.",
+            "example": "O nás"
+          }
+        },
+        "additionalProperties": false
+      },
       "NewPlan": {
         "type": "object",
         "required": [
@@ -53432,6 +54067,107 @@
         },
         "additionalProperties": false
       },
+      "PageDraft": {
+        "type": "object",
+        "description": "The unpublished sections of a content page.",
+        "required": [
+          "id",
+          "live_changed",
+          "sections"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Names this save when it is published."
+          },
+          "live_changed": {
+            "type": "boolean",
+            "description": "The live sections were changed after this save; publishing the draft takes that change back."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            }
+          }
+        }
+      },
+      "PageEditor": {
+        "type": "object",
+        "description": "What the editor of a content page starts from.",
+        "required": [
+          "revision",
+          "sections",
+          "supported_sections",
+          "components",
+          "missing_translations",
+          "empty_sections",
+          "standard"
+        ],
+        "properties": {
+          "changed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The e-mail of who changed the sections last; null before the first change and for people\nwho left the team."
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "description": "The components of the live theme."
+          },
+          "draft": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "empty_sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmptySection"
+            },
+            "description": "Of the draft, else of the live sections, for every market with a domain."
+          },
+          "missing_translations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingTranslation"
+            },
+            "description": "Of the draft, else of the live sections."
+          },
+          "revision": {
+            "$ref": "#/components/schemas/HomeRevision",
+            "description": "Send it with a save; after the save, `draft` is the id it returned."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "The live sections. A page that was never edited here has only its text."
+          },
+          "standard": {
+            "$ref": "#/components/schemas/HeroCopy",
+            "description": "What a hero without texts of its own shows, in every language of the shop's markets."
+          },
+          "supported_sections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The section types the live theme shows. Without `page_text` it shows the text of the page\nand no other section."
+          }
+        }
+      },
       "PageInput": {
         "type": "object",
         "description": "A page document as written by `POST /pages` and `PUT /pages/{id}`.",
@@ -53497,9 +54233,13 @@
       "PageList": {
         "type": "object",
         "required": [
+          "home",
           "items"
         ],
         "properties": {
+          "home": {
+            "$ref": "#/components/schemas/HomeSummary"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -53514,6 +54254,33 @@
             "format": "uuid"
           }
         }
+      },
+      "PageSections": {
+        "type": "object",
+        "required": [
+          "sections"
+        ],
+        "properties": {
+          "revision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HomeRevision",
+                "description": "The page the editor has read or saved last; if the shop has another one by now, nothing is\nsaved. Left out = no check."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "In their order, at most 12. A hero can only be the first one."
+          }
+        },
+        "additionalProperties": false
       },
       "PageStatus": {
         "type": "string",
@@ -53530,7 +54297,8 @@
           "status",
           "title",
           "slug",
-          "updated_at"
+          "updated_at",
+          "unpublished_changes"
         ],
         "properties": {
           "id": {
@@ -53568,11 +54336,24 @@
             "$ref": "#/components/schemas/BTreeMap",
             "description": "locale -> title"
           },
+          "unpublished_changes": {
+            "type": "boolean",
+            "description": "Its sections have a draft that shoppers do not see yet."
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time"
           }
         }
+      },
+      "PageTemplate": {
+        "type": "string",
+        "enum": [
+          "empty",
+          "about",
+          "contact",
+          "landing"
+        ]
       },
       "PageTranslation": {
         "type": "object",
@@ -53619,6 +54400,57 @@
           }
         },
         "additionalProperties": false
+      },
+      "PageVersion": {
+        "type": "object",
+        "description": "A published version of the sections of a content page; the newest is live.",
+        "required": [
+          "id",
+          "number",
+          "sections",
+          "published_at"
+        ],
+        "properties": {
+          "author_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for the page before its first change and for people who left the team."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            }
+          }
+        }
+      },
+      "PageVersionList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageVersion"
+            }
+          }
+        }
       },
       "Pagination": {
         "type": "object",
@@ -56360,6 +57192,28 @@
         },
         "additionalProperties": false
       },
+      "PublishPage": {
+        "type": "object",
+        "properties": {
+          "draft": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The `id` of the saved draft; null when the page has none."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When shoppers start to see the page. Left out = now, or the date the page already has."
+          }
+        },
+        "additionalProperties": false
+      },
       "PublishedChange": {
         "type": "object",
         "description": "The versions one change made live.",
@@ -57823,6 +58677,7 @@
           "checks",
           "screenshots",
           "lost_sections",
+          "lost_on_pages",
           "lost_components",
           "left_out"
         ],
@@ -57841,6 +58696,13 @@
               "$ref": "#/components/schemas/Component"
             },
             "description": "The components among them, from the live theme."
+          },
+          "lost_on_pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSection"
+            },
+            "description": "The sections of published content pages that shoppers would no longer see."
           },
           "lost_sections": {
             "type": "array",

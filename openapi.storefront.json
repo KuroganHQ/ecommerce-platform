@@ -10828,6 +10828,7 @@
         "type": "object",
         "required": [
           "title",
+          "sections",
           "blocks",
           "breadcrumbs",
           "seo",
@@ -10838,7 +10839,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BlockView"
-            }
+            },
+            "description": "The text of `sections`, for themes written before them."
           },
           "breadcrumbs": {
             "type": "array",
@@ -10848,6 +10850,13 @@
           },
           "cache": {
             "$ref": "#/components/schemas/CacheHints"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeSectionView"
+            },
+            "description": "What the page shows, in this order. When the first one is a hero, its title is the h1 of\nthe page."
           },
           "seo": {
             "$ref": "#/components/schemas/Seo"
@@ -12180,6 +12189,28 @@
           },
           {
             "type": "object",
+            "description": "The own text of a content page.",
+            "required": [
+              "blocks",
+              "type"
+            ],
+            "properties": {
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BlockView"
+                }
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "page_text"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Drawn by `src/sections/custom/<component>.astro`.",
             "required": [
               "component",
@@ -12226,7 +12257,7 @@
             }
           }
         ],
-        "description": "One section of the home page, ready to render. Sections without content are left out."
+        "description": "One section of the home page or a content page, ready to render. Sections without content are left out."
       },
       "IdentifyCallback": {
         "type": "object",
