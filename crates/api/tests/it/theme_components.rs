@@ -1,6 +1,3 @@
-//! The ready-made components in shops with a theme of their own (SHOP-296): a new version adds
-//! the ones the shop lacks and touches nothing else.
-
 use axum::http::StatusCode;
 use commerce::themes::archive::Source;
 use serde_json::{Value, json};

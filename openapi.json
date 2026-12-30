@@ -22457,8 +22457,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -22479,6 +22479,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:read"
+            ]
           }
         ]
       }
@@ -22990,8 +22995,8 @@
           {
             "name": "X-Tenant-Id",
             "in": "header",
-            "description": "The tenant to act in; the caller must be a member.",
-            "required": true,
+            "description": "The shop to act in. Staff send it and must be a member. An API key does not need it: the key belongs to one shop.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -23022,6 +23027,11 @@
         "security": [
           {
             "staff_jwt": []
+          },
+          {
+            "api_key": [
+              "themes:write"
+            ]
           }
         ]
       }

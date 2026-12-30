@@ -1,6 +1,3 @@
-//! The ready-made components (SHOP-296). A shop on the default theme has them all; a theme of
-//! the shop's own gets the ones it lacks as a new version of what is live.
-
 use std::collections::BTreeSet;
 
 use platform::Error;
@@ -10,7 +7,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::revisions::{
-    Change, RevisionSummary, Version, active_id, create, default_source, newest_made_from,
+    Change, RevisionSummary, Version, active_id, create, default_source, newest_unpublished_from,
     revision_source, shows,
 };
 use super::{DEFAULT_THEME, active_origin};
@@ -54,7 +51,7 @@ pub async fn component_library(tx: &mut TenantTx) -> Result<ComponentLibrary, Er
         ready_made,
         version: match active_id(tx).await? {
             Some(live) if !library.is_empty() => {
-                newest_made_from(tx, live, Change::Components).await?
+                newest_unpublished_from(tx, live, Change::Components).await?
             }
             _ => None,
         },
@@ -62,8 +59,6 @@ pub async fn component_library(tx: &mut TenantTx) -> Result<ComponentLibrary, Er
     })
 }
 
-/// A new version of the live theme with the ready-made components whose files it lacks. A file
-/// that the shop has is never replaced.
 pub async fn add_components(
     tx: &mut TenantTx,
     storage: &Storage,

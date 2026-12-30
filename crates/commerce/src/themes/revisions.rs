@@ -281,8 +281,7 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<RevisionSummary>, Error> {
         .map_err(Error::from)
 }
 
-/// The newest usable `change` revision made from `parent` that was not published yet.
-pub(super) async fn newest_made_from(
+pub(super) async fn newest_unpublished_from(
     tx: &mut TenantTx,
     parent: Uuid,
     change: Change,
