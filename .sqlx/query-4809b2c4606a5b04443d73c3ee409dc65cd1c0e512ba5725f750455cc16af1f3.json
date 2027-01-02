@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO markets (tenant_id, code, name, country_codes, currency, default_locale, locales, is_default)\n         VALUES ($1, 'cz', 'Česko', '{CZ}', 'CZK', 'cs', '{cs}', true)\n         RETURNING id",
+  "query": "SELECT id FROM subscribers WHERE email = $1",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "markets",
+            "table": "subscribers",
             "name": "id"
           }
         }
@@ -17,12 +17,12 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "7cf7897c93bddaf44e57cbf29d99330c50a8a80998e908c84227e66c49078c7d"
+  "hash": "4809b2c4606a5b04443d73c3ee409dc65cd1c0e512ba5725f750455cc16af1f3"
 }

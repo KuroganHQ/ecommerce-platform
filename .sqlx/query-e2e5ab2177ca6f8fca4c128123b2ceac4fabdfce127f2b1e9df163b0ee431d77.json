@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO archived_orders (id, tenant_id, number, placed_at, email, customer_id, name,\n                                          phone, currency, total_minor, status_label, address,\n                                          lines, details)\n             VALUES ($1, $2, $3, $4, $5, coalesce($6, (SELECT id FROM customers WHERE email = $5)),\n                     $7, $8, $9, $10, $11, $12, $13, $14)\n             ON CONFLICT (id) DO UPDATE SET\n                 placed_at = EXCLUDED.placed_at, email = EXCLUDED.email,\n                 customer_id = EXCLUDED.customer_id, name = EXCLUDED.name,\n                 phone = EXCLUDED.phone, currency = EXCLUDED.currency,\n                 total_minor = EXCLUDED.total_minor, status_label = EXCLUDED.status_label,\n                 address = EXCLUDED.address, lines = EXCLUDED.lines, details = EXCLUDED.details,\n                 updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e2e5ab2177ca6f8fca4c128123b2ceac4fabdfce127f2b1e9df163b0ee431d77"
+}

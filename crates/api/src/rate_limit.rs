@@ -47,6 +47,11 @@ impl StorefrontLimiter {
         Self::with(Quota::per_minute(PER_MINUTE))
     }
 
+    pub fn store_addresses() -> Self {
+        const PER_MINUTE: NonZeroU32 = NonZeroU32::new(30).expect("not zero");
+        Self::with(Quota::per_minute(PER_MINUTE))
+    }
+
     pub fn api_keys() -> Self {
         Self::new(10, 50)
     }

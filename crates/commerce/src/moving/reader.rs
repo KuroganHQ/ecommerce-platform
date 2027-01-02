@@ -2,10 +2,11 @@
 //! stopped worker goes on where it was.
 
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use super::record::{At, Note, Record};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Platform {
     Shoptet,
@@ -13,8 +14,26 @@ pub enum Platform {
     Woocommerce,
 }
 
+impl Platform {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Shoptet => "shoptet",
+            Self::Shopify => "shopify",
+            Self::Woocommerce => "woocommerce",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::Shoptet, Self::Shopify, Self::Woocommerce]
+            .into_iter()
+            .find(|p| p.as_str() == s)
+    }
+}
+
 /// What a merchant can choose to move, in the order it is read and written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Part {
     Categories,
@@ -27,6 +46,40 @@ pub enum Part {
     Coupons,
     Reviews,
     Redirects,
+}
+
+impl Part {
+    pub const ALL: [Self; 10] = [
+        Self::Categories,
+        Self::Products,
+        Self::Customers,
+        Self::Marketing,
+        Self::Orders,
+        Self::Pages,
+        Self::Menus,
+        Self::Coupons,
+        Self::Reviews,
+        Self::Redirects,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Categories => "categories",
+            Self::Products => "products",
+            Self::Customers => "customers",
+            Self::Marketing => "marketing",
+            Self::Orders => "orders",
+            Self::Pages => "pages",
+            Self::Menus => "menus",
+            Self::Coupons => "coupons",
+            Self::Reviews => "reviews",
+            Self::Redirects => "redirects",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.as_str() == s)
+    }
 }
 
 /// Where a part goes on. The reader alone gives `after` a meaning: a page, a cursor, a line.

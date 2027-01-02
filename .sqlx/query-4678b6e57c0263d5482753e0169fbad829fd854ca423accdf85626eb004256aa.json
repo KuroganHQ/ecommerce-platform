@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM move_pictures p JOIN assets a ON a.id = p.asset_id\n           WHERE p.move_id = $1 AND a.status = 'processing'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4678b6e57c0263d5482753e0169fbad829fd854ca423accdf85626eb004256aa"
+}

@@ -2826,6 +2826,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Moves of a whole shop, newest first; an open one is the first. */
+        get: operations["list_moves"];
+        put?: never;
+        /** Opens a move from an old shop. One is open at a time. Honors `Idempotency-Key`. */
+        post: operations["create_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/moves/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_move"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/moves/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stores the keys of a connection or the permanent links of files, sealed. No answer ever holds
+         *     them. They are deleted when the move ends, at the latest after 30 days.
+         */
+        put: operations["set_move_access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/moves/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ends an open move and deletes its keys and files. What it wrote stays. */
+        post: operations["cancel_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/moves/{id}/files/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Where to upload a file of the old shop (`products`, `orders`, ...). Replaces an earlier one. */
+        post: operations["upload_move_file"];
+        delete: operations["remove_move_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/moves/{id}/files/{kind}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recognizes the columns of an uploaded file; `columns` matches those that were not. */
+        post: operations["check_move_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/moves/{id}/pictures/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tries the pictures again that could not be copied. */
+        post: operations["retry_move_pictures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/moves/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reads the old shop in the background. Nothing in this shop changes; the report says what
+         *     writing will do.
+         */
+        post: operations["read_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/moves/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Goes on with a move that stopped, where it stopped. */
+        post: operations["resume_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/moves/{id}/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Writes what was read, in the background. No email, webhook, flow or invoice comes of it. */
+        post: operations["write_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/my-apps": {
         parameters: {
             query?: never;
@@ -4626,6 +4802,27 @@ export interface paths {
          *     `SELF_SIGNUP=1`.
          */
         post: operations["create_store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/stores/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a new shop can take an address. Only for a signed-in user without a shop
+         *     (`409 store_limit_reached`), rate-limited per user (`429 rate_limited`). `404` unless
+         *     `SELF_SIGNUP=1`.
+         */
+        get: operations["store_address"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7721,6 +7918,13 @@ export interface components {
              */
             fields: components["schemas"]["FieldRef"][];
         };
+        /** @description Keys of a connection, or the permanent link of each file. Never shown again. */
+        Access: {
+            /** @description An empty value forgets one. */
+            values: {
+                [key: string]: string;
+            };
+        };
         AccessRequest: {
             email: string;
         };
@@ -8024,7 +8228,7 @@ export interface components {
             score: number;
         };
         /** @enum {string} */
-        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "ThemeCode" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Ecomail" | "Heureka" | "Webhooks" | "Apps" | "Developers" | "ShopImport" | "DataImport" | "AiSettings";
+        AiAdminPage: "Home" | "Dashboard" | "Insights" | "SearchConsole" | "Orders" | "Withdrawals" | "PaymentExceptions" | "BankTransactions" | "ArchivedOrders" | "Products" | "Categories" | "Collections" | "Inventory" | "Parameters" | "Customers" | "Segments" | "Subscribers" | "Campaigns" | "Flows" | "Reviews" | "Sales" | "Coupons" | "PriceLists" | "Theme" | "Look" | "ThemeCode" | "HomePage" | "ContentPages" | "Blog" | "Menus" | "Redirects" | "SearchSynonyms" | "Recommendations" | "CustomerSignIn" | "ShoppingAssistants" | "Experiments" | "Brand" | "Markets" | "Domains" | "CheckoutOrigins" | "Legal" | "PaymentMethods" | "Tax" | "ShippingMethods" | "Carriers" | "Emails" | "EmailBranding" | "StaffEmails" | "Staff" | "Billing" | "AuditLog" | "Privacy" | "Feeds" | "AdTracking" | "Ecomail" | "Heureka" | "Webhooks" | "Apps" | "Developers" | "ShopMove" | "ShopImport" | "DataImport" | "AiSettings";
         AiChatContext: {
             page: components["schemas"]["AiAdminPage"];
             record?: components["schemas"]["AiChatRecord"] | null;
@@ -8482,6 +8686,12 @@ export interface components {
             currency: string;
             /** Format: uuid */
             customer_id?: string | null;
+            /**
+             * @description Of an order that came with a move: `{number, shipping: {name, amount_minor}, payment,
+             *     discount_minor, tax_minor, refunds: [{at, amount_minor, reason}], billing, delivery,
+             *     note}`. `number` is the one the customer knows when `number` here was taken.
+             */
+            details?: Record<string, never> | null;
             email: string;
             /** Format: uuid */
             id: string;
@@ -8739,7 +8949,7 @@ export interface components {
         AuditArea: "orders" | "products" | "customers" | "marketing" | "discounts" | "store" | "analytics" | "settings" | "team" | "data" | "assistant";
         AuditEntry: {
             /** @enum {string} */
-            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "theme.github_connected" | "theme.github_disconnected" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "page.published" | "page.restored" | "page.taken_down" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "api_key.created" | "api_key.revoked" | "app.registered" | "app.updated" | "app.submitted" | "app.secret_replaced" | "app.listed" | "app.returned" | "app.suspended" | "app.allowed_again" | "app.installed" | "app.reconnected" | "app.uninstalled" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
+            action: "order.address_changed" | "order.cancelled" | "order.change_dropped" | "order.change_expired" | "order.change_waiting" | "order.cod_collected" | "order.cod_delivered" | "order.cod_remitted" | "order.created" | "order.exception_resolved" | "order.exported" | "order.items_changed" | "refund.created" | "withdrawal.goods_received" | "withdrawal.exported" | "cod_report.imported" | "bank_statement.imported" | "bank_transaction.assigned" | "bank_transaction.resolved" | "bank_transaction.exported" | "payment_exception.exported" | "archived_order.exported" | "invoice.exported" | "product.created" | "product.updated" | "product.deleted" | "product.exported" | "category.created" | "category.updated" | "category.moved" | "category.deleted" | "collection.created" | "collection.updated" | "collection.deleted" | "parameter.created" | "parameter.updated" | "parameter.deleted" | "inventory.adjusted" | "inventory.settings_updated" | "inventory.exported" | "asset.created" | "asset.completed" | "asset.imported" | "asset.retried" | "asset.deleted" | "customer.exported" | "segment.create" | "segment.update" | "segment.delete" | "subscriber.unsubscribe" | "subscriber.export" | "privacy.accessed" | "privacy.erased" | "campaign.create" | "campaign.update" | "campaign.delete" | "campaign.schedule" | "campaign.cancel" | "campaign.test_send" | "flows.configured" | "flows.run_cancelled" | "review.moderated" | "review.exported" | "review.replied" | "review.reply_removed" | "coupon.created" | "coupon.exported" | "coupon.updated" | "coupon.deleted" | "sale.created" | "sale.exported" | "sale.updated" | "sale.deleted" | "price_list.created" | "price_list.updated" | "variant_prices.upserted" | "variant_price.deleted" | "theme.published" | "theme.rolled_back" | "theme.revision_created" | "theme.github_connected" | "theme.github_disconnected" | "look.published" | "look.restored" | "theme.ai_run_started" | "theme.ai_run_accepted" | "theme.ai_run_cancelled" | "theme.ai_run_discarded" | "page.created" | "page.updated" | "page.deleted" | "page.published" | "page.restored" | "page.taken_down" | "menu.saved" | "menu.deleted" | "home.published" | "home.restored" | "redirect.created" | "redirect.updated" | "redirect.deleted" | "search.synonyms_updated" | "search.rebuild_requested" | "recommendations.settings_updated" | "experiment.created" | "experiment.started" | "experiment.stopped" | "experiment.promoted" | "insight.dismissed" | "insight.reopened" | "tenant.created" | "market.created" | "market.updated" | "domain.added" | "domain.verified" | "domain.made_main" | "domain.removed" | "checkout_origin.history_recorded" | "checkout_origin.mode_switched" | "storefront_token.rotated" | "legal_entity.updated" | "tax_profile.updated" | "payment_method.configured" | "bank_account.configured" | "stripe_account.created" | "stripe_account.updated" | "shipping_method.created" | "shipping_method.updated" | "shipping_method.deleted" | "shipping_method.counter_recording_confirmed" | "dispatch_calendar.updated" | "carrier_account.updated" | "carrier_account.removed" | "carrier_account.switched_on" | "carrier_account.switched_off" | "brand.name_updated" | "assistant_access.updated" | "google_sign_in.updated" | "email_branding.update" | "email_text.update" | "email_suppression.add" | "email_suppression.remove" | "ad_platform.updated" | "ecomail.updated" | "ecomail.removed" | "ecomail.done_by_hand" | "heureka_account.updated" | "search_console.connected" | "search_console.disconnected" | "webhook.created" | "webhook.updated" | "webhook.deleted" | "webhook.secret_rotated" | "webhook.redelivered" | "api_key.created" | "api_key.revoked" | "app.registered" | "app.updated" | "app.submitted" | "app.secret_replaced" | "app.listed" | "app.returned" | "app.suspended" | "app.allowed_again" | "app.installed" | "app.reconnected" | "app.uninstalled" | "staff.invited" | "staff.role_changed" | "staff.removed" | "staff.emails_changed" | "staff.low_stock_limit_changed" | "import.created" | "import.analyze" | "import.apply" | "import.brand_applied" | "data_import.created" | "data_import.analyze" | "data_import.apply" | "shop_move.created" | "shop_move.access_changed" | "shop_move.read" | "shop_move.write" | "shop_move.resumed" | "shop_move.cancelled" | "shop_move.pictures_retried" | "shop_move.done" | "data_export.created" | "activity.exported" | "email.exported" | "data_export.downloaded" | "ai.proposal.accepted" | "ai.bulk_plan.confirmed" | "ai.bulk_plan.applied" | "ai.settings_updated" | "ai.glossary.updated" | "ai.quota.set";
             /** @description Better Auth user id, `key:<id>` for an API key, or `platform` for superadmin operations. */
             actor: string;
             /** @description Absent for the platform, automatic changes, API keys and people who left the team. */
@@ -11150,6 +11360,16 @@ export interface components {
             path: string;
             text?: string | null;
         };
+        FileCheck: {
+            /** @description Columns matched by hand: our field to the file's column. */
+            columns?: {
+                [key: string]: string;
+            };
+        };
+        FileUpload: {
+            /** @description PUT the file here with exactly these headers, then `check` it. */
+            upload: components["schemas"]["UploadTarget"];
+        };
         FillInput: {
             /** @description `seen` of the outcome the shopper has read. */
             seen: string;
@@ -11160,6 +11380,7 @@ export interface components {
             gap?: components["schemas"]["StepGap"] | null;
             kind: components["schemas"]["StepKind"];
             market?: components["schemas"]["StepMarket"] | null;
+            moving_from?: components["schemas"]["MovingFrom"] | null;
             need: components["schemas"]["StepNeed"];
             /**
              * Format: uuid
@@ -11269,6 +11490,8 @@ export interface components {
             /** @description Its subject and why it failed; only for owners and admins, like that log. */
             subject?: string | null;
         };
+        /** @enum {string} */
+        Format: "csv" | "xml";
         FoundPoints: {
             /** @description No point has the postcode asked for; these are the nearest ones. */
             nearby: boolean;
@@ -11578,6 +11801,16 @@ export interface components {
             asset_id: string;
             /** @description Only decoration, without a description. */
             decorative?: boolean;
+        };
+        /** @description What a new shop starts with in the country of its business. */
+        HomeMarket: {
+            /** @description ISO 3166-1 alpha-2. */
+            country: string;
+            currency: components["schemas"]["Currency"];
+            /** @description The language of the shop's texts: the country's own where we have templates in it. */
+            locale: string;
+            /** @description The market's name, as the country calls itself. */
+            name: string;
         };
         HomePage: {
             cache: components["schemas"]["CacheHints"];
@@ -12810,6 +13043,76 @@ export interface components {
             /** @example 1 290,00 Kč */
             formatted: string;
         };
+        Move: {
+            /** @description Names of the keys or links that are stored. */
+            access: string[];
+            /** @description The old shop, as it is known from the first run on. */
+            address: string;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            /** @description Stable snake_case, in the words of the admin there. */
+            error?: string | null;
+            error_detail?: string | null;
+            /** @description `reading` or `writing`: what `resume` goes on with. */
+            failed_step?: string | null;
+            files: {
+                [key: string]: components["schemas"]["MoveFile"];
+            };
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            market_id: string;
+            /** @description Chosen parts; empty = all. */
+            parts: components["schemas"]["Part"][];
+            pictures: components["schemas"]["PictureCount"];
+            platform: components["schemas"]["Platform"];
+            /**
+             * Format: date-time
+             * @description When the old shop was last read from the beginning.
+             */
+            read_at?: string | null;
+            /** @description What reading found and writing will do. */
+            report: components["schemas"]["Report"];
+            /** @description What writing did. */
+            result: components["schemas"]["Report"];
+            status: components["schemas"]["MoveStatus"];
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * Format: date-time
+             * @description The old shop asked us to wait until then.
+             */
+            waiting_until?: string | null;
+            way: components["schemas"]["Way"];
+        };
+        /** @description A file given to a move and what was recognized in it. */
+        MoveFile: {
+            /** @description Uploaded (or downloaded) and looked at. */
+            checked: boolean;
+            /** @description Recognized or chosen columns. */
+            columns: components["schemas"]["BTreeMap"];
+            delimiter: string;
+            /** @description `UTF-8` or `windows-1250`. */
+            encoding: string;
+            format: components["schemas"]["Format"];
+            /** @description The columns of the file, to match by hand what was not recognized. */
+            headers: string[];
+            /** @description Required fields without a column. The run does not start before each has one. */
+            missing: string[];
+            /** @description As the merchant's computer names it; absent for a file behind a link. */
+            name?: string | null;
+            /** Format: int64 */
+            size: number;
+        };
+        MoveList: {
+            /** @description Newest first, at most 20; an open one is the first. */
+            items: components["schemas"]["Move"][];
+        };
+        /** @enum {string} */
+        MoveStatus: "collecting" | "reading" | "ready" | "writing" | "done" | "failed" | "cancelled";
         Movement: {
             actor: string;
             /** Format: date-time */
@@ -12839,6 +13142,11 @@ export interface components {
             /** Format: uuid */
             next_cursor?: string | null;
         };
+        /**
+         * @description Where a merchant with a running shop comes from.
+         * @enum {string}
+         */
+        MovingFrom: "shopify" | "shoptet" | "woocommerce" | "other";
         /** @description An app of this shop, for its developer. */
         MyApp: {
             /**
@@ -12932,6 +13240,14 @@ export interface components {
             /** @description `^[a-z0-9][a-z0-9_-]{0,63}$`; a name used before gets its next version. */
             name: string;
         };
+        NewFile: {
+            name: string;
+            /**
+             * Format: int64
+             * @description At most 100 MB.
+             */
+            size: number;
+        };
         NewImport: {
             /** @description Publish new products right away instead of creating drafts (the default, A28). */
             activate?: boolean;
@@ -13016,6 +13332,20 @@ export interface components {
             name: string;
             tax_mode?: components["schemas"]["TaxMode"];
         };
+        NewMove: {
+            /**
+             * @description The old shop's address as a person types it: `www.example.cz`.
+             * @example www.example.cz
+             */
+            address: string;
+            /**
+             * Format: uuid
+             * @description Its language and currency hold for what the old shop leaves unsaid.
+             */
+            market_id: string;
+            platform: components["schemas"]["Platform"];
+            way: components["schemas"]["Way"];
+        };
         NewPage: {
             template: components["schemas"]["PageTemplate"];
             /**
@@ -13092,6 +13422,13 @@ export interface components {
             products?: string[];
         };
         NewStore: {
+            /**
+             * @description The country of the business, one of `countries` in `GET /signup`. Its market, currency,
+             *     price list and language are the ones the shop starts with.
+             * @example CZ
+             */
+            country: string;
+            moving_from?: components["schemas"]["MovingFrom"] | null;
             name: string;
             /** @description The store's subdomain: 1-63 lowercase letters, digits or single inner hyphens. */
             slug: string;
@@ -13151,6 +13488,22 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "stripe_simulator";
+        };
+        /** @description Something left out or assumed, for the report. */
+        Note: {
+            /** @description Where a person finds it in the old shop: a file and line, a product's name, a number. */
+            at: string;
+            /** @description Stable snake_case; the admin translates it. */
+            code: string;
+            field?: string | null;
+        };
+        NoteCount: {
+            /** @description Stable snake_case, in the words of the admin there. */
+            code: string;
+            /** Format: int32 */
+            count: number;
+            /** @description Where: a product's name, a number, a file and line. */
+            examples: string[];
         };
         NoteInput: {
             /** @description What was done (e.g. "refunded to the customer's account"), 1-500 characters. */
@@ -13819,6 +14172,80 @@ export interface components {
         };
         /** @enum {string} */
         ParcelSize: "A" | "B" | "C";
+        /**
+         * @description What a merchant can choose to move, in the order it is read and written.
+         * @enum {string}
+         */
+        Part: "categories" | "products" | "customers" | "marketing" | "orders" | "pages" | "menus" | "coupons" | "reviews" | "redirects";
+        PartReport: {
+            /**
+             * Format: int32
+             * @description Products that will be (were) published.
+             */
+            active: number;
+            /**
+             * Format: int32
+             * @description Exists here already, by its codes, e-mail or address, and keeps what it has here.
+             */
+            adopted: number;
+            /** @description Everything was read. */
+            complete: boolean;
+            /**
+             * Format: int32
+             * @description Will be (was) created here.
+             */
+            created: number;
+            error?: components["schemas"]["Note"] | null;
+            /** @description Names of the first ones. */
+            examples: string[];
+            /**
+             * Format: date-time
+             * @description Orders: placed between.
+             */
+            from?: string | null;
+            /**
+             * Format: int32
+             * @description Came with an earlier run: only price, stock or the archive may change.
+             */
+            known: number;
+            /**
+             * Format: int32
+             * @description Stays behind.
+             */
+            left_out: number;
+            notes: components["schemas"]["NoteCount"][];
+            part: components["schemas"]["Part"];
+            /**
+             * Format: int32
+             * @description Pictures to copy.
+             */
+            pictures: number;
+            /**
+             * Format: int32
+             * @description Read so far.
+             */
+            read: number;
+            /** @description Orders: the sum of their totals per currency, in minor units. */
+            sums: {
+                [key: string]: number;
+            };
+            /** Format: date-time */
+            to?: string | null;
+            /**
+             * Format: int64
+             * @description How many there are, when the old shop says so.
+             */
+            total?: number | null;
+            /**
+             * Format: int32
+             * @description Changed by this run.
+             */
+            updated: number;
+        };
+        Parts: {
+            /** @description What to move; absent = everything the files or the key give. */
+            parts?: components["schemas"]["Part"][] | null;
+        };
         PasswordChange: {
             /** @description Required unless the session signed in with an email link within the last 10 minutes. */
             current_password?: string | null;
@@ -13991,6 +14418,21 @@ export interface components {
             takes_cash?: boolean | null;
             zip: string;
         };
+        PictureCount: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            failed: number;
+            /** @description Addresses of the first ones that could not be copied. */
+            failed_examples: string[];
+            /**
+             * Format: int64
+             * @description Copied; the sizes for the shop are being made.
+             */
+            processing: number;
+            /** Format: int64 */
+            waiting: number;
+        };
         PlaceOrderInput: {
             /** @description Terms and conditions (required). */
             accept_terms: boolean;
@@ -14061,6 +14503,8 @@ export interface components {
             /** Format: int32 */
             quantity: number;
         };
+        /** @enum {string} */
+        Platform: "shoptet" | "shopify" | "woocommerce";
         PlatformApp: {
             /** @description The shop that registered the app. */
             home_shop: string;
@@ -14946,6 +15390,9 @@ export interface components {
             shop_locale?: string | null;
             subject: string;
             text: string;
+        };
+        Report: {
+            parts: components["schemas"]["PartReport"][];
         };
         /** @enum {string} */
         ResolveAction: "accept" | "assign" | "dismiss";
@@ -15916,7 +16363,11 @@ export interface components {
             email: string;
         };
         SignupStatus: {
+            /** @description Where a shop can start, and the currency and language it gets there. */
+            countries: components["schemas"]["HomeMarket"][];
             enabled: boolean;
+            /** @description A new shop lives at `<slug>.<shop_domain>`. */
+            shop_domain: string;
         };
         SimulateAccountInput: {
             /**
@@ -16104,7 +16555,7 @@ export interface components {
          * @description The first thing a step still lacks.
          * @enum {string}
          */
-        StepGap: "price_list" | "product" | "product_draft" | "product_not_for_sale" | "manufacturer" | "payment" | "payment_test_only" | "cash_without_delivery" | "delivery" | "carrier_off" | "delivery_elsewhere" | "delivery_too_heavy" | "company" | "tax" | "legal_pages" | "legal_pages_draft" | "logo" | "look" | "domain" | "domain_waiting" | "test_order";
+        StepGap: "price_list" | "product" | "bring_products" | "product_draft" | "product_not_for_sale" | "manufacturer" | "payment" | "payment_test_only" | "cash_without_delivery" | "delivery" | "carrier_off" | "delivery_elsewhere" | "delivery_too_heavy" | "company" | "tax" | "legal_pages" | "legal_pages_draft" | "logo" | "look" | "domain" | "domain_waiting" | "test_order";
         /** @enum {string} */
         StepKind: "product" | "payment" | "delivery" | "company" | "legal_pages" | "brand" | "domain" | "test_order";
         StepMarket: {
@@ -16123,6 +16574,9 @@ export interface components {
         StockState: "in_stock" | "low_stock" | "backorder" | "out_of_stock";
         /** @enum {string} */
         StopReason: "manual" | "promoted" | "srm" | "harm" | "max_duration";
+        StoreAddress: {
+            free: boolean;
+        };
         /** @description The unpublished home page. */
         StoredDraft: {
             hero: components["schemas"]["HomeHero"];
@@ -16962,6 +17416,8 @@ export interface components {
         WatchStatus: {
             status: string;
         };
+        /** @enum {string} */
+        Way: "connection" | "files";
         WeightTier: {
             /** Format: int64 */
             price_minor: number;
@@ -24742,6 +25198,491 @@ export interface operations {
             };
         };
     };
+    list_moves: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoveList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+                /** @description 1-255 visible ASCII characters; kept for 24 hours. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMove"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            /** @description move_open */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_address, invalid_way */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_move_access: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Access"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            /** @description move_busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_access, invalid_link */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            /** @description move_ended */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_move_file: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+                /** @example products */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFile"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileUpload"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description move_busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description file_too_large, invalid_filename */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_move_file: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+                /** @example products */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description move_busy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_move_file: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+                /** @example products */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileCheck"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description move_busy, upload_missing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description file_is_spreadsheet, file_is_web_page, file_must_be_csv, file_is_empty, file_has_no_header, file_too_large */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    retry_move_pictures: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Parts"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            /** @description move_busy, nothing_to_read, columns_missing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resume_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            /** @description move_not_failed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    write_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Move"];
+                };
+            };
+            /** @description move_not_ready, no_price_fits */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_my_apps: {
         parameters: {
             query?: never;
@@ -30437,7 +31378,81 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description invalid_slug | reserved_slug | invalid_name | unsupported_country */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    store_address: {
+        parameters: {
+            query: {
+                /** @description The subdomain the shop would get. */
+                slug: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreAddress"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description store_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_slug | reserved_slug */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

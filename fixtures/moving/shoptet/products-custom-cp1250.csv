@@ -1,0 +1,4 @@
+guid;code;pairCode;name;shortDescription;description;manufacturer;ean;defaultImage;image;image2;imageDesc;defaultCategory;categoryText;variant:Barva;filteringProperty:Materiál;weight;stock;stock:Praha;price;standardPrice;actionPrice;actionFrom;actionUntil;currency;includingVat;percentVat;productVisibility;seoTitle;metaDescription
+11111111-1111-4111-8111-111111111101;$0006-B;MUG;Glazovaný hrnek;Hrnek 300 ml;"<p>Ruènì glazovaný hrnek.</p>
+<p>Modrý nebo bílý.</p>";Juniper Kiln;0850012345677;https://example.com/media/mug-blue.jpg;https://example.com/media/mug-blue.jpg;https://example.com/media/mug-white.jpg;Modrý hrnek;Kuchynì > Hrnky;Dárky;Modrá;Kamenina;0,320;6;6;290,00;329,00;260,00;2027-01-02;2027-01-20;CZK;1;21;visible;Kameninový hrnek;Hrnek s modrou glazurou.
+11111111-1111-4111-8111-111111111101;$0006-W;MUG;Glazovaný hrnek;;;Juniper Kiln;;https://example.com/media/mug-white.jpg;;;;Kuchynì > Hrnky;;Bílá;;0,320;2;2;290,00;;;;;CZK;1;21;visible;;

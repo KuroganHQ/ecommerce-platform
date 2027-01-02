@@ -241,7 +241,7 @@ function Editor(props: { id: string }) {
   const [saveError, setSaveError] = createSignal<{ message: string; part?: EditorPart }>();
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [newCountry, setNewCountry] = createSignal("");
-  const [language, setLanguage] = createSignal<string>(CONTENT_LOCALES[0]);
+  const [pickedLanguage, setLanguage] = createSignal<string>();
   const linked = useLocation().hash.slice(1);
   const [open, setOpen] = createStore<Partial<Record<FoldedPart | "prices", boolean>>>({
     [linked]: true,
@@ -620,6 +620,9 @@ function Editor(props: { id: string }) {
   );
 
   const market = () => markets.data?.items.find((m) => m.is_default);
+  const mainLanguage = () =>
+    CONTENT_LOCALES.find((l) => l === market()?.default_locale) ?? CONTENT_LOCALES[0];
+  const language = () => pickedLanguage() ?? mainLanguage();
   const variantsSold = () => {
     const list = lists().find((l) => l.market_ids.includes(market()?.id ?? ""));
     const variants = product.data?.variants ?? [];
@@ -741,7 +744,7 @@ function Editor(props: { id: string }) {
           value={draft.translations[l].name}
           onChange={(v) => setDraft("translations", l, "name", v)}
           maxLength={300}
-          required={l === "cs"}
+          required={l === mainLanguage()}
         />
       </div>
       <TextField

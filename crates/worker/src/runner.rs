@@ -97,10 +97,20 @@ pub async fn run_background_jobs(
     ai.owner = format!("{}/ai", cfg.owner);
     ai.queues = vec![commerce::ai::alt_text::QUEUE.into()];
     ai.concurrency = 2;
+    let mut moving = cfg.clone();
+    moving.owner = format!("{}/moving", cfg.owner);
+    moving.queues = vec![commerce::moving::QUEUE.into()];
+    moving.concurrency = 2;
+    let mut moving_media = cfg.clone();
+    moving_media.owner = format!("{}/moving-media", cfg.owner);
+    moving_media.queues = vec![commerce::moving::MEDIA_QUEUE.into()];
+    moving_media.concurrency = 1;
     tokio::join!(
         run(db.clone(), handlers.clone(), cfg, shutdown.clone()),
         run(db.clone(), handlers.clone(), media, shutdown.clone()),
-        run(db, handlers, ai, shutdown),
+        run(db.clone(), handlers.clone(), ai, shutdown.clone()),
+        run(db.clone(), handlers.clone(), moving, shutdown.clone()),
+        run(db, handlers, moving_media, shutdown),
     );
 }
 

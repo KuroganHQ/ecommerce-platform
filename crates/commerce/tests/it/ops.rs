@@ -145,6 +145,7 @@ async fn sweeps_stuck_assets_uploads_and_carts(db: PgPool) {
             carts_deleted: 1,
             handoffs_deleted: 1,
             indexes_dropped: 0,
+            moves_ended: 0,
         }
     );
     let (s, error) = status(&runtime, tenant, stuck).await.unwrap();

@@ -33,6 +33,7 @@ use uuid::Uuid;
 
 use crate::audit;
 use crate::markets::invalid;
+use crate::moving;
 
 /// Job kind of the re-encoding step.
 pub const PROCESS_JOB: &str = "media.process";
@@ -460,6 +461,9 @@ pub async fn from_url(
         .and_then(|mut s| s.next_back())
         .map(str::to_owned);
     let mut tx = tenant_tx(db, tenant_id).await?;
+    if source == moving::ORIGIN {
+        moving::mark(&mut tx).await?;
+    }
     let id = match ingest(&mut tx, storage, actor, filename.as_deref(), fetched.bytes).await {
         Ok(asset) => asset.id,
         Err(e @ Error::Validation { .. }) => return Ok(FromUrl::Refused(e.to_string())),
@@ -487,6 +491,9 @@ async fn queue_processing(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     let mut job = NewJob::new(PROCESS_JOB, json!({ "asset_id": id }));
     job.tenant_id = Some(tx.tenant_id());
     job.max_attempts = 5;
+    if moving::marked(tx).await? {
+        job.queue = moving::MEDIA_QUEUE;
+    }
     job.idempotency_key = Some(format!("{PROCESS_JOB}:{id}:{}", crate::id::new_id()));
     queue::enqueue(&mut **tx, &job).await?;
     Ok(())
@@ -611,6 +618,9 @@ async fn store_variants(
 }
 
 async fn record_ready(mut tx: TenantTx, id: Uuid, variants: &[AssetVariant]) -> Result<(), Error> {
+    if moving::brought_picture(&mut tx, id).await? {
+        moving::mark(&mut tx).await?;
+    }
     sqlx::query!(
         "UPDATE assets SET status = 'ready', variants = $2, error = NULL, updated_at = now()
          WHERE id = $1",

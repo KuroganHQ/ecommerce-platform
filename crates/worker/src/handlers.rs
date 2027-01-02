@@ -10,6 +10,7 @@ use commerce::feeds::{export, import};
 use commerce::insights;
 use commerce::marketing::ecomail::{Ecomail, exchange};
 use commerce::media::{self, Processed};
+use commerce::moving::run as moving;
 use commerce::notifications::{self, Step};
 use commerce::payments::tatrapay::questions;
 use commerce::payments::{bank, events, stripe};
@@ -187,6 +188,12 @@ pub fn all(
     );
     let (e1, e2, e3, e4) = (extra.clone(), extra.clone(), extra.clone(), extra);
     let data_import_fetch = e2.fetch.clone();
+    let mover = moving::Worker {
+        storage: storage.clone(),
+        fetch: e2.fetch.clone(),
+        secrets: e2.webhooks.as_ref().map(|w| w.secrets.clone()),
+    };
+    let picture_mover = mover.clone();
     let urls = e4.urls.clone();
     let (urls2, urls3, urls4, urls5) = (urls.clone(), urls.clone(), urls.clone(), urls.clone());
     let (f1, f2, f3, f4) = (wp12.clone(), wp12.clone(), wp12.clone(), wp12.clone());
@@ -220,6 +227,12 @@ pub fn all(
                 data_import_storage.clone(),
                 data_import_fetch.clone(),
             )
+        })
+        .register(moving::JOB, move |ctx, job| {
+            move_step(ctx, job, mover.clone())
+        })
+        .register(moving::PICTURES_JOB, move |ctx, job| {
+            move_pictures(ctx, job, picture_mover.clone())
         })
         .register(data_export::JOB, move |ctx, job| {
             data_export_job(ctx, job, data_export_storage.clone())
@@ -883,6 +896,37 @@ async fn data_import(
         }
         Err(e) => Err(JobError::Retry(e.to_string())),
     }
+}
+
+async fn move_step(ctx: Ctx, job: Job, worker: moving::Worker) -> Result<(), JobError> {
+    let (tenant, id) = tenant_and(&job, "move_id")?;
+    let turn = job.payload["turn"]
+        .as_i64()
+        .and_then(|t| i32::try_from(t).ok())
+        .ok_or_else(|| JobError::Permanent("payload has no turn".into()))?;
+    match moving::step(&ctx.db, &worker, tenant, id, turn).await {
+        Ok(()) => Ok(()),
+        Err(e) if job.attempts >= job.max_attempts => {
+            tracing::error!(%id, turn, error = %e, "a move stopped");
+            moving::fail(&ctx.db, tenant, (id, turn), "unexpected", "")
+                .await
+                .map_err(|e| JobError::Retry(e.to_string()))?;
+            Err(JobError::Permanent(e.to_string()))
+        }
+        Err(e) => Err(JobError::Retry(e.to_string())),
+    }
+}
+
+async fn move_pictures(ctx: Ctx, job: Job, worker: moving::Worker) -> Result<(), JobError> {
+    let (tenant, id) = tenant_and(&job, "move_id")?;
+    let chain = job.payload["chain"]
+        .as_str()
+        .and_then(|v| Uuid::try_parse(v).ok())
+        .ok_or_else(|| JobError::Permanent("payload has no chain".into()))?;
+    let n = job.payload["n"].as_u64().unwrap_or(0);
+    moving::pictures_step(&ctx.db, &worker, tenant, id, (chain, n))
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
 }
 
 /// Deletes the private files of a GDPR erasure (WP13b); retried until every one is gone.

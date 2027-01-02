@@ -190,7 +190,12 @@ fn person(entry: &AuditEntry) -> Words {
         "stripe" => words("Stripe", "Stripe", "Stripe"),
         "payu" => words("PayU", "PayU", "PayU"),
         "github" => words("GitHub", "GitHub", "GitHub"),
-        actor if actor == "seed" || actor.starts_with("system") => {
+        actor
+            if actor == "seed"
+                || ["system", "import:", "move:"]
+                    .iter()
+                    .any(|a| actor.starts_with(a)) =>
+        {
             words("Automaticky", "Automaticky", "Automatic")
         }
         _ => words(
