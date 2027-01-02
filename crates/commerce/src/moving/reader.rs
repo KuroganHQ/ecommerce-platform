@@ -118,6 +118,9 @@ pub enum ReadError {
     /// The file or answer is not what the platform documents.
     #[error("{}: {}", .0.code, .0.at)]
     Invalid(Note),
+    /// Nothing can be read before a person does something: the address, the key.
+    #[error("{}: {}", .0.code, .0.at)]
+    Stop(Note),
     #[error(transparent)]
     Other(#[from] platform::Error),
 }

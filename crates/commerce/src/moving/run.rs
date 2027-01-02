@@ -607,7 +607,11 @@ pub async fn set_access(
     let mut access = opened(Some(secrets), tenant, &r)?;
     let mut files = r.files()?;
     for (name, value) in &input.values {
-        let known = if files_way {
+        let is_answer = files_way && source::answers(platform).contains(&name.as_str());
+        let is_link = files_way && !is_answer;
+        let known = if is_answer {
+            matches!(value.trim(), "" | "yes")
+        } else if files_way {
             source::files(platform).iter().any(|k| k.name == name)
         } else {
             source::keys(platform).contains(&name.as_str())
@@ -619,14 +623,14 @@ pub async fn set_access(
                 format!("{name:?} is not asked for"),
             ));
         }
-        if files_way {
+        if is_link {
             files.remove(name);
         }
         if value.is_empty() {
             access.remove(name);
             continue;
         }
-        if files_way {
+        if is_link {
             fetch
                 .check_https(value)
                 .map_err(|_| invalid("invalid_link", "the link must start with https://"))?;
@@ -1171,6 +1175,7 @@ async fn stop(db: &PgPool, tenant: Uuid, me: (Uuid, i32), e: &ReadError) -> Resu
     let (code, detail) = match e {
         ReadError::Credentials => ("key_refused", String::new()),
         ReadError::Blocked(what) => ("shop_blocks_us", what.clone()),
+        ReadError::Stop(n) => (n.code.as_str(), n.at.clone()),
         e => ("unexpected", e.to_string()),
     };
     fail(db, tenant, me, code, &detail).await

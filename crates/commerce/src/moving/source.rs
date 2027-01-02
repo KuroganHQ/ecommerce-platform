@@ -66,6 +66,14 @@ pub fn keys(platform: Platform) -> &'static [&'static str] {
     }
 }
 
+/// Questions about the files with "yes" for an answer, kept like the links to them.
+pub fn answers(platform: Platform) -> &'static [&'static str] {
+    match platform {
+        Platform::Woocommerce => &["prices_without_vat"],
+        Platform::Shoptet | Platform::Shopify => &[],
+    }
+}
+
 pub fn ways(platform: Platform) -> Vec<Way> {
     let connection = (!keys(platform).is_empty()).then_some(Way::Connection);
     let files = (!files(platform).is_empty()).then_some(Way::Files);
