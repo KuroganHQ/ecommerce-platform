@@ -86,10 +86,10 @@ async function shopWith(page: Page, billing: Json, more: Partial<Shop> = {}, loc
   );
 }
 
-test.beforeAll(() => {
-  // The stand-in keeps the prices in its memory only.
+const giveTheStandInItsPrices = () => {
   dockerExec("api", ["/usr/local/bin/api", "admin", "sync-plans"]);
-});
+};
+test.beforeAll(giveTheStandInItsPrices);
 
 test("a shop tries everything, pays and ends its plan", async ({ browser }) => {
   const slug = `plans-${run}`;
