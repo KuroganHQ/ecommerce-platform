@@ -1092,12 +1092,7 @@ type QueryRoot {
   shop: Shop!
   shopLocales(published: Boolean): [ShopLocale!]!
   translatableResourcesByIds(resourceIds: [ID!]!, first: Int): TranslatableResourceConnection!
-  urlRedirects(
-    first: Int
-    reverse: Boolean
-    sortKey: UrlRedirectSortKeys
-    query: String
-  ): UrlRedirectConnection!
+  urlRedirects(first: Int, sortKey: UrlRedirectSortKeys, query: String): UrlRedirectConnection!
   urlRedirectsCount(limit: Int): Count
 }
 

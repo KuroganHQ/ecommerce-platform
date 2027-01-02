@@ -229,6 +229,8 @@ export const move: Shape<typeof en> = {
       "Z této adresy jste už stěhovali jiný obchod a oba by se promíchaly. Ukončete toto stěhování a začněte nové s adresou tohoto obchodu.",
     read_all_orders:
       "Shopify vašemu klíči ukáže jen objednávky za posledních 60 dní. Chcete-li i starší, přidejte v nové verzi aplikace právo read_all_orders, vydejte ji, v administraci obchodu ji schvalte a nechte obchod přečíst znovu.",
+    places_gone:
+      "Místo, odkud jste prodávali, už starý obchod nemá. Vyberte znovu, odkud prodáváte.",
     invalid_shop_name:
       "Potřebujeme adresu, která končí na .myshopify.com. V Shopify ji najdete v Settings → Domains.",
     invalid_access: "Tohle nevypadá správně. Zkopírujte to znovu.",

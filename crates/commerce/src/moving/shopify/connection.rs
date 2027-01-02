@@ -59,6 +59,7 @@ pub struct Connection {
     client: Client,
     places: Vec<SourceId>,
     setup: OnceCell<Setup>,
+    listed: OnceCell<Vec<StockPlace>>,
 }
 
 struct Setup {
@@ -324,42 +325,23 @@ impl From<ShopAddress> for Address {
     }
 }
 
-/// Somebody whose details Shopify may hold back, kind by kind and without a word about it.
-trait Personal {
-    /// `None`: this entity has none of its own.
-    fn has_email(&self) -> Option<bool>;
-    fn addresses(&self) -> impl Iterator<Item = &ShopAddress>;
-}
-
-impl Personal for Person {
-    fn has_email(&self) -> Option<bool> {
-        Some(self.default_email_address.is_some())
-    }
-
-    fn addresses(&self) -> impl Iterator<Item = &ShopAddress> {
-        self.addresses_v2.nodes.iter().map(|a| &a.address)
-    }
-}
-
-impl Personal for ShopOrder {
-    fn has_email(&self) -> Option<bool> {
-        self.customer.as_ref().map(|_| self.email.is_some())
-    }
-
-    fn addresses(&self) -> impl Iterator<Item = &ShopAddress> {
-        self.billing_address.iter().chain(&self.shipping_address)
-    }
+fn nowhere(mut has: impl Iterator<Item = bool>) -> bool {
+    has.next() == Some(false) && !has.any(|h| h)
 }
 
 /// Whether the first page lacks an e-mail, a name or a street everywhere one belongs.
-fn withholds<T: Personal>(page: &[T]) -> bool {
-    fn nowhere(mut has: impl Iterator<Item = bool>) -> bool {
-        has.next() == Some(false) && !has.any(|h| h)
+fn withholds(people: &[Person]) -> bool {
+    let addresses = || people.iter().flat_map(|p| &p.addresses_v2.nodes);
+    nowhere(people.iter().map(|p| p.default_email_address.is_some()))
+        || nowhere(addresses().map(|a| a.address.name.is_some()))
+        || nowhere(addresses().map(|a| a.address.address1.is_some()))
+}
+
+impl ShopOrder {
+    fn names_somebody(&self) -> bool {
+        let mut addresses = self.billing_address.iter().chain(&self.shipping_address);
+        self.email.is_some() || self.phone.is_some() || addresses.any(|a| a.name.is_some())
     }
-    let addresses = || page.iter().flat_map(Personal::addresses);
-    nowhere(page.iter().filter_map(Personal::has_email))
-        || nowhere(addresses().map(|a| a.name.is_some()))
-        || nowhere(addresses().map(|a| a.address1.is_some()))
 }
 
 #[derive(Deserialize)]
@@ -703,6 +685,7 @@ impl Connection {
             client: Client::new(http, base, access),
             places,
             setup: OnceCell::new(),
+            listed: OnceCell::new(),
         }
     }
 
@@ -723,25 +706,13 @@ impl Connection {
         struct Domain {
             host: String,
         }
-        #[derive(Deserialize)]
-        struct Place {
-            id: String,
-            name: String,
-        }
         let answer: Answer = self.client.ask(query!("Access"), json!({})).await?;
         let missing = answer.current_app_installation.missing();
-        let mut places = Vec::new();
-        if !missing.contains(&"read_locations") {
-            let all: Root<Place> = self.client.ask(query!("Places"), json!({})).await?;
-            places.extend(all.page.nodes.into_iter().map(|p| {
-                let id = number(&p.id);
-                StockPlace {
-                    chosen: self.places.is_empty() || self.places.contains(&id),
-                    name: p.name,
-                    id,
-                }
-            }));
-        }
+        let places = if missing.contains(&"read_locations") {
+            Vec::new()
+        } else {
+            self.listed().await?.to_vec()
+        };
         let mut missing_rights: Vec<String> = missing.iter().map(|m| (*m).to_owned()).collect();
         if !missing.contains(&"read_customers") {
             match self.people(query!("Marketing"), None).await {
@@ -757,6 +728,30 @@ impl Connection {
             missing_rights,
             places,
         })
+    }
+
+    /// Where the shop keeps its stock now. When a chosen place is no longer there, none is chosen.
+    async fn listed(&self) -> Result<&[StockPlace], ReadError> {
+        #[derive(Deserialize)]
+        struct Place {
+            id: String,
+            name: String,
+        }
+        let ask = || async {
+            let all: Root<Place> = self.client.ask(query!("Places"), json!({})).await?;
+            let all = all.page.nodes.into_iter().map(|p| (number(&p.id), p.name));
+            let all: Vec<(SourceId, String)> = all.collect();
+            let there = |chosen: &SourceId| all.iter().any(|(id, _)| id == chosen);
+            let valid = self.places.iter().all(there);
+            let chosen = |id: &SourceId| self.places.is_empty() || self.places.contains(id);
+            let places = all.iter().map(|(id, name)| StockPlace {
+                chosen: valid && chosen(id),
+                id: id.clone(),
+                name: name.clone(),
+            });
+            Ok::<_, ReadError>(places.collect())
+        };
+        Ok(self.listed.get_or_try_init(ask).await?)
     }
 
     async fn setup(&self) -> Result<&Setup, ReadError> {
@@ -803,9 +798,7 @@ impl Connection {
         after: Option<&str>,
         id: impl Fn(&T) -> &str,
     ) -> Result<(Vec<T>, Batch), ReadError> {
-        let newest_first = query.text.contains("reverse: true");
-        let sign = if newest_first { "<=" } else { ">=" };
-        let range = after.map(|from| format!("id:{sign}{from}"));
+        let range = after.map(|from| format!("id:>={from}"));
         let mut variables = json!({ "range": range });
         if query.text.contains("$first") {
             variables["first"] = after.is_none().into();
@@ -813,11 +806,7 @@ impl Connection {
         let root: Root<T> = self.client.ask(query, variables).await?;
         let last = root.page.nodes.last().map(|n| number(id(n)));
         let next = match last.as_deref().map(str::parse::<u64>) {
-            Some(Ok(last)) if root.page.page_info.has_next_page => Some(if newest_first {
-                (last - 1).to_string()
-            } else {
-                (last + 1).to_string()
-            }),
+            Some(Ok(last)) if root.page.page_info.has_next_page => Some((last + 1).to_string()),
             _ if root.page.page_info.has_next_page => {
                 return Err(ReadError::Invalid(note(
                     "answer_unclear",
@@ -992,6 +981,9 @@ impl Connection {
         if self.places.is_empty() {
             return Ok(None);
         }
+        if !self.listed().await?.iter().any(|p| p.chosen) {
+            return Err(ReadError::Stop(note("places_gone", "")));
+        }
         let variants = products.iter().flat_map(|p| &p.variants.nodes);
         let ids: Vec<&str> = variants.map(|v| v.id.as_str()).collect();
         let mut stock = HashMap::new();
@@ -1096,7 +1088,8 @@ impl Connection {
         let (orders, mut batch) = self
             .page(query!("Orders"), after, |o: &ShopOrder| &o.id)
             .await?;
-        if after.is_none() && withholds(&orders) {
+        let of_customers = orders.iter().filter(|o| o.customer.is_some());
+        if after.is_none() && nowhere(of_customers.map(ShopOrder::names_somebody)) {
             return Err(ReadError::Scope(CUSTOMER_DATA.into()));
         }
         for mut o in orders {
@@ -1254,7 +1247,6 @@ impl Connection {
         Ok(batch)
     }
 
-    /// The newest first: a redirect made later is where older ones lead.
     async fn redirects(&self, after: Option<&str>) -> Result<Batch, ReadError> {
         let mut blogs = Vec::new();
         if after.is_none() {

@@ -196,6 +196,8 @@ async fn prices_stock_and_visibility_of_a_file_say_no_more_than_the_file() {
     assert!(noted(c).contains(&"price_unreadable"));
     assert_eq!(price(&of(a)).vat, Vat::Included);
 
+    assert_eq!(price(&of(b)).vat, Vat::IncludedAt(dec("0")), "untaxed");
+
     let net = Files {
         prices_without_vat: true,
         ..files
@@ -521,6 +523,20 @@ async fn stock_counts_only_the_chosen_places() {
 }
 
 #[tokio::test]
+async fn a_chosen_place_that_is_gone_is_asked_for_again() {
+    let server = Server::start().await;
+    let token = Access::Token("shpat_old".into());
+    for chosen in [&["409"][..], &["401", "409"]] {
+        let shop = server.connect(token.clone(), chosen);
+        let found = shop.check().await.unwrap();
+        assert_eq!(found.places.len(), 2);
+        assert!(found.places.iter().all(|p| !p.chosen), "{chosen:?}");
+        let got = shop.read(&at(Part::Products, None)).await;
+        assert!(matches!(&got, Err(ReadError::Stop(n)) if n.code == "places_gone"));
+    }
+}
+
+#[tokio::test]
 async fn prices_without_vat_say_so() {
     let server = Server::start().await;
     let mut setup = recorded("Setup", &json!({}));
@@ -630,7 +646,6 @@ async fn each_kind_of_personal_data_is_looked_for_on_the_page() {
     for (operation, part, field) in [
         ("Customers", Part::Customers, "defaultEmailAddress"),
         ("Marketing", Part::Marketing, "defaultEmailAddress"),
-        ("Orders", Part::Orders, "email"),
     ] {
         let server = Server::start().await;
         let mut data = recorded(operation, &json!({ "range": null, "first": true }));
@@ -657,6 +672,19 @@ async fn each_kind_of_personal_data_is_looked_for_on_the_page() {
 }
 
 #[tokio::test]
+async fn orders_taken_by_phone_are_read() {
+    let server = Server::start().await;
+    let mut data = recorded("Orders", &json!({ "range": null, "first": true }));
+    for node in data["page"]["nodes"].as_array_mut().unwrap() {
+        node["email"] = Value::Null;
+        node["phone"] = "+420601000001".into();
+    }
+    server.first("Orders", (200, vec![], json!({ "data": data })));
+    let batch = server.open().read(&at(Part::Orders, None)).await.unwrap();
+    assert_eq!(batch.records.len(), 5);
+}
+
+#[tokio::test]
 async fn a_limit_holds_for_each_code_of_a_discount() {
     let server = Server::start().await;
     let mut data = recorded("Discounts", &json!({ "range": null, "first": true }));
@@ -669,17 +697,17 @@ async fn a_limit_holds_for_each_code_of_a_discount() {
 }
 
 #[tokio::test]
-async fn many_redirects_come_in_batches_the_newest_first() {
+async fn many_redirects_come_in_batches_the_oldest_first() {
     let server = Server::start().await;
     let page = |from: u32, more: bool| {
-        let node = |n: u32| json!({ "id": format!("gid://shopify/UrlRedirect/{n}"), "path": format!("/a{n}"), "target": format!("/a{}", n + 1) });
-        let nodes: Vec<Value> = (0..250).map(|n| node(from - n)).collect();
+        let node = |n: u32| json!({ "id": format!("gid://shopify/UrlRedirect/{n}"), "path": format!("/a{n}"), "target": format!("/a{}", n - 1) });
+        let nodes: Vec<Value> = (from..from + 250).map(node).collect();
         let data = json!({ "page": { "nodes": nodes, "pageInfo": { "hasNextPage": more } } });
         (200, vec![], json!({ "data": data }))
     };
-    server.first("Redirects", page(1000, true));
-    server.first("Redirects", page(750, true));
-    server.first("Redirects", page(500, false));
+    server.first("Redirects", page(251, true));
+    server.first("Redirects", page(501, true));
+    server.first("Redirects", page(751, false));
     let shop = server.open();
     let (mut after, mut from, mut sizes) = (None, Vec::new(), Vec::new());
     loop {
@@ -701,11 +729,11 @@ async fn many_redirects_come_in_batches_the_newest_first() {
         "{sizes:?}"
     );
     assert_eq!(from.len(), 750);
-    assert_eq!((from[0].as_str(), from[749].as_str()), ("/a1000", "/a251"));
+    assert_eq!((from[0].as_str(), from[749].as_str()), ("/a251", "/a1000"));
     let asked = server.said.lock().unwrap().asked.clone();
     let asked = asked.iter().filter(|(o, _)| o == "Redirects");
     let asked: Vec<_> = asked.map(|(_, v)| v["range"].clone()).collect();
-    assert_eq!(asked, [json!(null), json!("id:<=750"), json!("id:<=500")]);
+    assert_eq!(asked, [json!(null), json!("id:>=501"), json!("id:>=751")]);
 }
 
 #[tokio::test]
@@ -1178,6 +1206,10 @@ async fn a_repeat_remembers_the_shop_and_the_choices_but_no_secret(db: PgPool) {
     assert_eq!(kept, ["client_id", "places", "shop"]);
     let other = run.give(again, &[("shop", "other.myshopify.com")]).await;
     assert_eq!(other.unwrap_err().code(), "other_shop");
+    let emptied = run.give(again, &[("shop", "")]).await.unwrap();
+    assert!(emptied.access.contains(&"shop".to_owned()));
+    let other = run.give(again, &[("shop", "other.myshopify.com")]).await;
+    assert_eq!(other.unwrap_err().code(), "other_shop", "after emptying it");
     run.give(again, &[("secret", "s&cret")]).await.unwrap();
     let m = run.read(again).await;
     let products = m.report.get(Part::Products).unwrap();

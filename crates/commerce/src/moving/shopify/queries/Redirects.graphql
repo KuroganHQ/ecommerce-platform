@@ -3,7 +3,7 @@ query Redirects($range: String, $first: Boolean!) {
     count
     precision
   }
-  page: urlRedirects(first: 250, query: $range, sortKey: ID, reverse: true) {
+  page: urlRedirects(first: 250, query: $range, sortKey: ID) {
     nodes {
       id
       path

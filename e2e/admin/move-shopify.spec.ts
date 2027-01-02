@@ -175,6 +175,17 @@ test("brings what is new a week later and keeps the work done here", async () =>
   );
   await giveKey("local-shopify-secret");
   const again = card("Your old shop");
+  await become({ closed: ["gid://shopify/Location/401"] });
+  await page.reload();
+  await expect(again.getByRole("alert")).toContainText("Choose again where you sell from.");
+  await expect(again.getByRole("checkbox", { name: "Prodejna" })).not.toBeChecked();
+  await check().click();
+  await expect(page.getByRole("alert").filter({ hasText: "The move stopped" })).toContainText(
+    "no longer in the old shop",
+    { timeout: 60_000 },
+  );
+  await become({ closed: [] });
+  await page.reload();
   await expect(again).toContainText("The key can read everything we need.");
   await expect(again.getByRole("checkbox", { name: "Sklad" })).toBeChecked();
   await expect(again.getByRole("checkbox", { name: "Prodejna" })).not.toBeChecked();

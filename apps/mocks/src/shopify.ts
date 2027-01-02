@@ -81,6 +81,8 @@ interface State {
   customerData: "granted" | "refused" | "fields" | "blank";
   grant: "ok" | "app_not_installed" | "shop_not_permitted";
   products: number;
+  /** Ids of stock locations that were closed. */
+  closed: string[];
   /** The shop as it is a week later. */
   later: boolean;
   maximum: number;
@@ -98,6 +100,7 @@ const START: State = {
   customerData: "granted",
   grant: "ok",
   products: 0,
+  closed: [],
   later: false,
   maximum: 2000,
   rate: 100,
@@ -166,12 +169,10 @@ const resolve: GraphQLFieldResolver<Record<string, unknown>, Shop> = (source, ar
   const value = source[fieldName];
   if (typeof value === "function") return value(args, shop);
   if (Array.isArray(value) && getNamedType(info.returnType).name.endsWith("Connection")) {
-    const [, sign, bound] = /^id:([<>]=)(\d+)$/.exec(args.query ?? "") ?? [];
+    const from = Number(/^id:>=(\d+)$/.exec(args.query ?? "")?.[1] ?? 0);
     const number = (e: Entity) => Number(e.id.split("/").at(-1));
-    const within = (e: Entity) =>
-      sign === "<=" ? number(e) <= Number(bound) : number(e) >= Number(bound);
-    const list = sign ? value.filter(within) : value;
-    return connection(args.reverse ? list.toReversed() : list, args.first ?? 50, args.after);
+    const list = value.filter((e) => !args.query || number(e) >= from);
+    return connection(list, args.first ?? 50, args.after);
   }
   return Array.isArray(value) && args.first ? value.slice(0, args.first) : value;
 };
@@ -186,7 +187,7 @@ function root(shop: Shop): Record<string, unknown> {
   return {
     shop: SHOP,
     shopLocales: LOCALES,
-    locations: LOCATIONS,
+    locations: LOCATIONS.filter((l) => !shop.closed.includes(l.id)),
     currentAppInstallation: { accessScopes: shop.scopes.map((handle) => ({ handle })) },
     products,
     productsCount: count(products.length),

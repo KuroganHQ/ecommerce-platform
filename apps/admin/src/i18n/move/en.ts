@@ -224,6 +224,8 @@ export const move = {
       "You moved another shop from this address before, and the two would mix. End this move and start one with the address of this shop.",
     read_all_orders:
       "Shopify shows your key only the orders of the last 60 days. To bring the older ones too, add the right read_all_orders in a new version of the app, release it, approve it in your shop's admin and read the shop again.",
+    places_gone:
+      "The place you sold from is no longer in the old shop. Choose again where you sell from.",
     invalid_shop_name:
       "We need the address that ends with .myshopify.com. In Shopify you find it under Settings → Domains.",
     invalid_access: "This does not look right. Copy it again.",

@@ -60,7 +60,10 @@ export function OldShop(props: {
                     {t("move.oldShop.retry")}
                   </Button>
                 </Show>
-                <Show when={shop().places.length > 1}>
+                <Show when={shop().places.length > 1 || shop().places.some((p) => !p.chosen)}>
+                  <Show when={!shop().places.some((p) => p.chosen)}>
+                    <Alert tone="warning">{t("move.error.places_gone")}</Alert>
+                  </Show>
                   <Places move={props.move} places={shop().places} onChange={props.onChange} />
                 </Show>
               </>

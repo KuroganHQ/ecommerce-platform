@@ -676,7 +676,9 @@ pub async fn set_access(
             files.remove(name);
         }
         if value.is_empty() {
-            access.remove(name);
+            if name != "shop" || !brought_by_key(tx, &r).await? {
+                access.remove(name);
+            }
             continue;
         }
         if is_link {

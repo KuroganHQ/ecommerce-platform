@@ -318,10 +318,9 @@ impl Files {
                     .map(|amount| Price {
                         currency: self.defaults.currency.clone(),
                         vat: match vat {
-                            Vat::Excluded(_) if t.says(r, "taxable", "false") => {
-                                Vat::Excluded(Some(Decimal::default()))
-                            }
-                            vat => vat,
+                            vat if !t.says(r, "taxable", "false") => vat,
+                            Vat::Excluded(_) => Vat::Excluded(Some(Decimal::default())),
+                            _ => Vat::IncludedAt(Decimal::default()),
                         },
                         amount,
                         regular: regular(amount, t.number(r, "compareAtPrice")),
