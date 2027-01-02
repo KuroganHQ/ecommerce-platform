@@ -23,8 +23,9 @@ const isError = (code: string): code is keyof typeof texts.error =>
   Object.hasOwn(texts.error, code);
 
 export function partError(note: Schemas["Note"]): string {
-  return isError(note.code)
-    ? t(`move.error.${note.code}`, { at: note.at, file: note.at })
+  const code = note.code === "right_missing" && isError(note.at) ? note.at : note.code;
+  return isError(code)
+    ? t(`move.error.${code}`, { at: note.at, file: note.at })
     : t("move.error.file_unreadable");
 }
 

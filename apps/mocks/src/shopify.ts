@@ -18,7 +18,15 @@ import {
   validate,
 } from "graphql";
 import type { Context, Hono } from "hono";
-import { ENTITIES, type Entity, generated, LOCALES, LOCATIONS, SHOP } from "./shopify-shop.ts";
+import {
+  ENTITIES,
+  type Entity,
+  generated,
+  LATER,
+  LOCALES,
+  LOCATIONS,
+  SHOP,
+} from "./shopify-shop.ts";
 
 const SDL = readFileSync(
   new URL("../../../fixtures/shopify/schema.graphql", import.meta.url),
@@ -73,6 +81,8 @@ interface State {
   customerData: "granted" | "refused" | "fields" | "blank";
   grant: "ok" | "app_not_installed" | "shop_not_permitted";
   products: number;
+  /** The shop as it is a week later. */
+  later: boolean;
   maximum: number;
   rate: number;
   status: number;
@@ -88,6 +98,7 @@ const START: State = {
   customerData: "granted",
   grant: "ok",
   products: 0,
+  later: false,
   maximum: 2000,
   rate: 100,
   status: 200,
@@ -164,9 +175,10 @@ const resolve: GraphQLFieldResolver<Record<string, unknown>, Shop> = (source, ar
 };
 
 function root(shop: Shop): Record<string, unknown> {
-  const products = [...ENTITIES.products, ...shop.made];
-  const orders = ENTITIES.orders.filter((o) => shop.scopes.includes("read_all_orders") || !o.old);
-  const all = [...products, ...ENTITIES.collections, ...ENTITIES.pages, ...ENTITIES.articles];
+  const now = shop.later ? LATER : ENTITIES;
+  const products = [...now.products, ...shop.made];
+  const orders = now.orders.filter((o) => shop.scopes.includes("read_all_orders") || !o.old);
+  const all = [...products, ...now.collections, ...now.pages, ...now.articles];
   const count = (n: number) => ({ count: n, precision: "EXACT" });
   const byId = (list: Entity[]) => (args: { id: string }) => list.find((e) => e.id === args.id);
   return {
@@ -177,22 +189,22 @@ function root(shop: Shop): Record<string, unknown> {
     products,
     productsCount: count(products.length),
     product: byId(products),
-    collections: ENTITIES.collections,
-    collectionsCount: count(ENTITIES.collections.length),
-    customers: ENTITIES.customers,
-    customersCount: count(ENTITIES.customers.length),
+    collections: now.collections,
+    collectionsCount: count(now.collections.length),
+    customers: now.customers,
+    customersCount: count(now.customers.length),
     orders,
     ordersCount: count(orders.length),
     order: byId(orders),
-    pages: ENTITIES.pages,
-    pagesCount: count(ENTITIES.pages.length),
-    articles: ENTITIES.articles,
-    blogs: ENTITIES.articles.map((a) => a.blog),
-    menus: ENTITIES.menus,
-    discountNodes: ENTITIES.discounts,
-    discountNodesCount: count(ENTITIES.discounts.length),
-    urlRedirects: ENTITIES.redirects,
-    urlRedirectsCount: count(ENTITIES.redirects.length),
+    pages: now.pages,
+    pagesCount: count(now.pages.length),
+    articles: now.articles,
+    blogs: now.articles.map((a) => a.blog),
+    menus: now.menus,
+    discountNodes: now.discounts,
+    discountNodesCount: count(now.discounts.length),
+    urlRedirects: now.redirects,
+    urlRedirectsCount: count(now.redirects.length),
     nodes: ({ ids }: { ids: string[] }) => {
       const variants = products.flatMap((p) => p.variants as Entity[]);
       return ids.map((id) => variants.find((v) => v.id === id) ?? null);

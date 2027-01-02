@@ -39,6 +39,7 @@ pub const SCOPES: [&str; 12] = [
     "read_translations",
 ];
 const FIRST_ORDER: i64 = 1001;
+const MOST_HIDDEN: i64 = 100_000;
 const BLOG: &str = "/blog";
 const OTHER_RULE: &str = "coupon_rule_other";
 const MAX_IDS: usize = 250;
@@ -1086,7 +1087,7 @@ impl Connection {
     }
 
     /// Without its own right a key sees only the orders of the last 60 days.
-    async fn older(&self, first: Option<&ShopOrder>) -> Result<Option<Note>, ReadError> {
+    async fn older(&self, first: Option<&ShopOrder>) -> Result<Vec<Note>, ReadError> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Answer {
@@ -1095,14 +1096,14 @@ impl Connection {
         let answer: Answer = self.client.ask(query!("Access"), json!({})).await?;
         let missing = answer.current_app_installation.missing();
         if !missing.contains(&"read_all_orders") {
-            return Ok(None);
+            return Ok(vec![]);
         }
-        let at = match first.map(|o| o.number) {
-            Some(FIRST_ORDER) => return Ok(None),
-            Some(number) => format!("#{FIRST_ORDER} – #{}", number - 1),
-            None => String::new(),
-        };
-        Ok(Some(note("orders_hidden", at)))
+        Ok(match first.map(|o| o.number) {
+            Some(number) => (FIRST_ORDER..number.min(FIRST_ORDER + MOST_HIDDEN))
+                .map(|n| note("orders_hidden", format!("#{n}")))
+                .collect(),
+            None => vec![note("orders_hidden", "")],
+        })
     }
 
     /// Pages, then the posts of all blogs; `posts` marks where the second list begins.

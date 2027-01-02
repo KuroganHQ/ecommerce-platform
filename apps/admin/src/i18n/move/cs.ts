@@ -5,7 +5,13 @@ type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };
 export const move: Shape<typeof en> = {
   title: "Přestěhujte sem svůj obchod",
   lead: "Přeneseme produkty, zákazníky, objednávky i staré adresy. Než se tu cokoli změní, uvidíte, co se stane.",
-  steps: { shop: "Váš obchod", files: "Soubory", check: "Kontrola", move: "Stěhování" },
+  steps: {
+    shop: "Váš obchod",
+    files: "Soubory",
+    key: "Klíč",
+    check: "Kontrola",
+    move: "Stěhování",
+  },
   step: "Krok {{n}} ze 4: {{name}}",
   from: "Stěhování z {{address}}",
   platform: "Kde máte obchod teď?",
@@ -15,17 +21,35 @@ export const move: Shape<typeof en> = {
   addressHint: "Tak, jak ji píší zákazníci. Staré odkazy povedou na nové stránky.",
   market: "Trh",
   marketHint: "Jeho jazyk a měna platí tam, kde je soubory neuvádějí.",
-  way: { title: "Jak ho máme číst?", connection: "Propojit klíčem", files: "Nahrát soubory" },
+  way: {
+    title: "Jak ho máme číst?",
+    connection: "Propojit klíčem",
+    connectionHint:
+      "Přinese nejvíc, i stránky, menu a slevové kódy. Klíč si vytvoříte ve starém obchodě, ukážeme vám jak.",
+    files: "Nahrát soubory",
+    filesHint: "Bez klíče. Přinese to, co starý obchod umí vyexportovat.",
+  },
   keysTitle: "Dejte nám klíč, který umí jen číst",
   keysText: "Ukládáme ho zašifrovaně, použijeme jen pro toto stěhování a pak ho smažeme.",
   keysStored: "Klíč máme",
   keysSave: "Uložit klíč",
+  keysChange: "Dát jiný klíč",
   begin: "Pokračovat",
   cancel: "Ukončit stěhování",
   cancelTitle: "Ukončit toto stěhování?",
   cancelText:
     "Soubory a klíče, které jste nám dali, smažeme. Co už je přestěhované, v obchodě zůstane.",
   closeable: "Stránku můžete zavřít. Pokračujeme dál a na Přehledu uvidíte, jak jsme daleko.",
+  oldShop: {
+    title: "Váš starý obchod",
+    asking: "Ptáme se vašeho starého obchodu",
+    found: "Našli jsme {{name}} ({{address}}).",
+    all: "Klíč může číst všechno, co potřebujeme.",
+    retry: "Zeptat se znovu",
+    places: "Odkud prodáváte?",
+    placesHint:
+      "Starý obchod má sklad na více místech. Sečteme kusy, které jdou prodat na těch, která vyberete.",
+  },
   filesTitle: "Dejte nám soubory ze starého obchodu",
   filesLead:
     "Pro začátek stačí produkty. Každý další soubor přinese víc z vašeho obchodu a můžete ho přidat i později.",
@@ -55,6 +79,7 @@ export const move: Shape<typeof en> = {
   readyLead: "V obchodě se zatím nic nezměnilo. Projděte si to a pak stěhujte.",
   write: "Přestěhovat do mého obchodu",
   changeFiles: "Změnit soubory",
+  changeKeys: "Změnit klíč",
   writing: "Stěhujeme váš obchod",
   writtenOf: "{{done}} z {{total}}",
   doneTitle: "Váš obchod je tady",
@@ -65,6 +90,8 @@ export const move: Shape<typeof en> = {
   again: "Přenést, co přibylo",
   againHint:
     "Ve starém obchodě dál přibývají objednávky a zákazníci. Než přepnete, dejte nám ještě jednou čerstvé soubory: přidáme, co je nové, a vaši práci tady necháme být.",
+  againHintKey:
+    "Ve starém obchodě dál přibývají objednávky a zákazníci. Než přepnete, dejte nám klíč ještě jednou: přidáme, co je nové, a vaši práci tady necháme být.",
   another: "Přestěhovat jiný obchod",
   have: "Co tu budete mít",
   came: "Co sem přišlo",
@@ -111,7 +138,7 @@ export const move: Shape<typeof en> = {
   },
   home: {
     title: "Váš obchod se stěhuje",
-    collecting: "Začali jste stěhovat {{address}}. Dejte nám soubory a pokračujeme.",
+    collecting: "Začali jste stěhovat {{address}}. Dejte nám soubory nebo klíč a pokračujeme.",
     reading: "Čteme {{address}}.",
     ready: "Přečetli jsme {{address}}. Podívejte se, co se přestěhuje.",
     writing: "Stěhujeme sem {{address}}.",
@@ -120,7 +147,7 @@ export const move: Shape<typeof en> = {
     look: "Jak jsme daleko",
   },
   nav: "Přestěhovat celý obchod",
-  navHint: "Produkty, zákazníci, objednávky a staré adresy ze Shoptetu",
+  navHint: "Produkty, zákazníci, objednávky a staré adresy ze Shoptetu nebo Shopify",
   part: {
     categories: "Kategorie",
     products: "Produkty",
@@ -151,6 +178,7 @@ export const move: Shape<typeof en> = {
     image: "Obrázek",
     id: "ID kategorie",
     title: "Název kategorie",
+    handle: "Adresa produktu",
     fromUrl: "Stará adresa",
     toUrl: "Kam vede",
   },
@@ -158,7 +186,7 @@ export const move: Shape<typeof en> = {
     key_refused: "Starý obchod klíč odmítl. Možná je v něm překlep, vypršel nebo byl zrušen.",
     shop_blocks_us: "Starý obchod nás nepustí dovnitř. Možná nás blokuje jeho ochrana.",
     unexpected: "Něco se pokazilo u nás. Většinou pomůže pokračovat.",
-    nothing_to_read: "Není co číst. Dejte nám aspoň jeden soubor.",
+    nothing_to_read: "Není co číst. Dejte nám aspoň jeden soubor, nebo klíč.",
     link_refused: "Odkaz na soubor {{file}} už nefunguje. Zkopírujte ho ve starém obchodě znovu.",
     link_no_answer: "Odkaz na soubor {{file}} neodpovídá. Zkuste to za chvíli.",
     columns_missing: "Některé sloupce souboru {{file}} neznáme. Vyberte je níže.",
@@ -182,7 +210,25 @@ export const move: Shape<typeof en> = {
     invalid_link: "Odkaz musí začínat https:// a vést do starého obchodu.",
     no_price_fits:
       "Žádná cena není v měně, ve které prodáváte. Nejdřív přidejte trh s touto měnou.",
-    secrets_not_configured: "Odkazy tu zatím nejde uložit. Nahrajte místo nich soubor.",
+    secrets_not_configured: "Odkazy a klíče tu zatím nejde uložit. Nahrajte místo nich soubor.",
+    invalid_shop_name:
+      "Potřebujeme adresu, která končí na .myshopify.com. V Shopify ji najdete v Settings → Domains.",
+    invalid_access: "Tohle nevypadá správně. Zkopírujte to znovu.",
+    app_not_installed:
+      "Aplikace ještě není v obchodě nainstalovaná. Otevřete ji v Dev Dashboard a zvolte Install app.",
+    shop_not_permitted:
+      "Aplikace patří do jiné organizace než tento obchod. Vytvořte ji v organizaci, do které obchod patří.",
+    no_such_shop: "Shopify nezná obchod s touto adresou. Ověřte ji v Settings → Domains.",
+    shop_renamed: "Obchod má v Shopify novou adresu. Zkopírujte ji ze Settings → Domains.",
+    shop_frozen:
+      "Shopify tento obchod pozastavilo, nejčastěji kvůli nezaplacené faktuře. Nejdřív ho tam znovu otevřete.",
+    shop_locked: "Shopify tento obchod zamklo. Napište jejich podpoře.",
+    not_shopify: "Na této adrese neodpovídá žádný obchod na Shopify.",
+    protected_customer_data:
+      "Shopify nám nedá jména, e-maily a adresy vašich zákazníků. Změňte klíč a ukážeme vám, jak to povolit.",
+    unexpected_answer: "Starý obchod odpověděl něco, čemu nerozumíme. Zkuste ho přečíst znovu.",
+    changed_while_reading: "Ve starém obchodě se během čtení něco změnilo. Přečtěte ho znovu.",
+    shop_asks_to_wait: "Starý obchod má moc práce. Zkuste to za minutu.",
   },
   note: {
     no_price: "Produkty bez ceny přijdou jako koncepty. Doplňte cenu a zveřejněte je.",
@@ -258,6 +304,19 @@ export const move: Shape<typeof en> = {
     category_parent_missing: "Kategorie, kterým chybí nadřazená. Přesunuly se nahoru.",
     address_incomplete: "Zákazníci s neúplnou adresou. Adresu jsme vynechali.",
     consent_refused: "Lidé, kteří newsletter odmítli. Zůstanou odhlášení.",
+    orders_hidden:
+      "Starší objednávky, které Shopify vašemu klíči neukáže. Povolte mu read_all_orders a přečtěte obchod znovu.",
+    coupon_rule_other:
+      "Slevové kódy s podmínkou, kterou neumíme, třeba jednou na zákazníka nebo jen na některé produkty. Pokud je potřebujete, vytvořte je tady znovu.",
+    automatic_discount: "Slevy, které platí bez kódu. Nastavte je tady znovu.",
+    category_rules_lost:
+      "Kolekce, které Shopify plní podle pravidel. Jejich produkty jsou tady, nové do nich přidávejte ručně.",
+    gift_card: "Dárkové poukazy v prodeji. Jako produkty se nepřenášejí.",
+    test_order: "Zkušební objednávky.",
+    menu_without_place: "Jiná menu než hlavní a patička.",
+    coupon_over: "Slevové kódy, které skončily nebo jsou vyčerpané.",
+    video_left_out: "Videa a 3D modely produktů. Přenášejí se jen obrázky.",
+    menu_in_one_language: "Menu přišla v jednom jazyce. Názvy v dalších jazycích doplňte tady.",
     other: "Něco, co jsme nemohli převzít tak, jak to bylo.",
   },
   shoptet: {
@@ -316,6 +375,61 @@ export const move: Shape<typeof en> = {
       s1: "V Shoptetu otevřete Marketing → Základní SEO → Přesměrování adres (URL).",
       s2: "Zvolte CSV Export.",
       s3: "Stáhněte soubor.",
+    },
+  },
+  shopify: {
+    k1: "V Shopify otevřete Settings → Apps → Develop apps a pak Build apps in Dev Dashboard.",
+    k2: "Zvolte Create app. V části Start from Dev Dashboard ji pojmenujte, třeba Move, a zvolte Create.",
+    k3: "V nové verzi vyplňte App URL: https://shopify.dev/apps/default-app-home, do pole Scopes vložte práva zespodu a zvolte Release.",
+    k4: "V aplikaci otevřete Settings → Access requests. U Protected customer data access zvolte Manage, zaškrtněte jméno, e-mail, telefon a adresu a zvolte Request access.",
+    k5: "Vraťte se do aplikace, zvolte Install app, svůj obchod a Install.",
+    k6: "Znovu otevřete Settings aplikace a zkopírujte sem Client ID a Client secret.",
+    scopes: "Práva do pole Scopes",
+    scopesHint: "Umějí jen číst. Zkopírujte je tak, jak jsou.",
+    shop: "Adresa vašeho obchodu v Shopify",
+    shopHint: "Končí na .myshopify.com. V Shopify ji najdete v Settings → Domains.",
+    clientId: "Client ID",
+    clientIdHint: "Nechte prázdné, pokud máte starší aplikaci s přístupovým tokenem (shpat_…).",
+    secret: "Client secret nebo přístupový token",
+    missing: "Klíči chybí některá práva, takže část obchodu by se nepřenesla: {{rights}}",
+    missingDo:
+      "V Dev Dashboard vytvořte novou verzi aplikace se všemi právy, vydejte ji a v administraci obchodu ji schvalte.",
+    lastOrders: "Shopify tomuto klíči ukáže jen objednávky za posledních 60 dní.",
+    lastOrdersDo:
+      "Chcete-li i starší, vytvořte v Dev Dashboard novou verzi aplikace s právem read_all_orders, vydejte ji a v administraci obchodu ji schvalte.",
+    people:
+      "Shopify nám nedá jména, e-maily a adresy vašich zákazníků. Nepřenesli by se zákazníci, newsletter ani objednávky.",
+    peopleDo:
+      "V Dev Dashboard otevřete aplikaci → Settings → Access requests. U Protected customer data access zvolte Manage, zaškrtněte jméno, e-mail, telefon a adresu a zvolte Request access.",
+    peopleFiles:
+      "Pokud to Shopify ve vašem tarifu nedovolí, přestěhujte klíčem zbytek. Pak stěhujte stejný obchod ještě jednou pomocí souborů a dejte nám Zákazníky a Objednávky.",
+    products: {
+      title: "Produkty",
+      text: "S variantami, cenami, skladem a obrázky. Kolekce v tomto souboru nejsou.",
+      s1: "V Shopify otevřete Products → Export.",
+      s2: "Vyberte All products a Plain CSV file a zvolte Export products.",
+      s3: "Soubor přijde e-mailem. Stáhněte ho a nahrajte sem.",
+    },
+    customers: {
+      title: "Zákazníci",
+      text: "S hlavní adresou. Hesla přenést nejde.",
+      s1: "V Shopify otevřete Customers → Export.",
+      s2: "Vyberte All customers a Plain CSV file a zvolte Export customers.",
+      s3: "Při více než 50 zákaznících přijde soubor e-mailem.",
+    },
+    orders: {
+      title: "Dřívější objednávky",
+      text: "Půjdou do archivu. Zákazníci se nic nedozví.",
+      s1: "V Shopify otevřete Orders → Export.",
+      s2: "Vyberte všechny objednávky a Plain CSV file a zvolte Export orders.",
+      s3: "Při více než 50 objednávkách přijde soubor e-mailem.",
+    },
+    redirects: {
+      title: "Přesměrování",
+      text: "Adresy, které už starý obchod vedl jinam.",
+      s1: "V Shopify otevřete Content → Menus → URL redirects.",
+      s2: "Zvolte Export, všechna přesměrování a soubor CSV.",
+      s3: "Potvrďte Export URL redirects a soubor nahrajte sem.",
     },
   },
 };

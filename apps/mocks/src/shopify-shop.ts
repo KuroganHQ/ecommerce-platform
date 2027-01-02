@@ -636,3 +636,59 @@ export const generated = (count: number): Entity[] =>
       })),
     }),
   );
+
+const swap = (list: Entity[], id: string, change: (e: Entity) => Entity) =>
+  list.map((e) => (e.id === id ? change(e) : e));
+const withVariant = (id: string, change: Record<string, unknown>) => (p: Entity) => ({
+  ...p,
+  variants: (p.variants as Entity[]).map((v) => (v.id === id ? { ...v, ...change } : v)),
+});
+
+/** The same shop a week later: what a second run has to bring and what it has to leave alone. */
+export const LATER: typeof ENTITIES = {
+  ...ENTITIES,
+  products: [
+    ...swap(
+      swap(products, gid("Product", 101), (p) => ({
+        ...withVariant(gid("ProductVariant", 201), { price: "520.00" })(p),
+        title: "Tričko Basic 2027",
+      })),
+      gid("Product", 102),
+      withVariant(gid("ProductVariant", 207), { inventoryQuantity: 7 }),
+    ),
+    product({
+      id: 108,
+      handle: "ponozky",
+      title: "Ponožky",
+      collections: [601],
+      variants: [{ id: 213, sku: "SOCK-1", price: "120.00", stock: [30, 0] }],
+    }),
+  ],
+  customers: [
+    ...swap(customers, gid("Customer", 501), (c) => ({
+      ...c,
+      defaultEmailAddress: {
+        emailAddress: "jana@example.com",
+        marketingState: "UNSUBSCRIBED",
+        marketingOptInLevel: null,
+        marketingUpdatedAt: "2026-12-30T10:00:00Z",
+      },
+    })),
+    customer(507, ["Nový", "Zákazník"], ["novy@example.com", "NOT_SUBSCRIBED"]),
+  ],
+  orders: [
+    ...swap(orders, gid("Order", 7004), (o) => ({
+      ...o,
+      displayFinancialStatus: "PAID",
+      displayFulfillmentStatus: "FULFILLED",
+    })),
+    order(7007, 1007, {
+      email: "novy@example.com",
+      customer: { id: gid("Customer", 507) },
+      totalPriceSet: bag("120.00"),
+      lineItems: [
+        line({ name: "Ponožky", sku: "SOCK-1", quantity: 1, product: 108, price: "120.00" }),
+      ],
+    }),
+  ],
+};

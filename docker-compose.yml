@@ -410,6 +410,7 @@ services:
       PACKETA_VALIDATE_URL: ${PACKETA_VALIDATE_URL:-http://mocks:4010/packeta/pps/api/widget/v1/validate}
       PPL_API_URL: ${PPL_API_URL:-http://mocks:4010/ppl}
       GLS_API_URL: ${GLS_API_URL:-http://mocks:4010/gls/COUNTRY}
+      SHOPIFY_ADMIN_URL: ${SHOPIFY_ADMIN_URL:-http://mocks:4010/shopify/SHOP}
       INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
       DPD_CZ_API_URL: ${DPD_CZ_API_URL:-http://mocks:4010/dpd-cz}
       BALIKOVNA_API_URL: ${BALIKOVNA_API_URL:-http://mocks:4010/balikovna}
@@ -519,6 +520,7 @@ services:
       PACKETA_VALIDATE_URL: ${PACKETA_VALIDATE_URL:-http://mocks:4010/packeta/pps/api/widget/v1/validate}
       PPL_API_URL: ${PPL_API_URL:-http://mocks:4010/ppl}
       GLS_API_URL: ${GLS_API_URL:-http://mocks:4010/gls/COUNTRY}
+      SHOPIFY_ADMIN_URL: ${SHOPIFY_ADMIN_URL:-http://mocks:4010/shopify/SHOP}
       INPOST_API_URL: ${INPOST_API_URL:-http://mocks:4010/inpost}
       DPD_CZ_API_URL: ${DPD_CZ_API_URL:-http://mocks:4010/dpd-cz}
       BALIKOVNA_API_URL: ${BALIKOVNA_API_URL:-http://mocks:4010/balikovna}

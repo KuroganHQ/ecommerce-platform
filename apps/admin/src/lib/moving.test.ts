@@ -10,6 +10,7 @@ import {
   type PartReport,
   PLATFORMS,
   resultOf,
+  SHOPIFY_RIGHTS,
   shownMove,
   stepOf,
   written,
@@ -85,6 +86,15 @@ describe("the result", () => {
     });
     expect([p?.created, p?.left_out]).toEqual([8, 4]);
     expect(p?.notes.map((n) => n.code)).toEqual(["no_price", "refused_here"]);
+  });
+});
+
+describe("Shopify", () => {
+  it("asks for the rights the reader uses", () => {
+    const root = join(import.meta.dirname, "../../../../crates/commerce/src/moving/shopify");
+    const source = readFileSync(join(root, "connection.rs"), "utf8");
+    const scopes = /SCOPES: \[&str; \d+\] = \[([^\]]+)\]/.exec(source)?.[1] ?? "";
+    expect([...SHOPIFY_RIGHTS]).toEqual([...scopes.matchAll(/"(\w+)"/g)].map((m) => m[1]));
   });
 });
 

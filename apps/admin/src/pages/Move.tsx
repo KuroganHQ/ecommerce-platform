@@ -4,6 +4,7 @@ import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { Files } from "../components/move/Files.tsx";
 import { Keys } from "../components/move/Keys.tsx";
+import { OldShop } from "../components/move/OldShop.tsx";
 import { Pictures, Report } from "../components/move/Report.tsx";
 import { NeverMoves, Start } from "../components/move/Start.tsx";
 import { moveError, runError, useMoves } from "../components/move/shared.ts";
@@ -13,6 +14,7 @@ import { formatNumber } from "../lib/analytics.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
+  hasKeys,
   isBusy,
   type Move,
   platformOf,
@@ -54,7 +56,11 @@ export default function MovePage() {
         {() => (
           <div class="flex max-w-4xl flex-col gap-5">
             <div ref={heading} tabindex="-1" class="outline-none">
-              <StepLine at={stepOf(shown(), editing())} done={shown()?.status === "done"} />
+              <StepLine
+                at={stepOf(shown(), editing())}
+                done={shown()?.status === "done"}
+                key={shown()?.way === "connection"}
+              />
             </div>
             <Show
               when={shown()}
@@ -87,8 +93,10 @@ export default function MovePage() {
   );
 }
 
-function StepLine(props: { at: 1 | 2 | 3 | 4; done: boolean }) {
-  const name = () => t(`move.steps.${STEPS[props.at - 1] ?? "shop"}`);
+function StepLine(props: { at: 1 | 2 | 3 | 4; done: boolean; key: boolean }) {
+  const named = (step: (typeof STEPS)[number]) =>
+    t(`move.steps.${step === "files" && props.key ? "key" : step}`);
+  const name = () => named(STEPS[props.at - 1] ?? "shop");
   return (
     <>
       <p class="sr-only">{t("move.step", { n: props.at, name: name() })}</p>
@@ -106,7 +114,7 @@ function StepLine(props: { at: 1 | 2 | 3 | 4; done: boolean }) {
                   "border-border text-muted-foreground": !past() && !now(),
                 }}
               >
-                {t(`move.steps.${step}`)}
+                {named(step)}
               </li>
             );
           }}
@@ -172,7 +180,7 @@ function Open(props: {
     props.editing ||
     (m().status === "failed" && m().failed_step === "reading");
   const canRead = () =>
-    (m().way === "files" || (platform()?.keys ?? []).every((k) => m().access.includes(k.name))) &&
+    (m().way === "files" || hasKeys(m())) &&
     (Object.values(m().files).some((f) => f.checked) || m().access.length > 0) &&
     !Object.values(m().files).some((f) => f.missing.length);
   const readButton = () => (
@@ -221,7 +229,14 @@ function Open(props: {
             <>
               <Show
                 when={m().way === "files"}
-                fallback={<Keys move={m()} platform={p()} onChange={props.onChange} />}
+                fallback={
+                  <>
+                    <Keys move={m()} platform={p()} onChange={props.onChange} />
+                    <Show when={hasKeys(m())}>
+                      <OldShop move={m()} platform={p()} onChange={props.onChange} />
+                    </Show>
+                  </>
+                }
               >
                 <Files move={m()} platform={p()} onChange={props.onChange} />
               </Show>
@@ -234,7 +249,9 @@ function Open(props: {
         </Match>
         <Match when={m().status === "ready"}>
           <Heading title={t("move.readyTitle")} text={t("move.readyLead")}>
-            <Button onClick={() => props.setEditing(true)}>{t("move.changeFiles")}</Button>
+            <Button onClick={() => props.setEditing(true)}>
+              {t(m().way === "connection" ? "move.changeKeys" : "move.changeFiles")}
+            </Button>
             <Button
               variant="confirm"
               loading={pending("write")}
@@ -267,7 +284,11 @@ function Open(props: {
               address: m().address,
             })}
           />
-          <SwitchList again={() => again.mutate()} pending={again.isPending} />
+          <SwitchList
+            again={() => again.mutate()}
+            pending={again.isPending}
+            hint={t(m().way === "connection" ? "move.againHintKey" : "move.againHint")}
+          />
           <Pictures
             pictures={m().pictures}
             retrying={pending("pictures")}
@@ -348,7 +369,7 @@ function Progress(props: {
   );
 }
 
-function SwitchList(props: { again: () => void; pending: boolean }) {
+function SwitchList(props: { again: () => void; pending: boolean; hint: string }) {
   const markets = useMarkets();
   const shop = () => markets.data?.shop_url;
   const row = "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 text-sm sm:px-5";
@@ -381,7 +402,7 @@ function SwitchList(props: { again: () => void; pending: boolean }) {
             )}
           </Show>
         </Step>
-        <Step n={2} text={t("move.switch.again")} more={t("move.againHint")}>
+        <Step n={2} text={t("move.switch.again")} more={props.hint}>
           <Button size="small" loading={props.pending} onClick={props.again}>
             {t("move.again")}
           </Button>

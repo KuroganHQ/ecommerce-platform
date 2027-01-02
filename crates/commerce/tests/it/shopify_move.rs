@@ -604,7 +604,10 @@ async fn orders_hidden_after_60_days_are_named() {
     nodes.drain(..2);
     server.first("Orders", (200, vec![], json!({ "data": orders })));
     let batch = all(&server.open(), Part::Orders).await.unwrap();
-    assert_eq!(codes(&batch)[0], ("orders_hidden", "#1001 – #1002"));
+    assert_eq!(
+        codes(&batch)[..2],
+        [("orders_hidden", "#1001"), ("orders_hidden", "#1002")]
+    );
 }
 
 #[tokio::test]

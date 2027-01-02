@@ -1,7 +1,7 @@
 export const move = {
   title: "Move your shop here",
   lead: "We bring over your products, customers, orders and old addresses. You see what will happen before anything changes here.",
-  steps: { shop: "Your shop", files: "Files", check: "Check", move: "Move" },
+  steps: { shop: "Your shop", files: "Files", key: "Key", check: "Check", move: "Move" },
   step: "Step {{n}} of 4: {{name}}",
   from: "Moving from {{address}}",
   platform: "Where is your shop now?",
@@ -14,18 +14,32 @@ export const move = {
   way: {
     title: "How shall we read it?",
     connection: "Connect it with a key",
+    connectionHint:
+      "Brings the most, also pages, menus and discount codes. You make the key in your old shop, we show you how.",
     files: "Upload files",
+    filesHint: "Without a key. Brings what your old shop can export.",
   },
   keysTitle: "Give us a key that can only read",
   keysText: "We keep it encrypted, use it for this move only and delete it at its end.",
   keysStored: "We have the key",
   keysSave: "Save the key",
+  keysChange: "Give another key",
   begin: "Continue",
   cancel: "End the move",
   cancelTitle: "End this move?",
   cancelText:
     "The files and keys you gave us are deleted. What is already moved stays in your shop.",
   closeable: "You can close this page. We go on, and Home shows how far we are.",
+  oldShop: {
+    title: "Your old shop",
+    asking: "We are asking your old shop",
+    found: "We reached {{name}} ({{address}}).",
+    all: "The key can read everything we need.",
+    retry: "Ask again",
+    places: "Where do you sell from?",
+    placesHint:
+      "Your old shop keeps stock in several places. We add up the pieces you can sell at the ones you choose.",
+  },
   filesTitle: "Give us the files from your old shop",
   filesLead:
     "Products are enough to begin. Every other file brings more of your shop, and you can add it later.",
@@ -55,6 +69,7 @@ export const move = {
   readyLead: "Nothing has changed in your shop yet. Look through it, then move.",
   write: "Move it into my shop",
   changeFiles: "Change the files",
+  changeKeys: "Change the key",
   writing: "We are moving your shop",
   writtenOf: "{{done}} of {{total}}",
   doneTitle: "Your shop is here",
@@ -65,6 +80,8 @@ export const move = {
   again: "Bring what is new",
   againHint:
     "Orders and customers keep coming in the old shop. Before you switch, give us fresh files once more: we add what is new and leave your work here alone.",
+  againHintKey:
+    "Orders and customers keep coming in the old shop. Before you switch, give us the key once more: we add what is new and leave your work here alone.",
   another: "Move another shop",
   have: "What you will have",
   came: "What came over",
@@ -111,7 +128,7 @@ export const move = {
   },
   home: {
     title: "Your shop is moving",
-    collecting: "You started moving {{address}}. Give us the files and we go on.",
+    collecting: "You started moving {{address}}. Give us the files or the key and we go on.",
     reading: "We are reading {{address}}.",
     ready: "We have read {{address}}. Look at what will be moved.",
     writing: "We are moving {{address}} here.",
@@ -120,7 +137,7 @@ export const move = {
     look: "See how far it is",
   },
   nav: "Move a whole shop",
-  navHint: "Products, customers, orders and old addresses from Shoptet",
+  navHint: "Products, customers, orders and old addresses from Shoptet or Shopify",
   part: {
     categories: "Categories",
     products: "Products",
@@ -151,6 +168,7 @@ export const move = {
     image: "Picture",
     id: "Category ID",
     title: "Category name",
+    handle: "Product address",
     fromUrl: "Old address",
     toUrl: "Where it leads",
   },
@@ -158,7 +176,7 @@ export const move = {
     key_refused: "The old shop refused the key. It may be mistyped, expired or revoked.",
     shop_blocks_us: "The old shop does not let us in. Its protection may block us.",
     unexpected: "Something went wrong on our side. Going on usually helps.",
-    nothing_to_read: "There is nothing to read. Give us at least one file.",
+    nothing_to_read: "There is nothing to read. Give us at least one file, or the key.",
     link_refused: "The link for {{file}} does not work any more. Copy it again in the old shop.",
     link_no_answer: "The link for {{file}} does not answer. Try again in a while.",
     columns_missing: "We do not know some columns of {{file}}. Choose them below.",
@@ -182,7 +200,27 @@ export const move = {
     invalid_link: "The link has to start with https:// and lead to the old shop.",
     no_price_fits:
       "No price is in a currency your shop sells in. Add a market with that currency first.",
-    secrets_not_configured: "Links cannot be stored here yet. Upload the file instead.",
+    secrets_not_configured: "Links and keys cannot be stored here yet. Upload a file instead.",
+    invalid_shop_name:
+      "We need the address that ends with .myshopify.com. In Shopify you find it under Settings → Domains.",
+    invalid_access: "This does not look right. Copy it again.",
+    app_not_installed:
+      "The app is not installed in this shop yet. Open it in the Dev Dashboard and choose Install app.",
+    shop_not_permitted:
+      "The app belongs to another organization than this shop. Create it in the organization the shop is in.",
+    no_such_shop: "Shopify knows no shop with this address. Check it under Settings → Domains.",
+    shop_renamed: "This shop has a new Shopify address. Copy it from Settings → Domains.",
+    shop_frozen:
+      "Shopify has paused this shop, most often because of an unpaid bill. Open it again there first.",
+    shop_locked: "Shopify has locked this shop. Write to their support.",
+    not_shopify: "No Shopify shop answers at this address.",
+    protected_customer_data:
+      "Shopify holds back your customers' names, emails and addresses. Change the key and we show you how to allow them.",
+    unexpected_answer:
+      "The old shop answered something we do not understand. Try to read it again.",
+    changed_while_reading:
+      "Something changed in the old shop while we were reading. Read it again.",
+    shop_asks_to_wait: "The old shop is busy. Try again in a minute.",
   },
   note: {
     no_price: "Products without a price arrive as drafts. Add the price and publish them.",
@@ -258,6 +296,19 @@ export const move = {
     category_parent_missing: "Categories whose parent is missing. They moved to the top.",
     address_incomplete: "Customers with an incomplete address. The address is left out.",
     consent_refused: "People who said no to the newsletter. They stay unsubscribed.",
+    orders_hidden:
+      "Older orders Shopify does not show to your key. Allow it read_all_orders and read the shop again.",
+    coupon_rule_other:
+      "Discount codes with a condition we do not have, such as once per customer or only some products. Create them again here if you need them.",
+    automatic_discount: "Discounts that apply without a code. Set them up again here.",
+    category_rules_lost:
+      "Collections that Shopify fills by rules. Their products came, but add new ones here by hand.",
+    gift_card: "Gift cards on sale. They do not move as products.",
+    test_order: "Test orders.",
+    menu_without_place: "Other menus than the main one and the footer.",
+    coupon_over: "Discount codes that have ended or are used up.",
+    video_left_out: "Videos and 3D models of products. Only pictures move.",
+    menu_in_one_language: "Menus came in one language. Add the other names here.",
     other: "Something we could not take over as it was.",
   },
   shoptet: {
@@ -316,6 +367,61 @@ export const move = {
       s1: "In Shoptet open Marketing → Základní SEO → Přesměrování adres (URL).",
       s2: "Choose CSV Export.",
       s3: "Download the file.",
+    },
+  },
+  shopify: {
+    k1: "In Shopify open Settings → Apps → Develop apps, then Build apps in Dev Dashboard.",
+    k2: "Choose Create app. Under Start from Dev Dashboard name it, for example Move, and choose Create.",
+    k3: "In the new version, set App URL to https://shopify.dev/apps/default-app-home, paste the rights from below into Scopes and choose Release.",
+    k4: "In the app open Settings → Access requests. Next to Protected customer data access choose Manage, tick name, email, phone and address, and choose Request access.",
+    k5: "Go back to the app, choose Install app, your shop, and Install.",
+    k6: "Open Settings of the app again and copy Client ID and Client secret here.",
+    scopes: "Rights for Scopes",
+    scopesHint: "They only read. Copy them as they are.",
+    shop: "Shopify address of your shop",
+    shopHint: "It ends with .myshopify.com. You find it in Shopify under Settings → Domains.",
+    clientId: "Client ID",
+    clientIdHint: "Leave it empty if you have an older app with an access token (shpat_…).",
+    secret: "Client secret or access token",
+    missing: "The key is missing some rights, so a part of the shop would stay behind: {{rights}}",
+    missingDo:
+      "In the Dev Dashboard create a new version of the app with all the rights, release it and approve it in your shop's admin.",
+    lastOrders: "Shopify shows this key only the orders of the last 60 days.",
+    lastOrdersDo:
+      "To bring the older ones too, create a new version of the app in the Dev Dashboard with the right read_all_orders, release it and approve it in your shop's admin.",
+    people:
+      "Shopify holds back your customers' names, emails and addresses. Customers, the newsletter and orders would stay behind.",
+    peopleDo:
+      "In the Dev Dashboard open the app → Settings → Access requests. Next to Protected customer data access choose Manage, tick name, email, phone and address, and choose Request access.",
+    peopleFiles:
+      "If Shopify does not allow it on your plan, move the rest with the key. Then move the same shop once more with files and give us Customers and Orders.",
+    products: {
+      title: "Products",
+      text: "With variants, prices, stock and pictures. Collections are not in this file.",
+      s1: "In Shopify open Products → Export.",
+      s2: "Choose All products and Plain CSV file, then Export products.",
+      s3: "The file comes to your email. Download it and upload it here.",
+    },
+    customers: {
+      title: "Customers",
+      text: "With their main address. Passwords cannot be moved.",
+      s1: "In Shopify open Customers → Export.",
+      s2: "Choose All customers and Plain CSV file, then Export customers.",
+      s3: "With more than 50 customers the file comes to your email.",
+    },
+    orders: {
+      title: "Past orders",
+      text: "They go to the archive. No customer hears about it.",
+      s1: "In Shopify open Orders → Export.",
+      s2: "Choose all orders and Plain CSV file, then Export orders.",
+      s3: "With more than 50 orders the file comes to your email.",
+    },
+    redirects: {
+      title: "Redirects",
+      text: "Addresses your old shop already led elsewhere.",
+      s1: "In Shopify open Content → Menus → URL redirects.",
+      s2: "Choose Export, all redirects and a CSV file.",
+      s3: "Confirm with Export URL redirects and upload the file here.",
     },
   },
 };
