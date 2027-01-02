@@ -98,6 +98,8 @@ export const move: Shape<typeof en> = {
   came: "Co sem přišlo",
   hand: "Co potřebuje vás",
   handNone: "Nic na vás nečeká.",
+  handUnread:
+    "Některé části se nepodařilo přečíst. Co s tím, je napsané nahoře u nich. Jinak se nepřenesou.",
   stays: "Co se nepřenese",
   know: "Dobré vědět",
   examples: "Například: {{names}}",

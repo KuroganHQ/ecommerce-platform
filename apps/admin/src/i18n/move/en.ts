@@ -88,6 +88,8 @@ export const move = {
   came: "What came over",
   hand: "What needs your hand",
   handNone: "Nothing needs your hand.",
+  handUnread:
+    "Some parts could not be read. What to do is written beside them above. Otherwise they stay behind.",
   stays: "What stays behind",
   know: "Good to know",
   examples: "For example: {{names}}",

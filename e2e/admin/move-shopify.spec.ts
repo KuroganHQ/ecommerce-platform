@@ -98,6 +98,10 @@ test("says what a wrong secret, a missing right and held back people mean", asyn
   await expect(shop).toContainText("Shopify holds back your customers' names");
   await expect(shop).toContainText("give us Customers and Orders");
   await expectAccessible(page, "move-shopify-rights");
+  await read();
+  await expect(card("What you will have")).toContainText("Shopify holds back your customers'");
+  await expect(card("What needs your hand")).toContainText("Some parts could not be read.");
+  await page.getByRole("button", { name: "Change the key" }).click();
 
   await become({ customerData: "granted" });
   await shop.getByRole("button", { name: "Ask again" }).click();
