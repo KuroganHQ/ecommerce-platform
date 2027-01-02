@@ -7727,7 +7727,7 @@ export const en = {
     graceDesc: "It has no plan now. It still sells; choose a plan and it stays open.",
     closedTitle: "Your shop is closed for customers",
     closedDesc:
-      "It has had no plan since {{date}}. Your products and orders are safe. Choose a plan and the shop opens again at once.",
+      "It closed on {{date}} because it has no plan. Your products and orders are safe. Choose a plan and the shop opens again at once.",
     costMonth: "{{price}} a month without VAT",
     costYear: "{{price}} a year without VAT",
     nextPayment: "Next payment on {{date}}.",

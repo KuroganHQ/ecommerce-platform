@@ -7695,7 +7695,7 @@ export const sk: Dictionary = {
     graceDesc: "Teraz nemá žiadny tarif. Zatiaľ predáva ďalej; vyberte tarif a zostane otvorený.",
     closedTitle: "Váš obchod je pre zákazníkov zatvorený",
     closedDesc:
-      "Od {{date}} nemá tarif. O produkty ani objednávky ste neprišli. Vyberte tarif a obchod sa hneď znova otvorí.",
+      "Zatvoril sa {{date}}, lebo nemá tarif. O produkty ani objednávky ste neprišli. Vyberte tarif a obchod sa hneď znova otvorí.",
     costMonth: "{{price}} mesačne bez DPH",
     costYear: "{{price}} ročne bez DPH",
     nextPayment: "Ďalšia platba {{date}}.",

@@ -3,7 +3,7 @@ import { useSearchParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { amount, METERS, type Plan, PlanCards } from "../components/PlanCards.tsx";
+import { amount, METERS, type Plan, PlanCards, planMoney } from "../components/PlanCards.tsx";
 import { errorMessage, formatDate, locale, planName, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -170,7 +170,10 @@ function State(props: { overview: Overview; busy: boolean; onPortal: () => void 
 
 function cost(s: Subscription): string {
   if (s.amount_minor == null || !s.currency) return planName(s.plan);
-  const price = formatMoney(s.amount_minor, s.currency, locale());
+  const price =
+    s.amount_minor % 100
+      ? formatMoney(s.amount_minor, s.currency, locale())
+      : planMoney(s.amount_minor, s.currency);
   return t(s.interval === "year" ? "billing.costYear" : "billing.costMonth", { price });
 }
 

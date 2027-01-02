@@ -3,6 +3,7 @@ import { For, type JSX, Show } from "solid-js";
 import { locale, planName, t } from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
 import type { Schemas } from "../lib/api.ts";
+import { formatMoney } from "../lib/money.ts";
 
 export type Plan = Schemas["PlanOffer"];
 type Usage = Schemas["PlanUsage"];
@@ -14,12 +15,7 @@ const FEATURES = ["experiments", "theme_code"] as const;
 
 /** Plans cost whole crowns and euros. */
 export const planMoney = (minor: number, currency: string) =>
-  new Intl.NumberFormat(locale(), {
-    style: "currency",
-    currency,
-    currencyDisplay: "narrowSymbol",
-    maximumFractionDigits: 0,
-  }).format(minor / 100);
+  formatMoney(minor, currency, locale(), 0);
 
 export const priceOf = (plan: Plan, currency: Currency) => plan[currency === "CZK" ? "czk" : "eur"];
 

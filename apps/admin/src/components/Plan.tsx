@@ -60,9 +60,7 @@ export function PlanNotice() {
     if (!n) return undefined;
     if (n.kind === "trial")
       return n.days ? plural("billing.trialLeft", n.days) : t("billing.trialOver");
-    return n.kind === "grace"
-      ? t("billing.graceTitle", { date: formatDate(n.until) })
-      : t("billing.closedTitle");
+    return `${n.kind === "grace" ? t("billing.graceTitle", { date: formatDate(n.until) }) : t("billing.closedTitle")}.`;
   };
   return (
     <Show when={location.pathname !== "/billing" && notice()}>

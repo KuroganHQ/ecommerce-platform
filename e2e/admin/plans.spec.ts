@@ -105,7 +105,7 @@ test("a shop tries everything, pays and ends its plan", async ({ browser }) => {
   await expect(page.getByText("Grow, 1190 CZK a month")).toBeVisible();
   await page.getByRole("button", { name: "Pay, but the message gets lost" }).click();
   await expect(main.getByText("Thank you. Your plan is Grow.")).toBeVisible();
-  await expect(main.getByText(/^CZK\s?1,190\.00 a month without VAT$/)).toBeVisible();
+  await expect(main.getByText(/^CZK\s?1,190 a month without VAT$/)).toBeVisible();
   await expect(main.getByText(/^First payment on .* Until then you pay nothing\.$/)).toBeVisible();
 
   await main.getByRole("button", { name: "Change plan, card or cancel" }).click();
