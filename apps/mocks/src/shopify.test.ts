@@ -184,7 +184,8 @@ test("a version that is gone is answered by another one", async () => {
 test("a week later there is something new and something changed", async () => {
   const names = async () => {
     const { data } = await said("Products", START);
-    return (data?.page?.nodes as unknown as { title: string }[]).map((p) => p.title);
+    const products = (data?.page?.nodes ?? []) as unknown as { title: string }[];
+    return products.map((p) => p.title);
   };
   const before = await names();
   await state({ later: true });
