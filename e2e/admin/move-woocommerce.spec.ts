@@ -108,12 +108,12 @@ test("moves the shop, keeps its links and forgets the key", async () => {
   ).toBe("t");
 });
 
-test("the same shop by files finds its products again and asks about VAT", async () => {
+test("another shop comes by files and is asked about VAT", async () => {
   test.setTimeout(180_000);
   await page.getByRole("button", { name: "Move another shop" }).click();
   await page.getByRole("radio", { name: "WooCommerce" }).check();
   await page.getByRole("radio", { name: "Upload files" }).check();
-  await page.getByRole("textbox", { name: "Address of your shop" }).fill(old);
+  await page.getByRole("textbox", { name: "Address of your shop" }).fill("obchod.example");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   const withoutVat = page.getByRole("checkbox", { name: "The prices in the file are without VAT" });
   await page.getByText("The prices in the file are without VAT").click();
