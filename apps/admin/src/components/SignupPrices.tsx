@@ -4,7 +4,6 @@ import { locale, planName, t } from "../i18n/index.ts";
 import { signupStatus } from "../lib/signup.ts";
 import { amount, planMoney, priceOf } from "./PlanCards.tsx";
 
-/** What a new shop costs, before anybody gives an address. */
 export function SignupPrices() {
   const status = createQuery(() => ({
     queryKey: ["signup"],

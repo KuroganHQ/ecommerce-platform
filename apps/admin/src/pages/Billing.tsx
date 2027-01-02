@@ -15,7 +15,6 @@ type Subscription = Schemas["ShopSubscription"];
 type Choice = Schemas["PlanChoice"];
 
 const ASK_AGAIN_MS = 4_000;
-/** From here on a bar says that the limit is near. */
 const NEARLY = 0.9;
 
 export default function Billing() {
@@ -117,7 +116,6 @@ export default function Billing() {
   );
 }
 
-/** What the shop has, what it costs and what happens next. */
 function State(props: { overview: Overview; busy: boolean; onPortal: () => void }) {
   const shop = () => props.overview.shop;
   const open = () => {

@@ -386,7 +386,6 @@ pub struct Preview {
     pub sample: Vec<SampleMember>,
 }
 
-/// How many members a campaign would reach.
 pub(super) async fn audience(
     tx: &mut TenantTx,
     rules: &Rules,

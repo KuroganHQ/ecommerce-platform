@@ -195,7 +195,6 @@ pub(crate) async fn tokens_used(tx: &mut TenantTx) -> Result<i64, Error> {
     Ok(month_usage(tx).await?.0)
 }
 
-/// Tokens and cost of this calendar month.
 async fn month_usage(tx: &mut TenantTx) -> Result<(i64, i64), Error> {
     let used = sqlx::query!(
         r#"SELECT coalesce(sum(input_tokens + output_tokens + cache_read_tokens
@@ -209,7 +208,6 @@ async fn month_usage(tx: &mut TenantTx) -> Result<(i64, i64), Error> {
     Ok((used.tokens, used.cost))
 }
 
-/// The allowance is the plan's; only shops without a plan have one of their own.
 pub(crate) async fn quota_state(tx: &mut TenantTx, ai: &Ai) -> Result<(i64, i64, i64), Error> {
     let quota = match crate::plans::limits(tx).await? {
         Some(limits) => limits.ai_tokens,

@@ -5,7 +5,6 @@ import { tenantKey } from "./me.ts";
 export type ShopState = Schemas["ShopState"];
 export type Feature = "experiments" | "theme_code";
 
-/** How the shop stands and what it may use; everybody on the staff may ask. */
 export function useShopPlan() {
   return createQuery(() => ({
     queryKey: tenantKey("plan"),
@@ -18,7 +17,6 @@ export function useShopPlan() {
 export const refusalOf = (error: unknown) => (error instanceof ApiError ? error.plan : undefined);
 
 const DAY = 86_400_000;
-/** The last days of the trial, when the shop says that it ends. */
 const SOON_DAYS = 7;
 
 export const daysUntil = (iso: string, now = Date.now()) =>

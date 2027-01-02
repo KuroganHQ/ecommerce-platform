@@ -25,15 +25,20 @@ use crate::plans::{
 pub const EVENT_JOB: &str = "billing.stripe_event";
 pub const SWEEP_JOB: &str = "billing.sweep";
 
-/// Stripe can still collect for these, so no second subscription is sold.
-const OPEN: &[&str] = &["trialing", "active", "past_due", "unpaid", "paused"];
+const OPEN: &[&str] = &[
+    "trialing",
+    "active",
+    "past_due",
+    "unpaid",
+    "paused",
+    "incomplete",
+];
 const FINAL: &[&str] = &["canceled", "incomplete_expired"];
 
 /// Stripe takes a `trial_end` at least 48 hours ahead; one hour is for its clock and the time the
 /// person spends on the page.
 const MIN_TRIAL_END: Duration = Duration::hours(49);
 
-/// Marks our portal configurations at Stripe, with the currency.
 const PORTAL_MARK: &str = "commerce_plans";
 
 #[derive(Clone)]
@@ -93,15 +98,11 @@ fn not_configured() -> Error {
     }
 }
 
-/// `api admin sync-plans` has not run against this Stripe account.
 fn not_synced() -> Error {
     Error::NotConfigured {
         code: "plans_not_synced",
     }
 }
-
-// ---------------------------------------------------------------------------------------
-// What the admin shows
 
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = ShopSubscription)]
@@ -194,7 +195,6 @@ pub async fn overview(
     })
 }
 
-/// CZK for a Czech company, or for a Czech shop that has not said whose it is; EUR for the rest.
 async fn currency_of(tx: &mut platform::db::TenantTx) -> Result<BillingCurrency, Error> {
     let company = crate::content::legal::entity(tx).await?.entity.country;
     let czech = if company.is_empty() {
@@ -214,7 +214,6 @@ async fn currency_of(tx: &mut platform::db::TenantTx) -> Result<BillingCurrency,
     })
 }
 
-/// The paid time starts when the trial ends, so paying early costs no day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FirstPayment {
     Now,
@@ -248,9 +247,6 @@ impl FirstPayment {
         }
     }
 }
-
-// ---------------------------------------------------------------------------------------
-// Checkout and portal
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -489,15 +485,11 @@ pub async fn process_event(db: &PgPool, billing: &Billing, id: Uuid) -> Result<P
     Ok(outcome)
 }
 
-// ---------------------------------------------------------------------------------------
-// One way from Stripe to our copy
-
 struct Stored {
     customer: String,
     subscription: Option<String>,
     status: Option<String>,
     plan: Option<PaidPlan>,
-    /// A Checkout session whose end we have not seen.
     session: Option<String>,
 }
 
@@ -529,9 +521,6 @@ impl Stored {
     }
 }
 
-/// Reads the waiting Checkout session and the subscription (the one an event `named`, else the
-/// stored one) and writes what Stripe says now. Runs under the row lock, so the last one to read
-/// is the last one to write.
 async fn reconcile(
     tx: &mut PgConnection,
     billing: &Billing,
@@ -574,14 +563,13 @@ async fn reconcile(
     }
 }
 
-/// `ours`: the subscription comes from a Checkout session we opened for this shop.
 async fn apply(
     tx: &mut PgConnection,
     billing: &Billing,
     tenant_id: Uuid,
     stored: &Stored,
     id: &str,
-    ours: bool,
+    from_our_checkout: bool,
 ) -> Result<Processed, Error> {
     let sub = billing.get(&format!("/v1/subscriptions/{id}")).await?;
     if text(&sub, "/customer") != Some(&stored.customer) {
@@ -589,14 +577,13 @@ async fn apply(
     }
     let status = Stripe::str_field(&sub, "status")?;
     let replaced = stored.subscription.as_deref().is_some_and(|s| s != id);
-    if replaced && !ours && (stored.is_open() || !OPEN.contains(&status.as_str())) {
+    if replaced && !from_our_checkout && (stored.is_open() || !OPEN.contains(&status.as_str())) {
         return Ok(Processed::Ignored("an older subscription".into()));
     }
     let price = sub.pointer("/items/data/0/price").unwrap_or(&Value::Null);
     let entitled = ENTITLED.contains(&status.as_str());
     let plan = match text(price, "/metadata/plan").and_then(PaidPlan::parse) {
         Some(plan) => plan,
-        // What ended needs no plan any more; what is paid for must name one.
         None if !entitled => stored.plan.unwrap_or(PaidPlan::Launch),
         None => {
             let price = text(price, "/id").unwrap_or("without an id");
@@ -652,7 +639,6 @@ async fn apply(
     Ok(Processed::Applied(format!("{status}: {}", plan.as_str())))
 }
 
-/// Asks Stripe how this shop stands: after a return from Checkout or the portal.
 pub async fn refresh(db: &PgPool, billing: &Billing, tenant_id: Uuid) -> Result<(), Error> {
     let mut tx = db.begin().await?;
     match reconcile(&mut tx, billing, tenant_id, None).await {
@@ -666,8 +652,6 @@ pub async fn refresh(db: &PgPool, billing: &Billing, tenant_id: Uuid) -> Result<
     }
 }
 
-/// The `billing.sweep` job: every waiting Checkout and every subscription that is not over. It
-/// finds what a lost webhook did not say.
 pub async fn sweep(db: &PgPool, billing: &Billing) -> Result<(), Error> {
     let open = sqlx::query_scalar!(
         "SELECT tenant_id FROM platform.subscriptions
@@ -685,9 +669,6 @@ pub async fn sweep(db: &PgPool, billing: &Billing) -> Result<(), Error> {
     }
     Ok(())
 }
-
-// ---------------------------------------------------------------------------------------
-// Our catalog at Stripe
 
 impl Billing {
     async fn portal_configuration(
@@ -773,9 +754,6 @@ impl Billing {
         Stripe::str_field(&new, "id")
     }
 
-    /// Creates or updates the products, the prices and the portal at Stripe from the catalog, for
-    /// `api admin sync-plans`. Running it again changes nothing. A changed price becomes a new one;
-    /// who pays the old one keeps it. Returns what it made.
     pub async fn sync_plans(&self) -> Result<Vec<String>, Error> {
         let mut changed = Vec::new();
         let mut offers = Vec::new();

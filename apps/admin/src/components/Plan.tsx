@@ -5,7 +5,6 @@ import { errorMessage, formatDate, plural, t } from "../i18n/index.ts";
 import { useMembership } from "../lib/me.ts";
 import { type Feature, noticeOf, refusalOf, useShopPlan } from "../lib/plan.ts";
 
-/** The way out of a limit: owners go to the plans, the others learn whom to ask. */
 export function ToPlans() {
   const { can } = useMembership();
   return (
@@ -17,7 +16,6 @@ export function ToPlans() {
   );
 }
 
-/** The way to the plans when the plan is the reason of the error, else nothing. */
 export function PlanWay(props: { error: unknown }) {
   return (
     <Show when={refusalOf(props.error)}>
@@ -26,7 +24,6 @@ export function PlanWay(props: { error: unknown }) {
   );
 }
 
-/** What went wrong in words, with the way to the plans when the plan is the reason. */
 export function ErrorText(props: { error: unknown }) {
   return (
     <>
@@ -36,7 +33,6 @@ export function ErrorText(props: { error: unknown }) {
   );
 }
 
-/** Said before anybody tries: the plan of this shop lacks the feature. */
 export function PlanLacks(props: { feature: Feature; class?: string }) {
   const plan = useShopPlan();
   return (
@@ -50,7 +46,6 @@ export function PlanLacks(props: { feature: Feature; class?: string }) {
 
 const TONES = { trial: "info", grace: "turn", closed: "error" } as const;
 
-/** One line above every page while the trial runs out, in the grace period and when closed. */
 export function PlanNotice() {
   const plan = useShopPlan();
   const location = useLocation();

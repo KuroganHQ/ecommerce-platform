@@ -104,7 +104,6 @@ pub async fn product(runtime: &PgPool, tenant: Uuid, sku_prefix: &str, variants:
 }
 
 /// A category with a cs translation (`slug`), under `parent` (committed).
-/// Adds `n` bare active products, to fill a plan.
 pub async fn fill(runtime: &PgPool, tenant: Uuid, n: i32) {
     let mut tx = platform::db::tenant_tx(runtime, tenant).await.unwrap();
     sqlx::query(

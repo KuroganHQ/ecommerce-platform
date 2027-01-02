@@ -19,8 +19,6 @@ const ADMIN: &str = "https://admin.example.test";
 
 type Form = Vec<(String, String)>;
 
-/// Stripe as far as billing asks it, with the rules that matter: a lookup key belongs to one
-/// price, and only an open session can be expired.
 #[derive(Default)]
 struct Account {
     subscriptions: BTreeMap<String, Value>,
@@ -195,7 +193,6 @@ struct Fixture {
     tenant: Uuid,
 }
 
-/// A shop in the first hour of its trial, and a Stripe account that knows our plans.
 async fn fixture(owner: &PgPool) -> Fixture {
     let db = testkit::runtime_pool(owner, 4).await;
     let fake = Fake::default();
@@ -236,7 +233,6 @@ const GROW: ShopState = ShopState::Subscribed {
 };
 
 impl Fixture {
-    /// The subscription at Stripe, on today's price of `plan`.
     async fn set(&self, id: &str, status: &str, plan: &str) {
         let mut a = self.stripe.lock().await;
         let key = format!("{plan}_month_czk");
@@ -253,7 +249,6 @@ impl Fixture {
         a.subscriptions.insert(id.to_owned(), subscription);
     }
 
-    /// The person pays on the page of the last session; nobody has told us yet.
     async fn pay(&self, subscription: &str, status: &str) {
         self.set(subscription, status, "grow").await;
         let mut a = self.stripe.lock().await;
@@ -322,7 +317,6 @@ impl Fixture {
         plans::state(&mut db, self.tenant).await.unwrap()
     }
 
-    /// Days pass: everything that happened moves back.
     async fn wait(&self, days: i32) {
         sqlx::query(
             "UPDATE platform.tenants SET trial_ends_at = trial_ends_at - make_interval(days => $2),
@@ -520,7 +514,7 @@ async fn no_second_subscription_while_the_first_can_collect(db: PgPool) {
     let refused = async || f.checkout().await.unwrap_err().code();
     assert_eq!(refused().await, "subscription_exists", "before any event");
     assert_eq!(f.state().await, GROW, "and the shop has its plan already");
-    for status in ["past_due", "unpaid", "paused"] {
+    for status in ["past_due", "unpaid", "paused", "incomplete"] {
         f.set("sub_1", status, "grow").await;
         assert_eq!(refused().await, "subscription_exists", "{status}");
         assert!(f.overview().await.subscription.unwrap().open, "{status}");

@@ -8,7 +8,6 @@ export class ApiError extends Error {
   readonly code: string;
   readonly detail: string | undefined;
   readonly field: string | undefined;
-  /** What the plan of the shop refused. */
   readonly plan: PlanRefusal | undefined;
 
   constructor(

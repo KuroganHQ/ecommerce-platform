@@ -259,10 +259,6 @@ impl Feature {
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// The state of a shop
-
-/// Stripe's statuses that keep the plan; with `past_due` Stripe still retries the card.
 pub const ENTITLED: &[&str] = &["trialing", "active", "past_due"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -286,14 +282,10 @@ pub enum ShopState {
     },
 }
 
-/// What [`ShopState`] is computed from.
 #[derive(Debug, Clone, Default)]
 pub struct Standing {
-    /// `None`: a shop created by the platform.
     pub trial_ends_at: Option<DateTime<Utc>>,
-    /// Status and plan of the last subscription.
     pub subscription: Option<(String, PaidPlan)>,
-    /// When the last subscription stopped paying for the plan.
     pub lapsed_at: Option<DateTime<Utc>>,
 }
 
@@ -328,7 +320,6 @@ pub fn shop_state(s: &Standing, billing_on: bool, now: DateTime<Utc>) -> ShopSta
 }
 
 impl ShopState {
-    /// `None`: no limits.
     pub fn limits(&self) -> Option<&'static PlanLimits> {
         match self {
             Self::Managed => None,
@@ -341,8 +332,6 @@ impl ShopState {
 
 static BILLING_ON: AtomicBool = AtomicBool::new(false);
 
-/// Whether this installation can take money for plans. The API and the worker say it once, when
-/// they start; until then no trial ends.
 pub fn set_billing_on(on: bool) {
     BILLING_ON.store(on, Ordering::Relaxed);
 }
@@ -369,16 +358,11 @@ pub async fn state(db: &mut PgConnection, tenant_id: Uuid) -> Result<ShopState, 
     ))
 }
 
-// ---------------------------------------------------------------------------------------
-// Checks
-
 pub async fn limits(tx: &mut TenantTx) -> Result<Option<&'static PlanLimits>, Error> {
     let tenant_id = tx.tenant_id();
     Ok(state(tx, tenant_id).await?.limits())
 }
 
-/// How many more fit into the plan, `None` without a limit. Nobody else can add one until this
-/// transaction ends.
 async fn room(tx: &mut TenantTx, limit: Limit) -> Result<Option<(i64, i64)>, Error> {
     let Some(limits) = limits(tx).await? else {
         return Ok(None);
@@ -393,7 +377,6 @@ async fn room(tx: &mut TenantTx, limit: Limit) -> Result<Option<(i64, i64)>, Err
     Ok(Some((used(tx, limit).await?, limit.of(limits))))
 }
 
-/// `402 plan_limit_reached` unless one more fits. Call it in the transaction that adds.
 pub async fn ensure_room(tx: &mut TenantTx, limit: Limit) -> Result<(), Error> {
     match room(tx, limit).await? {
         Some((used, allowed)) if used >= allowed => Err(reached(limit, used, allowed, 1)),
@@ -421,7 +404,6 @@ fn reached(limit: Limit, used: i64, allowed: i64, needed: i64) -> Error {
     })
 }
 
-/// `402 plan_feature_missing` unless the plan has the feature.
 pub async fn ensure_feature(tx: &mut TenantTx, feature: Feature) -> Result<(), Error> {
     if limits(tx).await?.is_none_or(|l| feature.of(l)) {
         return Ok(());
@@ -438,7 +420,6 @@ pub async fn ensure_feature(tx: &mut TenantTx, feature: Feature) -> Result<(), E
     }))
 }
 
-/// A newsletter that does not fit into what the plan sends in a month.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TooManyEmails {
     pub needs: i64,
@@ -453,8 +434,6 @@ impl From<TooManyEmails> for Error {
     }
 }
 
-/// Whether the whole audience of `campaign` still fits into the month it starts in, next to what
-/// was sent and what the campaigns on their way still have to send.
 pub async fn emails_fit(
     tx: &mut TenantTx,
     campaign: Uuid,
@@ -553,7 +532,6 @@ pub async fn usage(tx: &mut TenantTx) -> Result<PlanUsage, Error> {
     })
 }
 
-/// The smallest plan that holds all of it, `None` when even the largest does not.
 pub fn smallest_fitting(u: &PlanUsage) -> Option<PaidPlan> {
     PLANS
         .iter()

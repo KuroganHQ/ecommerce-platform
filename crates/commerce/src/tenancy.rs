@@ -115,7 +115,6 @@ pub struct NewTenant<'a> {
     pub owner_user_id: &'a str,
     pub owner_email: &'a str,
     pub signup_user_id: Option<&'a str>,
-    /// Starts a trial; a shop without one has no plan and no limits.
     pub trial: bool,
 }
 

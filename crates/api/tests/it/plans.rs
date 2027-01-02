@@ -15,7 +15,6 @@ struct Ctx {
     _jwks: Jwks,
 }
 
-/// A shop on Launch: 500 products, 3 people, 2 markets, no A/B tests and no theme code.
 async fn setup(db: &PgPool) -> Ctx {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(db, 6).await;

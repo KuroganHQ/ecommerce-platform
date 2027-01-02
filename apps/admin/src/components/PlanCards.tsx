@@ -13,7 +13,6 @@ type Currency = Schemas["BillingCurrency"];
 export const METERS = ["products", "staff", "markets", "emails", "ai_tokens"] as const;
 const FEATURES = ["experiments", "theme_code"] as const;
 
-/** Plans cost whole crowns and euros. */
 export const planMoney = (minor: number, currency: string) =>
   formatMoney(minor, currency, locale(), 0);
 
@@ -32,7 +31,6 @@ export function PlanCards(props: {
   onInterval: (interval: Interval) => void;
   currency: Currency;
   onCurrency: (currency: Currency) => void;
-  /** Once a shop pays, its currency stays. */
   currencyFixed: boolean;
   usage: Usage;
   current: Plan["plan"] | undefined;

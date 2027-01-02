@@ -687,8 +687,6 @@ async fn get_locked(tx: &mut TenantTx, id: Uuid) -> Result<Product, Error> {
     get(tx, id).await
 }
 
-/// An import never fails on the plan: a product that does not fit keeps the status it has, a new
-/// one stays a draft. `true`: it was held back.
 pub async fn hold_back_without_room(
     tx: &mut TenantTx,
     before: Option<ProductStatus>,

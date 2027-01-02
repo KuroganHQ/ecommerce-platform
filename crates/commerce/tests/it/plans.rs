@@ -18,7 +18,6 @@ struct Ctx {
     shop: Shop,
 }
 
-/// A shop in its trial, which sends 200 newsletters a month, with three readers.
 async fn setup(db: &PgPool) -> Ctx {
     plans::set_billing_on(true);
     let runtime = testkit::runtime_pool(db, 4).await;
@@ -31,7 +30,6 @@ async fn setup(db: &PgPool) -> Ctx {
 }
 
 impl Ctx {
-    /// Emails that left `at`, of a kind.
     async fn sent(&self, n: i32, template: &str, at: DateTime<Utc>) {
         let mut tx = tenant_tx(&self.runtime, self.shop.tenant).await.unwrap();
         sqlx::query(
