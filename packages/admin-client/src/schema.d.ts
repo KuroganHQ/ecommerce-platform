@@ -16173,8 +16173,6 @@ export interface components {
         StopReason: "manual" | "promoted" | "srm" | "harm" | "max_duration";
         StoreAddress: {
             free: boolean;
-            /** @description `<slug>.<shop_domain>` */
-            hostname: string;
         };
         /** @description The unpublished home page. */
         StoredDraft: {

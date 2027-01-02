@@ -63065,16 +63065,11 @@
       "StoreAddress": {
         "type": "object",
         "required": [
-          "hostname",
           "free"
         ],
         "properties": {
           "free": {
             "type": "boolean"
-          },
-          "hostname": {
-            "type": "string",
-            "description": "`<slug>.<shop_domain>`"
           }
         }
       },
