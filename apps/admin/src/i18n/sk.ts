@@ -7748,7 +7748,7 @@ export const sk: Dictionary = {
       emails: "E-maily newslettera za mesiac",
       ai_tokens: "Tokeny AI za mesiac",
       experiments: "A/B testy",
-      theme_code: "Kód šablóny a GitHub",
+      theme_code: "Kód vzhľadu a GitHub",
     },
     always:
       "V každom tarife: neobmedzené objednávky, žiadny podiel z predaja, všetky platobné metódy a dopravcovia, faktúry, vrátenia, právne stránky, prehľady, kupóny, aplikácie, importy a export vašich dát.",
@@ -7756,7 +7756,7 @@ export const sk: Dictionary = {
     askOwner: "Tarif môže zmeniť vlastník obchodu.",
     lacks: {
       experiments: "Váš tarif nemá A/B testy. Sú v tarife Grow.",
-      theme_code: "Vo vašom tarife sa nedá meniť kód šablóny. Dá sa to v tarife Grow.",
+      theme_code: "Vo vašom tarife sa nedá meniť kód vzhľadu. Dá sa to v tarife Grow.",
     },
     full: {
       products:

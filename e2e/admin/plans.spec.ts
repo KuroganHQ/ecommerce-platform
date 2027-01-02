@@ -236,3 +236,32 @@ test("the last week of the trial and a missing feature are said where people wor
   await expect(main.getByText("Your plan has no A/B tests. The Grow plan has them.")).toBeVisible();
   await expectAccessible(page, "tests without the plan");
 });
+
+test("a newsletter that had no room says both numbers and stays a draft", async ({ page }) => {
+  const campaign = {
+    id: "0193d1f0-0000-7000-8000-0000000d0001",
+    name: "Autumn news",
+    segment_id: null,
+    content: { cs: { subject: "Podzim", preheader: "", blocks: [] } },
+    status: "draft",
+    scheduled_at: null,
+    started_at: null,
+    finished_at: null,
+    created_at: inDays(-1),
+    updated_at: inDays(0),
+    stats: {},
+    refused: { needs: 1_200, left: 300 },
+  };
+  await shopWith(page, overview({ limits: launch }), {
+    answer: async (path) => {
+      if (path.endsWith(`/campaigns/${campaign.id}`)) return { status: 200, json: campaign };
+      if (path.endsWith("/segments")) return { status: 200, json: { items: [] } };
+      return undefined;
+    },
+  });
+  await page.goto(`/marketing/campaigns/${campaign.id}`);
+  const main = page.getByRole("main");
+  await expect(main.getByText("The newsletter was not sent")).toBeVisible();
+  await expect(main.getByText(/1,200 recipients and your plan had 300 emails left/)).toBeVisible();
+  await expect(main.getByRole("link", { name: "See the plans" })).toBeVisible();
+});

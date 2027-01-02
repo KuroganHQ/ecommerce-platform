@@ -30,7 +30,14 @@ import { DateTimeField } from "../components/DateTimeField.tsx";
 import { EmailBlockEditor } from "../components/EmailBlockEditor.tsx";
 import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
 import { ErrorText, ToPlans } from "../components/Plan.tsx";
-import { errorMessage, formatDateTime, languageName, plural, t } from "../i18n/index.ts";
+import {
+  locale as adminLocale,
+  errorMessage,
+  formatDateTime,
+  languageName,
+  plural,
+  t,
+} from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { MEDIA_BASE } from "../lib/config.ts";
@@ -774,8 +781,8 @@ export default function CampaignEditor() {
         {(r) => (
           <Alert tone="turn" class="mb-4" title={t("marketing.refusedTitle")}>
             {t("marketing.refusedText", {
-              needs: formatNumber(r().needs, locale()),
-              left: formatNumber(r().left, locale()),
+              needs: formatNumber(r().needs, adminLocale()),
+              left: formatNumber(r().left, adminLocale()),
             })}{" "}
             <ToPlans />
           </Alert>
