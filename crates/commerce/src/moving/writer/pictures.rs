@@ -171,6 +171,7 @@ async fn place(
     got: &Copied,
 ) -> Result<(), Error> {
     let mut tx = begin(db, tenant).await?;
+    lock(&mut tx, kind, entity).await?;
     let actor = format!("move:{move_id}");
     let copied = |w: &Waiting| got.get(&w.url).and_then(|r| r.as_ref().ok()).copied();
     let gallery: Vec<(&Waiting, Uuid)> = waiting
@@ -180,34 +181,32 @@ async fn place(
         .collect();
     let cover = waiting.iter().find(|w| w.place == "cover");
     let cover = cover.and_then(|w| Some((copied(w)?, w.asset_id)));
-    if kind == "product" && !gallery.is_empty() {
-        sqlx::query!("SELECT id FROM products WHERE id = $1 FOR UPDATE", entity)
-            .fetch_optional(&mut *tx)
-            .await?;
-        if let Some(product) = found(products::get(&mut tx, entity).await)? {
-            let mut input = products::product_input(&product);
-            for (w, asset) in gallery {
-                let there = input.media.iter().any(|m| m.asset_id == asset);
-                if there || input.media.len() >= MAX_GALLERY {
-                    continue;
-                }
-                let before = input
-                    .media
-                    .iter_mut()
-                    .find(|m| Some(m.asset_id) == w.asset_id);
-                if let Some(before) = before {
-                    before.asset_id = asset;
-                    continue;
-                }
-                let variant = product.variants.iter().find(|v| Some(v.id) == w.variant_id);
-                input.media.push(ProductMedia {
-                    asset_id: asset,
-                    variant_sku: variant.map(|v| v.sku.clone()),
-                    alt_i18n: w.locale.clone().zip(w.alt.clone()).into_iter().collect(),
-                });
+    if kind == "product"
+        && !gallery.is_empty()
+        && let Some(product) = found(products::get(&mut tx, entity).await)?
+    {
+        let mut input = products::product_input(&product);
+        for (w, asset) in gallery {
+            let there = input.media.iter().any(|m| m.asset_id == asset);
+            if there || input.media.len() >= MAX_GALLERY {
+                continue;
             }
-            products::replace(&mut tx, &actor, entity, &input).await?;
+            let before = input
+                .media
+                .iter_mut()
+                .find(|m| Some(m.asset_id) == w.asset_id);
+            if let Some(before) = before {
+                before.asset_id = asset;
+                continue;
+            }
+            let variant = product.variants.iter().find(|v| Some(v.id) == w.variant_id);
+            input.media.push(ProductMedia {
+                asset_id: asset,
+                variant_sku: variant.map(|v| v.sku.clone()),
+                alt_i18n: w.locale.clone().zip(w.alt.clone()).into_iter().collect(),
+            });
         }
+        products::replace(&mut tx, &actor, entity, &input).await?;
     }
     if let Some((asset, before)) = cover {
         cover_of(&mut tx, &actor, (kind, entity), asset, before).await?;
@@ -230,6 +229,27 @@ async fn place(
         .await?;
     }
     tx.commit().await?;
+    Ok(())
+}
+
+async fn lock(tx: &mut TenantTx, kind: &str, entity: Uuid) -> Result<(), Error> {
+    match kind {
+        "product" => {
+            sqlx::query_scalar!("SELECT id FROM products WHERE id = $1 FOR UPDATE", entity)
+                .fetch_optional(&mut **tx)
+                .await?
+        }
+        "category" => {
+            sqlx::query_scalar!("SELECT id FROM categories WHERE id = $1 FOR UPDATE", entity)
+                .fetch_optional(&mut **tx)
+                .await?
+        }
+        _ => {
+            sqlx::query_scalar!("SELECT id FROM pages WHERE id = $1 FOR UPDATE", entity)
+                .fetch_optional(&mut **tx)
+                .await?
+        }
+    };
     Ok(())
 }
 
@@ -323,6 +343,7 @@ async fn finish_texts(db: &PgPool, tenant: Uuid, move_id: Uuid) -> Result<(), Er
     let actor = format!("move:{move_id}");
     for ((kind, entity), pictures) in texts {
         let mut tx = begin(db, tenant).await?;
+        lock(&mut tx, &kind, entity).await?;
         let swap = |html: &str| {
             pictures.iter().fold(html.to_owned(), |html, (_, url, to)| {
                 let old = url.replace('&', "&amp;");
