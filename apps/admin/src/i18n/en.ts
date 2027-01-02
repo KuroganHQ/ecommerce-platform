@@ -3391,7 +3391,8 @@ export const en = {
       price_list:
         "Product prices are kept in a price list. Create one and tick the market you sell in.",
       product: "One is enough to start: a name, a photo, a price and how many you have.",
-      bring_products: "You have a shop elsewhere, so there is no need to type everything again. You will see what comes over before anything changes.",
+      bring_products:
+        "You have a shop elsewhere, so there is no need to type everything again. You will see what comes over before anything changes.",
       product_draft: "You have a product, but customers cannot see it. Finish it and publish it.",
       product_not_for_sale:
         "The product is published, but nobody can buy it. Add its price and how many you have in stock.",
@@ -7691,7 +7692,7 @@ export const en = {
     haveAccount: "Already have an account? Sign in",
     link: "New here? Create a shop",
     storeTitle: "Create your shop",
-    storeLead: "Fill in four things. You can change everything except the address later, and connect your own domain.",
+    storeLead: "Four things and your shop is there. You can connect your own domain later.",
     storeName: "Shop name",
     storeSlug: "Shop address",
     storeSlugHint: "Lowercase letters, digits and hyphens, for example my-shop.",
@@ -7699,7 +7700,8 @@ export const en = {
     addressTaken: "This address is taken. Add a word, for example your town.",
     addressRefused: "This address cannot be used. Choose another one.",
     country: "Country of your business",
-    countryGives: "Currency: {{currency}}. Language of the shop: {{language}}. You can add more countries later.",
+    countryGives:
+      "Currency: {{currency}}. Language of the shop: {{language}}. You can add more countries later.",
     countryHint: "It decides the currency, VAT and language your shop starts with.",
     countryChoose: "Choose a country",
     haveShop: "Do you have a shop already?",

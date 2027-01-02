@@ -3377,7 +3377,8 @@ export const sk: Dictionary = {
       price_list:
         "Ceny produktov sa zapisujú do cenníka. Založte ho a zaškrtnite v ňom trh, kde predávate.",
       product: "Na začiatok stačí jeden: názov, fotka, cena a počet kusov.",
-      bring_products: "E-shop už máte inde, takže nemusíte nič prepisovať. Najprv uvidíte, čo sa prenesie, až potom sa niečo zmení.",
+      bring_products:
+        "E-shop už máte inde, takže nemusíte nič prepisovať. Najprv uvidíte, čo sa prenesie, až potom sa niečo zmení.",
       product_draft: "Produkt už máte, zákazníci ho však nevidia. Doplňte ho a zverejnite.",
       product_not_for_sale:
         "Produkt je zverejnený, ale nedá sa kúpiť. Doplňte mu cenu a počet kusov na sklade.",
@@ -7658,7 +7659,8 @@ export const sk: Dictionary = {
     haveAccount: "Už máte účet? Prihláste sa",
     link: "Ste tu prvýkrát? Založte si obchod",
     storeTitle: "Založte si obchod",
-    storeLead: "Vyplňte štyri veci. Okrem adresy sa dá všetko neskôr zmeniť a môžete si pripojiť aj vlastnú doménu.",
+    storeLead:
+      "Stačí vyplniť štyri veci a obchod je na svete. Vlastnú doménu môžete pripojiť neskôr.",
     storeName: "Názov obchodu",
     storeSlug: "Adresa obchodu",
     storeSlugHint: "Malé písmená, číslice a pomlčky, napríklad moj-obchod.",
@@ -7666,7 +7668,8 @@ export const sk: Dictionary = {
     addressTaken: "Táto adresa je obsadená. Pridajte k nej slovo, napríklad mesto.",
     addressRefused: "Túto adresu použiť nemožno. Zvoľte inú.",
     country: "Krajina vášho podnikania",
-    countryGives: "Mena: {{currency}}. Jazyk obchodu: {{language}}. Ďalšie krajiny môžete pridať neskôr.",
+    countryGives:
+      "Mena: {{currency}}. Jazyk obchodu: {{language}}. Ďalšie krajiny môžete pridať neskôr.",
     countryHint: "Podľa nej obchod dostane menu, DPH a jazyk.",
     countryChoose: "Vyberte krajinu",
     haveShop: "Máte už e-shop?",
