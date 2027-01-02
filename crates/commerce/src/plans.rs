@@ -403,20 +403,20 @@ fn reached(limit: Limit, used: i64, allowed: i64, needed: i64) -> Error {
         .iter()
         .find(|p| limit.of(&p.limits) >= used + needed)
         .map(|p| p.plan.as_str().to_owned());
-    Error::PlanLimit(PlanRefusal {
+    Error::PlanLimit(Box::new(PlanRefusal {
         what: limit.as_str().to_owned(),
         used: Some(used),
         allowed: Some(allowed),
         needed: Some(needed),
         plan,
-    })
+    }))
 }
 
 pub async fn ensure_feature(tx: &mut TenantTx, feature: Feature) -> Result<(), Error> {
     if limits(tx).await?.is_none_or(|l| feature.of(l)) {
         return Ok(());
     }
-    Err(Error::PlanFeature(PlanRefusal {
+    Err(Error::PlanFeature(Box::new(PlanRefusal {
         what: feature.as_str().to_owned(),
         used: None,
         allowed: None,
@@ -425,7 +425,7 @@ pub async fn ensure_feature(tx: &mut TenantTx, feature: Feature) -> Result<(), E
             .iter()
             .find(|p| feature.of(&p.limits))
             .map(|p| p.plan.as_str().to_owned()),
-    }))
+    })))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

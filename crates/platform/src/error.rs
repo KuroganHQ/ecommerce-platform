@@ -50,10 +50,10 @@ pub enum Error {
     PaymentRequired { code: &'static str, detail: String },
     /// One more does not fit into the shop's plan: 402 `plan_limit_reached`.
     #[error("the plan of this shop allows no more {}", .0.what)]
-    PlanLimit(PlanRefusal),
+    PlanLimit(Box<PlanRefusal>),
     /// The shop's plan does not have this: 402 `plan_feature_missing`.
     #[error("the plan of this shop does not include {}", .0.what)]
-    PlanFeature(PlanRefusal),
+    PlanFeature(Box<PlanRefusal>),
     /// A rate limit was hit (`too_many_attempts`, ...).
     #[error("too many requests: {code}")]
     TooManyRequests { code: &'static str },
@@ -140,7 +140,7 @@ impl Error {
             problem.field = Some(field.clone());
         }
         if let Self::PlanLimit(refusal) | Self::PlanFeature(refusal) = self {
-            problem.plan = Some(refusal.clone());
+            problem.plan = Some(PlanRefusal::clone(refusal));
         }
         problem
     }

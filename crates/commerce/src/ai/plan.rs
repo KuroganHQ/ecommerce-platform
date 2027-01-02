@@ -1314,7 +1314,7 @@ async fn apply_items(db: &PgPool, tenant: Uuid, id: Uuid) -> Result<Outcome, Err
                 // fresh transaction, the failed one may be aborted.
                 tracing::info!(plan = %id, product = %product_id, code = e.code(), "bulk plan skipped a product");
                 if let Error::PlanLimit(r) = e {
-                    refusal = Some(r);
+                    refusal = Some(*r);
                 }
                 tx.rollback().await?;
                 tx = tenant_tx(db, tenant).await?;
