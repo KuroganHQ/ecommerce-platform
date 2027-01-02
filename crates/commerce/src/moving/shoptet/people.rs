@@ -192,7 +192,7 @@ impl Files {
             let mut notes = Vec::new();
             let special = ["extraDiscountPct", "pricelistName"].iter().any(|f| {
                 t.get(&row, f)
-                    .is_some_and(|v| v.trim_matches(['0', ',', '.']) != "")
+                    .is_some_and(|v| !v.trim_matches(['0', ',', '.']).is_empty())
             });
             if special {
                 notes.push(said("customer_prices", "customerGroup", &at));

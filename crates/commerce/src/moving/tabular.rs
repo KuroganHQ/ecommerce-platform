@@ -203,8 +203,9 @@ pub fn inspect(
 fn delimiter(bytes: &[u8]) -> u8 {
     let first = bytes.split(|b| *b == b'\n').next().unwrap_or_default();
     let count = |c: u8| first.iter().filter(|b| **b == c).count();
-    [b',', b'\t', b';']
-        .into_iter()
+    b",\t;"
+        .iter()
+        .copied()
         .max_by_key(|c| count(*c))
         .unwrap_or(b';')
 }

@@ -260,6 +260,9 @@ fn address(variants: &[AssetVariant]) -> Option<String> {
     known.max_by_key(wide).map(|v| format!("/{}", v.key))
 }
 
+/// A picture in a text: its row, the address it has there, and its copy's when that is ready.
+type Swap = (Uuid, String, Option<String>);
+
 async fn finish_texts(db: &PgPool, tenant: Uuid, move_id: Uuid) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant).await?;
     let ready = sqlx::query!(
@@ -273,7 +276,7 @@ async fn finish_texts(db: &PgPool, tenant: Uuid, move_id: Uuid) -> Result<(), Er
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    let mut texts: BTreeMap<(String, Uuid), Vec<(Uuid, String, Option<String>)>> = BTreeMap::new();
+    let mut texts: BTreeMap<(String, Uuid), Vec<Swap>> = BTreeMap::new();
     for r in ready {
         let variants: Vec<AssetVariant> = r
             .variants
