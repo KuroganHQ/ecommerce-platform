@@ -7,7 +7,6 @@ query Orders($range: String, $first: Boolean!) {
     nodes {
       id
       name
-      number
       test
       processedAt
       cancelledAt

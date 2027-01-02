@@ -36,10 +36,12 @@
             "collections": {
               "nodes": [
                 {
-                  "id": "gid://shopify/Collection/601"
+                  "id": "gid://shopify/Collection/601",
+                  "handle": "obleceni"
                 },
                 {
-                  "id": "gid://shopify/Collection/602"
+                  "id": "gid://shopify/Collection/602",
+                  "handle": "novinky"
                 }
               ],
               "pageInfo": {
@@ -273,7 +275,8 @@
             "collections": {
               "nodes": [
                 {
-                  "id": "gid://shopify/Collection/601"
+                  "id": "gid://shopify/Collection/601",
+                  "handle": "obleceni"
                 }
               ],
               "pageInfo": {

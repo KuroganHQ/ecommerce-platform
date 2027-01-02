@@ -3,6 +3,7 @@ query ProductCollections($id: ID!, $after: String) {
     items: collections(first: 250, after: $after) {
       nodes {
         id
+        handle
       }
       pageInfo {
         hasNextPage

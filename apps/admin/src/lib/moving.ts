@@ -355,7 +355,6 @@ export const NOTES = {
   category_parent_missing: "know",
   address_incomplete: "know",
   consent_refused: "know",
-  orders_hidden: "hand",
   automatic_discount: "hand",
   gift_card: "stays",
   test_order: "stays",

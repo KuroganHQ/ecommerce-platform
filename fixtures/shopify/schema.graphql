@@ -904,7 +904,6 @@ type Order implements Node {
   lineItems(first: Int, after: String): LineItemConnection!
   name: String!
   note: String
-  number: Int!
   paymentGatewayNames: [String!]!
   phone: String
   processedAt: DateTime!
@@ -1093,7 +1092,12 @@ type QueryRoot {
   shop: Shop!
   shopLocales(published: Boolean): [ShopLocale!]!
   translatableResourcesByIds(resourceIds: [ID!]!, first: Int): TranslatableResourceConnection!
-  urlRedirects(first: Int, sortKey: UrlRedirectSortKeys, query: String): UrlRedirectConnection!
+  urlRedirects(
+    first: Int
+    reverse: Boolean
+    sortKey: UrlRedirectSortKeys
+    query: String
+  ): UrlRedirectConnection!
   urlRedirectsCount(limit: Int): Count
 }
 

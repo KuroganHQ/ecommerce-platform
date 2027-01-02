@@ -219,6 +219,10 @@ export const move = {
     shop_no_answer: "{{at}} did not answer in time. Check the address and go on in a while.",
     file_not_wordpress: "This is not a WordPress export file. Create it in Tools → Export.",
     secrets_not_configured: "Links and keys cannot be stored here yet. Upload a file instead.",
+    other_shop:
+      "You moved another shop from this address before, and the two would mix. End this move and start one with the address of this shop.",
+    read_all_orders:
+      "Shopify shows your key only the orders of the last 60 days. To bring the older ones too, add the right read_all_orders in a new version of the app, release it, approve it in your shop's admin and read the shop again.",
     invalid_shop_name:
       "We need the address that ends with .myshopify.com. In Shopify you find it under Settings → Domains.",
     invalid_access: "This does not look right. Copy it again.",
@@ -337,8 +341,6 @@ export const move = {
     any_value:
       "Products with a variant for any value, such as any size. We made one variant for each.",
     page_as_draft: "Private pages and pages behind a password arrive as drafts.",
-    orders_hidden:
-      "Older orders Shopify does not show to your key. Allow it read_all_orders and read the shop again.",
     automatic_discount: "Discounts that apply without a code. Set them up again here.",
     category_rules_lost:
       "Collections that Shopify fills by rules. Their products came, but add new ones here by hand.",

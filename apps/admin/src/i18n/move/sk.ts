@@ -226,6 +226,10 @@ export const move: Shape<typeof en> = {
     file_not_wordpress: "Toto nie je export z WordPressu. Vytvoríte ho v Nástroje → Export.",
     secrets_not_configured:
       "Odkazy a kľúče sa tu zatiaľ nedajú uložiť. Nahrajte namiesto nich súbor.",
+    other_shop:
+      "Z tejto adresy ste už sťahovali iný obchod a oba by sa pomiešali. Ukončite toto sťahovanie a začnite nové s adresou tohto obchodu.",
+    read_all_orders:
+      "Shopify vášmu kľúču ukáže len objednávky za posledných 60 dní. Ak chcete aj staršie, pridajte v novej verzii aplikácie právo read_all_orders, vydajte ju, v administrácii obchodu ju schváľte a nechajte obchod prečítať znova.",
     invalid_shop_name:
       "Potrebujeme adresu, ktorá končí na .myshopify.com. V Shopify ju nájdete v Settings → Domains.",
     invalid_access: "Toto nevyzerá správne. Skopírujte to znova.",
@@ -347,8 +351,6 @@ export const move: Shape<typeof en> = {
     any_value:
       "Produkty s variantom pre akúkoľvek hodnotu, napríklad veľkosť. Urobili sme variant pre každú z nich.",
     page_as_draft: "Súkromné stránky a stránky na heslo prídu ako koncepty.",
-    orders_hidden:
-      "Staršie objednávky, ktoré Shopify vášmu kľúču neukáže. Povoľte mu read_all_orders a prečítajte obchod znova.",
     automatic_discount: "Zľavy, ktoré platia bez kódu. Nastavte ich tu znova.",
     category_rules_lost:
       "Kolekcie, ktoré Shopify plní podľa pravidiel. Ich produkty sú tu, nové do nich pridávajte ručne.",

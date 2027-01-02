@@ -166,10 +166,12 @@ const resolve: GraphQLFieldResolver<Record<string, unknown>, Shop> = (source, ar
   const value = source[fieldName];
   if (typeof value === "function") return value(args, shop);
   if (Array.isArray(value) && getNamedType(info.returnType).name.endsWith("Connection")) {
-    const from = Number(/^id:>=(\d+)$/.exec(args.query ?? "")?.[1] ?? 0);
+    const [, sign, bound] = /^id:([<>]=)(\d+)$/.exec(args.query ?? "") ?? [];
     const number = (e: Entity) => Number(e.id.split("/").at(-1));
-    const list = args.query ? value.filter((e) => number(e) >= from) : value;
-    return connection(list, args.first ?? 50, args.after);
+    const within = (e: Entity) =>
+      sign === "<=" ? number(e) <= Number(bound) : number(e) >= Number(bound);
+    const list = sign ? value.filter(within) : value;
+    return connection(args.reverse ? list.toReversed() : list, args.first ?? 50, args.after);
   }
   return Array.isArray(value) && args.first ? value.slice(0, args.first) : value;
 };

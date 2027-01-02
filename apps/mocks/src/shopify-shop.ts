@@ -80,7 +80,9 @@ const product = (p: ProductOf): Entity => ({
   hasOnlyDefaultVariant: !p.options,
   seo: { title: p.seo?.[0] ?? null, description: p.seo?.[1] ?? null },
   options: (p.options ?? ["Title"]).map((name) => ({ name })),
-  collections: (p.collections ?? []).map((id) => ({ id: gid("Collection", id) })),
+  get collections() {
+    return collections.filter((c) => p.collections?.some((id) => c.id === gid("Collection", id)));
+  },
   media: p.media ?? [],
   variants: p.variants.map(variant),
   translations: p.translations ?? {},

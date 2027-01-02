@@ -24,6 +24,7 @@ query Products($range: String, $first: Boolean!) {
       collections(first: 10) {
         nodes {
           id
+          handle
         }
         pageInfo {
           hasNextPage

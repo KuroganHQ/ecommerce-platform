@@ -37,9 +37,10 @@ pub const SCOPES: [&str; 12] = [
     "read_publications",
     "read_translations",
 ];
-const FIRST_ORDER: i64 = 1001;
-const MOST_HIDDEN: i64 = 100_000;
 const BLOG: &str = "/blog";
+const ALL_ORDERS: &str = "read_all_orders";
+/// The batch after the last order of a key that sees only the last 60 days.
+const OLDER: &str = "older";
 const CONDITION: &str = "coupon_condition";
 const MAX_IDS: usize = 250;
 const FULL: usize = 250;
@@ -162,9 +163,15 @@ struct ShopProduct {
     has_only_default_variant: bool,
     seo: Words,
     options: Vec<OptionName>,
-    collections: List<Id>,
+    collections: List<InCollection>,
     media: List<Medium>,
     variants: List<ShopVariant>,
+}
+
+#[derive(Deserialize)]
+struct InCollection {
+    id: String,
+    handle: String,
 }
 
 #[derive(Deserialize)]
@@ -262,10 +269,6 @@ impl Person {
         let phone = self.default_phone_number.as_ref()?;
         filled(&phone.phone_number)
     }
-
-    fn is_blank(&self) -> bool {
-        self.default_email_address.is_none() && self.name().is_none() && self.phone().is_none()
-    }
 }
 
 #[derive(Deserialize)]
@@ -321,6 +324,44 @@ impl From<ShopAddress> for Address {
     }
 }
 
+/// Somebody whose details Shopify may hold back, kind by kind and without a word about it.
+trait Personal {
+    /// `None`: this entity has none of its own.
+    fn has_email(&self) -> Option<bool>;
+    fn addresses(&self) -> impl Iterator<Item = &ShopAddress>;
+}
+
+impl Personal for Person {
+    fn has_email(&self) -> Option<bool> {
+        Some(self.default_email_address.is_some())
+    }
+
+    fn addresses(&self) -> impl Iterator<Item = &ShopAddress> {
+        self.addresses_v2.nodes.iter().map(|a| &a.address)
+    }
+}
+
+impl Personal for ShopOrder {
+    fn has_email(&self) -> Option<bool> {
+        self.customer.as_ref().map(|_| self.email.is_some())
+    }
+
+    fn addresses(&self) -> impl Iterator<Item = &ShopAddress> {
+        self.billing_address.iter().chain(&self.shipping_address)
+    }
+}
+
+/// Whether the first page lacks an e-mail, a name or a street everywhere one belongs.
+fn withholds<T: Personal>(page: &[T]) -> bool {
+    fn nowhere(mut has: impl Iterator<Item = bool>) -> bool {
+        has.next() == Some(false) && !has.any(|h| h)
+    }
+    let addresses = || page.iter().flat_map(Personal::addresses);
+    nowhere(page.iter().filter_map(Personal::has_email))
+        || nowhere(addresses().map(|a| a.name.is_some()))
+        || nowhere(addresses().map(|a| a.address1.is_some()))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Money {
@@ -343,7 +384,6 @@ impl Money {
 struct ShopOrder {
     id: String,
     name: String,
-    number: i64,
     test: bool,
     processed_at: At,
     cancelled_at: Option<At>,
@@ -363,17 +403,6 @@ struct ShopOrder {
     shipping_line: Option<ShippingLine>,
     refunds: Vec<ShopRefund>,
     line_items: List<ShopLine>,
-}
-
-impl ShopOrder {
-    fn is_blank(&self) -> bool {
-        let unnamed = |a: &Option<ShopAddress>| a.as_ref().is_none_or(|a| a.name.is_none());
-        self.customer.is_some()
-            && self.email.is_none()
-            && self.phone.is_none()
-            && unnamed(&self.billing_address)
-            && unnamed(&self.shipping_address)
-    }
 }
 
 #[derive(Deserialize)]
@@ -774,7 +803,9 @@ impl Connection {
         after: Option<&str>,
         id: impl Fn(&T) -> &str,
     ) -> Result<(Vec<T>, Batch), ReadError> {
-        let range = after.map(|from| format!("id:>={from}"));
+        let newest_first = query.text.contains("reverse: true");
+        let sign = if newest_first { "<=" } else { ">=" };
+        let range = after.map(|from| format!("id:{sign}{from}"));
         let mut variables = json!({ "range": range });
         if query.text.contains("$first") {
             variables["first"] = after.is_none().into();
@@ -782,7 +813,11 @@ impl Connection {
         let root: Root<T> = self.client.ask(query, variables).await?;
         let last = root.page.nodes.last().map(|n| number(id(n)));
         let next = match last.as_deref().map(str::parse::<u64>) {
-            Some(Ok(last)) if root.page.page_info.has_next_page => Some((last + 1).to_string()),
+            Some(Ok(last)) if root.page.page_info.has_next_page => Some(if newest_first {
+                (last - 1).to_string()
+            } else {
+                (last + 1).to_string()
+            }),
             _ if root.page.page_info.has_next_page => {
                 return Err(ReadError::Invalid(note(
                     "answer_unclear",
@@ -982,7 +1017,7 @@ impl Connection {
         after: Option<&str>,
     ) -> Result<(Vec<Person>, Batch), ReadError> {
         let (people, batch) = self.page(query, after, |p: &Person| &p.id).await?;
-        if !people.is_empty() && people.iter().all(Person::is_blank) {
+        if after.is_none() && withholds(&people) {
             return Err(ReadError::Scope(CUSTOMER_DATA.into()));
         }
         Ok((people, batch))
@@ -993,7 +1028,7 @@ impl Connection {
         for p in people {
             let (name, phone) = (p.name(), p.phone());
             let Some(email) = p.default_email_address else {
-                let who = name.unwrap_or_default();
+                let who = number(&p.id);
                 batch.skipped.push(note("customer_without_email", who));
                 continue;
             };
@@ -1055,19 +1090,14 @@ impl Connection {
     }
 
     async fn orders(&self, after: Option<&str>) -> Result<Batch, ReadError> {
+        if after == Some(OLDER) {
+            return Err(ReadError::Scope(ALL_ORDERS.into()));
+        }
         let (orders, mut batch) = self
             .page(query!("Orders"), after, |o: &ShopOrder| &o.id)
             .await?;
-        if orders.iter().any(|o| o.customer.is_some())
-            && orders
-                .iter()
-                .filter(|o| o.customer.is_some())
-                .all(ShopOrder::is_blank)
-        {
+        if after.is_none() && withholds(&orders) {
             return Err(ReadError::Scope(CUSTOMER_DATA.into()));
-        }
-        if after.is_none() {
-            batch.skipped.extend(self.older(orders.first()).await?);
         }
         for mut o in orders {
             if o.test {
@@ -1078,11 +1108,13 @@ impl Connection {
                 .await?;
             batch.records.push(order(o));
         }
+        if batch.next.is_none() && !self.may_see_all_orders().await? {
+            batch.next = Some(OLDER.into());
+        }
         Ok(batch)
     }
 
-    /// Without its own right a key sees only the orders of the last 60 days.
-    async fn older(&self, first: Option<&ShopOrder>) -> Result<Vec<Note>, ReadError> {
+    async fn may_see_all_orders(&self) -> Result<bool, ReadError> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Answer {
@@ -1090,15 +1122,7 @@ impl Connection {
         }
         let answer: Answer = self.client.ask(query!("Access"), json!({})).await?;
         let missing = answer.current_app_installation.missing();
-        if !missing.contains(&"read_all_orders") {
-            return Ok(vec![]);
-        }
-        Ok(match first.map(|o| o.number) {
-            Some(number) => (FIRST_ORDER..number.min(FIRST_ORDER + MOST_HIDDEN))
-                .map(|n| note("orders_hidden", format!("#{n}")))
-                .collect(),
-            None => vec![note("orders_hidden", "")],
-        })
+        Ok(!missing.contains(&ALL_ORDERS))
     }
 
     /// Pages, then the posts of all blogs; `posts` marks where the second list begins.
@@ -1230,47 +1254,35 @@ impl Connection {
         Ok(batch)
     }
 
-    /// All at once: one may lead to another, and the last one of such a row is written first.
-    async fn redirects(&self) -> Result<Batch, ReadError> {
-        let mut all = match self.client.ask(query!("Blogs"), json!({})).await {
-            Ok(Root::<Blog> { page, .. }) => page
-                .nodes
-                .into_iter()
-                .map(|b| Redirect {
-                    from: format!("/blogs/{}", b.handle),
-                    to: BLOG.into(),
-                })
-                .collect(),
-            Err(ReadError::Scope(_)) => Vec::new(),
-            Err(e) => return Err(e),
-        };
-        let mut after = None;
-        loop {
-            let (nodes, batch) = self
-                .page(query!("Redirects"), after.as_deref(), |r: &ShopRedirect| {
-                    &r.id
-                })
-                .await?;
-            all.extend(nodes.into_iter().map(|r| Redirect {
-                from: r.path,
-                to: r.target,
-            }));
-            after = batch.next;
-            if after.is_none() {
-                break;
+    /// The newest first: a redirect made later is where older ones lead.
+    async fn redirects(&self, after: Option<&str>) -> Result<Batch, ReadError> {
+        let mut blogs = Vec::new();
+        if after.is_none() {
+            match self.client.ask(query!("Blogs"), json!({})).await {
+                Ok(Root::<Blog> { page, .. }) => blogs = page.nodes,
+                Err(ReadError::Scope(_)) => {}
+                Err(e) => return Err(e),
             }
         }
-        let total = all.len() as u64;
-        let ordered = redirects::in_order(all);
+        let (nodes, mut batch) = self
+            .page(query!("Redirects"), after, |r: &ShopRedirect| &r.id)
+            .await?;
+        let blogs = blogs.into_iter().map(|b| Redirect {
+            from: format!("/blogs/{}", b.handle),
+            to: BLOG.into(),
+        });
+        let nodes = nodes.into_iter().map(|r| Redirect {
+            from: r.path,
+            to: r.target,
+        });
+        let ordered = redirects::in_order(blogs.chain(nodes).collect());
+        batch.records = ordered.targets_first.iter().map(redirect).collect();
         let circles = ordered.circles.iter();
-        Ok(Batch {
-            records: ordered.targets_first.iter().map(redirect).collect(),
-            skipped: circles
-                .map(|r| note("redirect_circle", r.from.as_str()))
-                .collect(),
-            total: Some(total),
-            next: None,
-        })
+        batch.skipped = circles
+            .map(|r| note("redirect_circle", r.from.as_str()))
+            .collect();
+        batch.total = None;
+        Ok(batch)
     }
 
     async fn part(&self, part: Part, after: Option<&str>) -> Result<Batch, ReadError> {
@@ -1283,7 +1295,7 @@ impl Connection {
             Part::Pages => self.pages(after).await,
             Part::Menus => self.menus().await,
             Part::Coupons => self.coupons(after).await,
-            Part::Redirects => self.redirects().await,
+            Part::Redirects => self.redirects(after).await,
             Part::Reviews => Ok(Batch::default()),
         }
     }
@@ -1376,7 +1388,8 @@ fn product(
         let ean = v.barcode.and_then(filled);
         let ean = ean.map(|b| gtin(&b).unwrap_or(b));
         let vat = match (setup.taxes_included, v.taxable) {
-            (true, _) => Vat::Included,
+            (true, true) => Vat::Included,
+            (true, false) => Vat::IncludedAt(Decimal::default()),
             (false, true) => Vat::Excluded(None),
             (false, false) => Vat::Excluded(Some(Decimal::default())),
         };
@@ -1414,10 +1427,14 @@ fn product(
         }
     });
     let variants = variants.collect();
+    let mut addresses = old_urls("products", &p.handle, &texts, &setup.others);
+    let within = p.collections.nodes.iter().map(|c| c.handle.as_str());
+    let within = std::iter::once("all").chain(within);
+    addresses.extend(within.map(|c| format!("/collections/{c}/products/{}", p.handle)));
     let public = p.status == "ACTIVE" && p.online_store_url.is_some();
     Record {
         id: number(&p.id),
-        old_urls: old_urls("products", &p.handle, &texts, &setup.others),
+        old_urls: addresses,
         notes,
         data: Data::Product(Product {
             texts,
