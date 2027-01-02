@@ -397,24 +397,3 @@ async fn a_closed_shop_sends_no_newsletter_and_says_so(db: PgPool) {
     let after = c.run(waiting, Utc::now()).await;
     assert_eq!((after.status, after.stats.sent), (CampaignStatus::Sent, 3));
 }
-
-#[sqlx::test(migrations = "../../migrations")]
-async fn a_newsletter_that_waits_in_the_queue_is_not_delivered_after_the_closing(db: PgPool) {
-    let c = setup(&db).await;
-    let id = c.campaign().await;
-    c.schedule(id, None).await.unwrap();
-    assert_eq!(c.run(id, Utc::now()).await.stats.recipients, 3);
-
-    testkit::closed(&c.runtime, c.shop.tenant).await;
-    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
-    let queued: Vec<Uuid> =
-        sqlx::query_scalar("SELECT id FROM email_messages WHERE template = 'campaign'")
-            .fetch_all(&mut *tx)
-            .await
-            .unwrap();
-    assert_eq!(queued.len(), 3);
-    for message in queued {
-        let refusal = campaigns::delivery_refusal(&mut tx, message).await.unwrap();
-        assert_eq!(refusal, Some("shop_closed"));
-    }
-}

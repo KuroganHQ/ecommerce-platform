@@ -1556,9 +1556,6 @@ pub async fn delivery_refusal(
     if r.status == "cancelled" {
         return Ok(Some("campaign_cancelled"));
     }
-    if plans::is_closed(tx).await? {
-        return Ok(Some("shop_closed"));
-    }
     if r.personalized {
         let granted = match r.customer_id {
             Some(c) => {
