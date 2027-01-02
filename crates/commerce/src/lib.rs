@@ -58,6 +58,7 @@ pub mod order_edits;
 pub mod orders;
 pub mod payments;
 pub mod pickup_points;
+pub mod plans;
 pub mod portability;
 pub mod pricing;
 pub mod privacy;

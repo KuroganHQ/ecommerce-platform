@@ -967,3 +967,28 @@ async fn guides_at_one_address_in_two_languages_stay_apart_in_the_file(db: PgPoo
         ]
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn what_does_not_fit_the_plan_is_imported_as_a_draft(db: PgPool) {
+    let c = setup(db).await;
+    testkit::subscribed(&c.runtime, c.shop.tenant, "launch").await;
+    testkit::catalog::fill(&c.runtime, c.shop.tenant, 498).await;
+    let csv = "title\tsku\tprice_cz\tstatus\nA\tA-1\t10\tactive\nB\tB-1\t10\tactive\nC\tC-1\t10\tactive\n";
+    let run = c.analyzed(csv).await;
+    let run = c.step(run.id, "apply").await;
+    assert_eq!(run.status, DataImportStatus::Applied, "{:?}", run.error);
+    assert_eq!(run.progress.created, 3, "nothing is lost");
+    assert_eq!(run.progress.outcomes["over_plan"], 2);
+    let status = async |sku| c.product_with(sku).await.status;
+    assert_eq!(status("A-1").await, ProductStatus::Active);
+    assert_eq!(status("B-1").await, ProductStatus::Draft);
+
+    testkit::subscribed(&c.runtime, c.shop.tenant, "grow").await;
+    let run = c.import(csv).await;
+    assert_eq!(run.progress.outcomes.get("over_plan"), None);
+    assert_eq!(
+        status("B-1").await,
+        ProductStatus::Active,
+        "the same file publishes them"
+    );
+}

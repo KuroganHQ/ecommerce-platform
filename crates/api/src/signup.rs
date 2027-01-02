@@ -7,6 +7,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use commerce::plans::{PLANS, Plan, TRIAL_DAYS};
 use commerce::staff;
 use commerce::tenancy::{self, NewTenant};
 use platform::Error;
@@ -30,9 +31,13 @@ pub fn routes() -> OpenApiRouter<AppState> {
 #[derive(Serialize, ToSchema)]
 pub struct SignupStatus {
     pub enabled: bool,
+    /// How long a new shop is free.
+    pub trial_days: i64,
+    /// What it can pay for afterwards, smallest first; empty while nothing is sold here.
+    pub plans: Vec<Plan>,
 }
 
-/// Whether self-signup is on. `404` when it is off.
+/// Whether self-signup is on, with the trial and the prices. `404` when it is off.
 #[utoipa::path(
     get,
     path = "/signup",
@@ -44,7 +49,11 @@ pub struct SignupStatus {
 )]
 async fn signup_status(State(s): State<AppState>) -> Result<Json<SignupStatus>, Error> {
     s.self_signup.as_ref().ok_or(Error::NotFound)?;
-    Ok(Json(SignupStatus { enabled: true }))
+    Ok(Json(SignupStatus {
+        enabled: true,
+        trial_days: TRIAL_DAYS,
+        plans: s.billing.as_ref().map_or(Vec::new(), |_| PLANS.to_vec()),
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -152,6 +161,7 @@ async fn create_store(
             owner_user_id: &user.user_id,
             owner_email: &user.email,
             signup_user_id: (!superadmin).then_some(user.user_id.as_str()),
+            trial: true,
         },
     )
     .await?;

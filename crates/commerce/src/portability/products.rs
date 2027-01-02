@@ -1576,7 +1576,7 @@ async fn apply_group(
     }
     let stamp = file.stamp.as_deref();
     let address = file.lines[group.rows[0].index].get(Col::Handle);
-    match write(
+    let held_back = match write(
         &mut tx,
         import_id,
         shop,
@@ -1586,13 +1586,13 @@ async fn apply_group(
     )
     .await
     {
-        Ok(()) => {}
+        Ok(held_back) => held_back,
         Err(e @ (Error::Validation { .. } | Error::Conflict { .. } | Error::NotFound)) => {
             skip(problems, &rows, &e);
             return Ok(());
         }
         Err(e) => return Err(e),
-    }
+    };
     let mut after = progress.clone();
     let mut written = |key: &str, n: usize| {
         if n > 0 {
@@ -1600,6 +1600,7 @@ async fn apply_group(
         }
     };
     written("new_products", usize::from(group.product.is_none()));
+    written("over_plan", usize::from(held_back));
     written("price_changes", rows.iter().map(|r| r.prices.len()).sum());
     written(
         "stock_changes",
@@ -1627,7 +1628,8 @@ async fn write(
     stamp: Option<&str>,
     (product, address): (Option<Uuid>, Option<&str>),
     rows: &[RowDiff],
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
+    let mut held_back = false;
     let actor = &format!("import:{import_id}");
     let mut ids: HashMap<String, Uuid> = rows
         .iter()
@@ -1649,7 +1651,9 @@ async fn write(
         }
         let address = address.unwrap_or(rows.first().map_or("", |r| &r.title));
         let slug = free_slug(tx, false, &shop.locale, &slugify(address, 200)).await?;
-        let input = document(shop, before.as_ref(), rows, &category_ids, &slug)?;
+        let mut input = document(shop, before.as_ref(), rows, &category_ids, &slug)?;
+        let status = before.map(|p| p.status);
+        held_back = products::hold_back_without_room(tx, status, &mut input).await?;
         let saved = match product {
             Some(id) => products::replace(tx, actor, id, &input).await?,
             None => products::create(tx, actor, &input).await?,
@@ -1694,5 +1698,5 @@ async fn write(
             inventory::adjust(tx, actor, id_of(&r.sku)?, &reference, adjustment).await?;
         }
     }
-    Ok(())
+    Ok(held_back)
 }

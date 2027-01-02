@@ -70,6 +70,7 @@ mod payu_payments;
 mod payu_refunds;
 mod payu_stand_in;
 mod people_filters;
+mod plans;
 mod pohoda;
 mod portability;
 mod pricing;

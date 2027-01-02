@@ -96,6 +96,34 @@ pub async fn tenant(runtime: &PgPool, slug: &str) -> (Uuid, Uuid) {
     (tenant_id, market_id)
 }
 
+/// Puts the tenant on a trial of 30 days, like a shop somebody signed up for.
+pub async fn on_trial(runtime: &PgPool, tenant_id: Uuid) {
+    sqlx::query(
+        "UPDATE platform.tenants SET plan = 'trial', trial_ends_at = now() + interval '30 days'
+         WHERE id = $1",
+    )
+    .bind(tenant_id)
+    .execute(runtime)
+    .await
+    .unwrap();
+}
+
+/// Puts the tenant on a paid plan (`launch`, `grow` or `scale`).
+pub async fn subscribed(runtime: &PgPool, tenant_id: Uuid, plan: &str) {
+    on_trial(runtime, tenant_id).await;
+    sqlx::query(
+        "INSERT INTO platform.subscriptions (tenant_id, stripe_customer_id, plan, status)
+         VALUES ($1, $3, $2, 'active')
+         ON CONFLICT (tenant_id) DO UPDATE SET plan = $2, status = 'active'",
+    )
+    .bind(tenant_id)
+    .bind(plan)
+    .bind(format!("cus_{tenant_id}"))
+    .execute(runtime)
+    .await
+    .unwrap();
+}
+
 /// Adds `user_id` to the tenant's staff with `role`.
 pub async fn staff(runtime: &PgPool, tenant_id: Uuid, user_id: &str, role: &str) {
     let mut tx = platform::db::tenant_tx(runtime, tenant_id).await.unwrap();

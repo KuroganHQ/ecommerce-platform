@@ -29,6 +29,7 @@ import {
 } from "solid-js";
 import { DocsLink } from "../components/DocsLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { PlanLacks, PlanWay } from "../components/Plan.tsx";
 import { CodeEditor, type Place } from "../components/theme/code/CodeEditor.tsx";
 import {
   MeanwhileDialog,
@@ -420,8 +421,15 @@ function Editor(props: { draftKey: string }) {
   return (
     <div class="flex flex-col gap-4">
       <Show when={error()}>
-        {(e) => <ErrorState title={t("themes.actionFailed")} description={errorMessage(e())} />}
+        {(e) => (
+          <ErrorState
+            title={t("themes.actionFailed")}
+            description={errorMessage(e())}
+            action={<PlanWay error={e()} />}
+          />
+        )}
       </Show>
+      <PlanLacks feature="theme_code" />
       <Show when={phone()}>
         <Alert tone="info">{t("themes.code.phone")}</Alert>
       </Show>

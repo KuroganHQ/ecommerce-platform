@@ -8,6 +8,7 @@ use serde_json::json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::plans::{self, Limit};
 use crate::{audit, pricing, unique_violation};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -246,6 +247,7 @@ pub async fn create(tx: &mut TenantTx, actor: &str, m: &NewMarket) -> Result<Mar
         .fetch_one(&mut **tx)
         .await?;
     crate::tenancy::account_label(&slug, &m.code, m.is_default)?;
+    plans::ensure_room(tx, Limit::Markets).await?;
     if m.is_default {
         sqlx::query!("UPDATE markets SET is_default = false WHERE is_default")
             .execute(&mut **tx)

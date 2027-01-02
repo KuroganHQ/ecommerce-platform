@@ -537,6 +537,7 @@ async fn storefront_tokens_resolve_their_tenant_only(db: PgPool) {
             owner_user_id: "u",
             owner_email: "u@example.test",
             signup_user_id: None,
+            trial: false,
         },
     )
     .await

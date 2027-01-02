@@ -115,6 +115,8 @@ pub struct NewTenant<'a> {
     pub owner_user_id: &'a str,
     pub owner_email: &'a str,
     pub signup_user_id: Option<&'a str>,
+    /// Starts a trial; a shop without one has no plan and no limits.
+    pub trial: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -137,11 +139,13 @@ pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTena
 
     let mut tx = tenant_tx(db, tenant_id).await?;
     sqlx::query!(
-        "INSERT INTO platform.tenants (id, slug, name, signup_user_id) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO platform.tenants (id, slug, name, signup_user_id, plan, trial_ends_at)
+         VALUES ($1, $2, $3, $4, CASE WHEN $5::timestamptz IS NULL THEN 'standard' ELSE 'trial' END, $5)",
         tenant_id,
         t.slug,
         name,
-        t.signup_user_id
+        t.signup_user_id,
+        t.trial.then(|| Utc::now() + chrono::Duration::days(crate::plans::TRIAL_DAYS))
     )
     .execute(&mut *tx)
     .await

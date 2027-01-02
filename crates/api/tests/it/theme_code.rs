@@ -426,3 +426,32 @@ async fn a_check_names_the_line_and_saves_nothing(db: PgPool) {
     assert_eq!(refused(status, &body), (422, "invalid_files"));
     assert_eq!(c.version("ORDER BY number DESC LIMIT 1").await, live);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_plan_without_theme_code_reads_it_but_does_not_write(db: PgPool) {
+    let mut c = setup(db).await;
+    c.s.theme_builder = Some(builder(Lane::open(0)).await);
+    testkit::subscribed(&c.s.db, c.shop.tenant, "launch").await;
+    let live = c.live().await;
+    let code = c.read(&live).await;
+    let files = json!([{ "path": PAGE, "text": "<h1>New</h1>" }]);
+    let save = json!({ "state": code["state"], "files": files });
+    let check = json!({ "files": files });
+    let archive = archive::write(&archive::Source {
+        files: [(PAGE.to_owned(), b"<h1>y</h1>".to_vec())].into(),
+    });
+    let upload = "/admin/v1/themes/revisions/upload";
+    for call in [
+        Call::post(&at(&live, "code"), save.clone()),
+        Call::post(&at(&live, "code/check"), check),
+        Call::post_raw(upload, archive, "application/gzip"),
+    ] {
+        let (status, body) = c.call(call).await;
+        assert_eq!(refused(status, &body), (402, "plan_feature_missing"));
+        let missing = json!({ "what": "theme_code", "plan": "grow" });
+        assert_eq!(body["plan"], missing);
+    }
+    testkit::subscribed(&c.s.db, c.shop.tenant, "grow").await;
+    let (status, body) = c.save(&live, save).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}

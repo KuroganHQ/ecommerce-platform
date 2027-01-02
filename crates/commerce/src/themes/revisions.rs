@@ -39,6 +39,7 @@ use crate::components::Component;
 use crate::home::sections::HomeSectionKind;
 use crate::home::{self, HomeSection, Shown};
 use crate::markets::invalid;
+use crate::plans::{self, Feature};
 use crate::storefront::home_limits::{self, ComponentTexts, SectionText};
 use crate::storefront::{PublicUrls, locale_path};
 use crate::tenancy::{self, Resolved};
@@ -727,6 +728,7 @@ pub async fn upload(
     actor: &str,
     gz: &[u8],
 ) -> Result<RevisionSummary, Error> {
+    plans::ensure_feature(tx, Feature::ThemeCode).await?;
     let source = archive::read(gz).map_err(|e| Error::Validation {
         code: "invalid_archive",
         detail: e.problems.join("\n"),

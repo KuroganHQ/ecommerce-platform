@@ -288,8 +288,11 @@ async fn serve() -> anyhow::Result<()> {
         &platform::config::BillingConfig::from_env()?,
     );
     if billing.is_none() {
-        tracing::warn!("BILLING_PLANS or Stripe not set: store billing answers 503");
+        tracing::warn!(
+            "Stripe or STRIPE_BILLING_WEBHOOK_SECRET not set: no plans are sold and no trial ends"
+        );
     }
+    commerce::plans::set_billing_on(billing.is_some());
     let state = api::AppState {
         self_signup: cfg.self_signup.then(|| {
             Arc::new(api::rate_limit::StorefrontLimiter::per_hour(

@@ -16,8 +16,9 @@ import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Match, onMount, Show, Switch } from "solid-js";
 import { DocsLink } from "../components/DocsLink.tsx";
 import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
+import { ErrorText, PlanLacks } from "../components/Plan.tsx";
 import { CommitLine } from "../components/theme/Versions.tsx";
-import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
+import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { STATE_TONES, stateOf, useThemeGithub } from "../lib/theme-github.ts";
@@ -87,13 +88,16 @@ export default function ThemeGithub() {
         back={{ href: "/themes", label: t("themes.title") }}
       />
       <div class="flex max-w-3xl flex-col gap-4">
+        <PlanLacks feature="theme_code" />
         <Show when={refused()}>
           <Alert tone="warning" live>
             {t("themeGithub.refused")}
           </Alert>
         </Show>
         <Show when={back.isError}>
-          <Alert tone="error">{errorMessage(back.error)}</Alert>
+          <Alert tone="error">
+            <ErrorText error={back.error} />
+          </Alert>
         </Show>
         <Show when={!leaving()} fallback={<LoadingState label={t("themeGithub.returning")} />}>
           <Show
@@ -137,7 +141,9 @@ function ConnectCard(props: { admin: boolean }) {
         <Show when={props.admin} fallback={<p class="text-sm">{t("themeGithub.askAdmin")}</p>}>
           <p class="max-w-prose text-sm text-muted-foreground">{t("themeGithub.connectNote")}</p>
           <Show when={start.isError}>
-            <Alert tone="error">{errorMessage(start.error)}</Alert>
+            <Alert tone="error">
+              <ErrorText error={start.error} />
+            </Alert>
           </Show>
           <div>
             <Button
@@ -208,7 +214,9 @@ function ChooseCard(props: {
               />
               <p class="max-w-prose text-sm text-muted-foreground">{t("themeGithub.chooseNote")}</p>
               <Show when={connect.isError}>
-                <Alert tone="error">{errorMessage(connect.error)}</Alert>
+                <Alert tone="error">
+                  <ErrorText error={connect.error} />
+                </Alert>
               </Show>
               <div>
                 <Button type="submit" variant="confirm" loading={connect.isPending}>
@@ -224,7 +232,9 @@ function ChooseCard(props: {
           </Show>
           <p class="max-w-prose text-muted-foreground">{t("themeGithub.missingHint")}</p>
           <Show when={start.isError}>
-            <Alert tone="error">{errorMessage(start.error)}</Alert>
+            <Alert tone="error">
+              <ErrorText error={start.error} />
+            </Alert>
           </Show>
           <Button loading={start.isPending || start.isSuccess} onClick={() => start.mutate(true)}>
             {t("themeGithub.allow")}
@@ -286,7 +296,11 @@ function ConnectionCard(props: { connection: Connection; admin: boolean }) {
     >
       <div class="flex flex-col gap-4">
         <Show when={failure()}>
-          {(error) => <Alert tone="error">{errorMessage(error())}</Alert>}
+          {(error) => (
+            <Alert tone="error">
+              <ErrorText error={error()} />
+            </Alert>
+          )}
         </Show>
         <Show when={!c().syncing && c().problem}>
           {(problem) => (

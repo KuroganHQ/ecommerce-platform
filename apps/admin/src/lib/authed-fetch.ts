@@ -1,16 +1,29 @@
+import type { components } from "@platform/admin-client";
+
+export type PlanRefusal = components["schemas"]["PlanRefusal"];
+
 /** Admin API error: RFC 9457 problem with the API's stable `code`. */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly detail: string | undefined;
   readonly field: string | undefined;
+  /** What the plan of the shop refused. */
+  readonly plan: PlanRefusal | undefined;
 
-  constructor(status: number, code: string, detail?: string, field?: string) {
+  constructor(
+    status: number,
+    code: string,
+    detail?: string,
+    field?: string,
+    plan?: PlanRefusal | null,
+  ) {
     super(detail ?? code);
     this.status = status;
     this.code = code;
     this.detail = detail;
     this.field = field;
+    this.plan = plan ?? undefined;
   }
 }
 

@@ -42,6 +42,7 @@ import { AssistantPanel, AssistantToggle } from "./assistant/Panel.tsx";
 import { PlanWatch } from "./assistant/PlanWatch.tsx";
 import { CreateStore } from "./CreateStore.tsx";
 import { QueryState } from "./Page.tsx";
+import { PlanNotice } from "./Plan.tsx";
 
 const SIDEBAR_KEY = "admin.sidebar";
 
@@ -562,6 +563,7 @@ export function Shell(props: { children: JSX.Element }) {
                         tabindex="-1"
                         class="@container w-full max-w-330 flex-1 px-4 pt-4 pb-10 outline-none md:px-8"
                       >
+                        <PlanNotice />
                         <Show when={crumbs().length > 1}>
                           <div class="mb-1.5">
                             <Breadcrumb label={t("app.breadcrumb")} items={crumbs()} />

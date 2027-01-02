@@ -677,6 +677,33 @@ async fn only_the_person_who_started_comes_back_and_only_once(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_smaller_plan_connects_nothing_new_and_keeps_what_is_connected(db: PgPool) {
+    let c = setup(db).await;
+    c.push("First", files(&[("notes.txt", b"x")]));
+    let state = c.begin().await;
+    c.back(&state, "good").await;
+    testkit::subscribed(&c.s.db, c.shop.tenant, "launch").await;
+    let start = format!("{PATH}/start");
+    for (status, refused) in [
+        c.choose(REPOSITORY, "main").await,
+        c.call(Call::post(&start, json!({}))).await,
+    ] {
+        assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{refused}");
+        assert_eq!(refused["code"], "plan_feature_missing");
+    }
+
+    testkit::subscribed(&c.s.db, c.shop.tenant, "grow").await;
+    let (status, connected) = c.choose(REPOSITORY, "main").await;
+    assert_eq!(status, StatusCode::OK, "{connected}");
+    testkit::subscribed(&c.s.db, c.shop.tenant, "launch").await;
+    let sync = Call::post("/admin/v1/themes/github/sync", json!({}));
+    let (status, body) = c.call(sync).await;
+    assert!(status.is_success(), "{body}");
+    let (status, _) = c.call(Call::delete(PATH)).await;
+    assert!(status.is_success());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_new_person_is_led_to_the_choice_of_repositories(db: PgPool) {
     let c = setup(db).await;
     c.hub.hub.lock().unwrap().installed = false;

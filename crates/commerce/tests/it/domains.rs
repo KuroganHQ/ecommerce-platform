@@ -100,6 +100,7 @@ impl Shop {
                 owner_user_id: OWNER,
                 owner_email: "owner@example.test",
                 signup_user_id: None,
+                trial: false,
             },
         )
         .await

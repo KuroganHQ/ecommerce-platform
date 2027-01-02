@@ -1,7 +1,7 @@
 import * as i18n from "@solid-primitives/i18n";
 import { batch, createEffect, createMemo, createRoot, createSignal } from "solid-js";
 import { formatNumber } from "../lib/analytics.ts";
-import { ApiError } from "../lib/authed-fetch.ts";
+import { ApiError, type PlanRefusal } from "../lib/authed-fetch.ts";
 import type { Message } from "../lib/experiments.ts";
 import { DraftError } from "../lib/product-form.ts";
 import { SignedOutError } from "../lib/session.ts";
@@ -85,8 +85,29 @@ export function productName(name: Record<string, string>): string {
 
 export const say = (m: Message) => t(m.key, m.params);
 
+/** Plans have the same names in every language. */
+export const planName = (plan: string) => plan.charAt(0).toUpperCase() + plan.slice(1);
+
+/** What the plan refused, in numbers, and the plan that allows it. */
+function planSentence(r: PlanRefusal): string {
+  if (r.what === "experiments" || r.what === "theme_code") return t(`billing.lacks.${r.what}`);
+  const what = (["products", "staff", "markets", "emails"] as const).find((w) => w === r.what);
+  if (!what) return t("errors.generic", { code: r.what });
+  const n = (value: number | null | undefined) => formatNumber(value ?? 0, locale());
+  const numbers = {
+    used: n(r.used),
+    allowed: n(r.allowed),
+    needed: n(r.needed),
+    left: n(Math.max(0, (r.allowed ?? 0) - (r.used ?? 0))),
+  };
+  const plan = r.plan && planName(r.plan);
+  const more = plan ? t("billing.larger", { plan }) : t("billing.largest");
+  return `${t(`billing.full.${what}`, numbers)} ${more}`;
+}
+
 /** A user-facing message for any error thrown by the API layer. */
 export function errorMessage(err: unknown): string {
+  if (err instanceof ApiError && err.plan) return planSentence(err.plan);
   if (err instanceof ApiError || err instanceof DraftError) {
     const key = `errors.${err.code}`;
     const known = flat()[key as keyof ReturnType<typeof flat>];

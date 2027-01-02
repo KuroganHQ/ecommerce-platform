@@ -1077,10 +1077,17 @@ impl GithubConfig {
     }
 }
 
+/// The plans of the shops, paid to the platform's own Stripe account. On when `STRIPE_SECRET_KEY`
+/// (or the local simulator) and the secret are set. Not `Debug`: it holds the secret.
 #[derive(Clone, Default)]
 pub struct BillingConfig {
-    pub plans: Vec<(String, String)>,
+    /// `STRIPE_BILLING_WEBHOOK_SECRET` (`whsec_…`) of `/webhooks/stripe/billing`.
     pub webhook_secret: Option<String>,
+    /// `STRIPE_BILLING_MOCK_URL`: with the local simulator, the stand-in that sells plans
+    /// (stripe-mock answers every question with the same data). A real key never goes there.
+    pub mock_url: Option<Url>,
+    /// `BILLING_AUTOMATIC_TAX=1`: Stripe Tax adds VAT to the plans.
+    pub automatic_tax: bool,
 }
 
 impl BillingConfig {
@@ -1089,33 +1096,6 @@ impl BillingConfig {
     }
 
     pub fn from_lookup(lookup: Lookup) -> Result<Self, ConfigError> {
-        let invalid = |reason: String| ConfigError::Invalid {
-            name: "BILLING_PLANS",
-            reason,
-        };
-        let mut plans: Vec<(String, String)> = Vec::new();
-        for entry in get(lookup, "BILLING_PLANS")
-            .iter()
-            .flat_map(|v| v.split(','))
-        {
-            let (plan, price) = entry
-                .trim()
-                .split_once(':')
-                .ok_or_else(|| invalid(format!("expected <plan>:<price id>, got {entry:?}")))?;
-            let plan_ok = (1..=40).contains(&plan.len())
-                && plan.bytes().all(|c| {
-                    c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-'
-                });
-            if !plan_ok || !price.starts_with("price_") || price.len() > 255 {
-                return Err(invalid(format!(
-                    "expected a lowercase plan name and a price_… id, got {entry:?}"
-                )));
-            }
-            if plans.iter().any(|(_, p)| p == price) {
-                return Err(invalid(format!("price {price:?} listed twice")));
-            }
-            plans.push((plan.to_owned(), price.to_owned()));
-        }
         let webhook_secret = get(lookup, "STRIPE_BILLING_WEBHOOK_SECRET");
         if webhook_secret.as_ref().is_some_and(|s| s.len() < 16) {
             return Err(ConfigError::Invalid {
@@ -1123,12 +1103,13 @@ impl BillingConfig {
                 reason: "must be at least 16 characters".into(),
             });
         }
-        if !plans.is_empty() && webhook_secret.is_none() {
-            return Err(ConfigError::Missing("STRIPE_BILLING_WEBHOOK_SECRET"));
-        }
         Ok(Self {
-            plans,
             webhook_secret,
+            mock_url: match get(lookup, "STRIPE_BILLING_MOCK_URL") {
+                Some(_) => Some(url(lookup, "STRIPE_BILLING_MOCK_URL")?),
+                None => None,
+            },
+            automatic_tax: flag(lookup, "BILLING_AUTOMATIC_TAX")?,
         })
     }
 }
@@ -1493,45 +1474,16 @@ mod tests {
     }
 
     #[test]
-    fn billing_plans_parse_or_refuse_to_start() {
+    fn billing_is_off_without_a_secret_and_refuses_a_short_one() {
         let none = BillingConfig::from_lookup(&env(&[])).unwrap();
-        assert!(none.plans.is_empty());
+        assert!(none.webhook_secret.is_none() && !none.automatic_tax);
         let secret = ("STRIPE_BILLING_WEBHOOK_SECRET", "whsec_billing_0123456789");
-        let c = BillingConfig::from_lookup(&env(&[
-            (
-                "BILLING_PLANS",
-                " pro:price_123 , growth:price_456,pro:price_old",
-            ),
-            secret,
-        ]))
-        .unwrap();
-        let plan = |plan: &str, price: &str| (plan.to_owned(), price.to_owned());
-        assert_eq!(
-            c.plans,
-            [
-                plan("pro", "price_123"),
-                plan("growth", "price_456"),
-                plan("pro", "price_old")
-            ]
-        );
+        let tax = ("BILLING_AUTOMATIC_TAX", "1");
+        let c = BillingConfig::from_lookup(&env(&[secret, tax])).unwrap();
         assert_eq!(c.webhook_secret.as_deref(), Some(secret.1));
-        for bad in [
-            "pro",
-            "pro:",
-            ":price_1",
-            "Pro:price_1",
-            "pro:price_1,growth:price_1",
-            "pro:prod_1",
-        ] {
-            assert!(
-                BillingConfig::from_lookup(&env(&[("BILLING_PLANS", bad), secret])).is_err(),
-                "{bad}"
-            );
-        }
-        assert_eq!(
-            BillingConfig::from_lookup(&env(&[("BILLING_PLANS", "pro:price_1")])).err(),
-            Some(ConfigError::Missing("STRIPE_BILLING_WEBHOOK_SECRET"))
-        );
+        assert!(c.automatic_tax);
+        let short = ("STRIPE_BILLING_WEBHOOK_SECRET", "short");
+        assert!(BillingConfig::from_lookup(&env(&[short])).is_err());
     }
 
     #[test]

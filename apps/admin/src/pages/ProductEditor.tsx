@@ -35,6 +35,7 @@ import { MediaManager } from "../components/MediaManager.tsx";
 import { useHashTarget } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { ParameterValues, parameterName } from "../components/ParameterValues.tsx";
+import { PlanWay } from "../components/Plan.tsx";
 import {
   ProductPrices,
   priceFieldId,
@@ -238,7 +239,11 @@ function Editor(props: { id: string }) {
   const [draft, setDraft] = createStore<ProductDraft>(emptyDraft());
   const [seenPlans, setSeenPlans] = createSignal(endedPlans());
   const outdated = () => endedPlans() > seenPlans();
-  const [saveError, setSaveError] = createSignal<{ message: string; part?: EditorPart }>();
+  const [saveError, setSaveError] = createSignal<{
+    message: string;
+    part?: EditorPart;
+    error?: unknown;
+  }>();
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [newCountry, setNewCountry] = createSignal("");
   const [language, setLanguage] = createSignal<string>(CONTENT_LOCALES[0]);
@@ -525,7 +530,7 @@ function Editor(props: { id: string }) {
       const part =
         err instanceof ApiError || err instanceof DraftError ? errorPart(err.code) : undefined;
       if (isFolded(part)) setOpen(part, true);
-      setSaveError({ message: errorMessage(err), part });
+      setSaveError({ message: errorMessage(err), part, error: err });
     },
   }));
   let formElement!: HTMLFormElement;
@@ -663,7 +668,9 @@ function Editor(props: { id: string }) {
     <Show when={saveError()?.part === part && saveError()}>
       {(e) => (
         <div id="save-error" tabindex="-1" class="scroll-mt-16 outline-none">
-          <Alert tone="error">{e().message}</Alert>
+          <Alert tone="error">
+            {e().message} <PlanWay error={e().error} />
+          </Alert>
         </div>
       )}
     </Show>

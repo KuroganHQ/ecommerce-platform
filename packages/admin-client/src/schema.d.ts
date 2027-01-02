@@ -819,7 +819,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The store's plan and subscription. */
+        /** The store's plan, its subscription, what it uses and the plans on offer. */
         get: operations["overview"];
         put?: never;
         post?: never;
@@ -838,7 +838,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A Stripe Checkout page subscribing the store to `plan` (login at most 15 minutes old). */
+        /**
+         * A Stripe Checkout page subscribing the store to the plan (login at most 15 minutes old). During
+         *     the trial the first payment is taken when the trial ends.
+         */
         post: operations["checkout"];
         delete?: never;
         options?: never;
@@ -860,6 +863,26 @@ export interface paths {
          *     15 minutes old).
          */
         post: operations["portal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/billing/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks Stripe how the subscription stands, after a return from Checkout or the portal, and
+         *     answers like `GET /admin/v1/billing`.
+         */
+        post: operations["refresh"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3690,6 +3713,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How the store stands and what it may use, for everybody on the staff. */
+        get: operations["shop_plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/platform/apps": {
         parameters: {
             query?: never;
@@ -5807,7 +5847,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Whether self-signup is on. `404` when it is off. */
+        /** Whether self-signup is on, with the trial and the prices. `404` when it is off. */
         get: operations["signup_status"];
         put?: never;
         /**
@@ -8941,26 +8981,29 @@ export interface components {
          * @enum {string}
          */
         Basis: "equivalent" | "ended";
+        /** @enum {string} */
+        BillingCurrency: "CZK" | "EUR";
+        /** @enum {string} */
+        BillingInterval: "month" | "year";
         BillingOverview: {
-            cancel_at_period_end: boolean;
-            /** @description `false`: billing is not set up (`BILLING_PLANS`, Stripe); checkout and portal answer 503. */
+            /** @description Checkout was opened and Stripe has not said yet how it ended. */
+            checkout_open: boolean;
+            /** @description `false`: this installation sells no plans; checkout and portal answer 503. */
             configured: boolean;
-            /** Format: date-time */
-            current_period_end?: string | null;
-            /** @description The store's current plan (`standard` without a paid subscription). */
-            plan: string;
-            /** @description Plans the store can choose. */
-            plans: string[];
+            /** @description What the shop most likely pays in. */
+            currency: components["schemas"]["BillingCurrency"];
             /**
-             * @description Stripe's subscription status (`active`, `past_due`, `canceled`, ...); `null` before the
-             *     first subscription.
+             * Format: date-time
+             * @description When the first payment would be taken if the shop subscribed now; absent: at once.
              */
-            status?: string | null;
-            /**
-             * @description The subscription still exists: plan changes and cancellation go through the portal, and
-             *     checkout answers `409 subscription_exists`.
-             */
-            subscription_open: boolean;
+            first_payment_at?: string | null;
+            fits?: components["schemas"]["PaidPlan"] | null;
+            limits?: components["schemas"]["PlanLimits"] | null;
+            /** @description The plans on offer, smallest first. */
+            plans: components["schemas"]["PlanOffer"][];
+            shop: components["schemas"]["ShopState"];
+            subscription?: components["schemas"]["ShopSubscription"] | null;
+            usage: components["schemas"]["PlanUsage"];
         };
         /** @description One block of a page. `type` selects the variant. */
         Block: {
@@ -9167,6 +9210,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            refused?: components["schemas"]["RefusedCampaign"] | null;
             /** Format: date-time */
             scheduled_at?: string | null;
             /** Format: uuid */
@@ -9569,10 +9613,6 @@ export interface components {
              *     another one, so the order belongs to no account (A2.4).
              */
             placed_as_guest: boolean;
-        };
-        CheckoutRequest: {
-            /** @description One of the configured plans. */
-            plan: string;
         };
         CheckoutStart: {
             /** @description The browser's current checkout capability (`__Host-Http-cart`), revoked by the start. */
@@ -10379,7 +10419,8 @@ export interface components {
             done: number;
             /**
              * @description Subscribers: how many were subscribed, left pending, already subscribed or kept.
-             *     Products: `price_changes`, `stock_changes`, `new_products` and `new_pictures` as written.
+             *     Products: `price_changes`, `stock_changes`, `new_products` and `new_pictures` as written,
+             *     and `over_plan`: products left unpublished because the plan has no room for them.
              */
             outcomes: {
                 [key: string]: number;
@@ -13751,6 +13792,8 @@ export interface components {
             pages: number;
             prev?: string | null;
         };
+        /** @enum {string} */
+        PaidPlan: "launch" | "grow" | "scale";
         /** @description Sessions that reached the from-step, and of them the to-step, in one window. */
         Pair: {
             /** Format: int64 */
@@ -14044,13 +14087,95 @@ export interface components {
             operations: components["schemas"]["Operation"][];
             selector: components["schemas"]["Selector"];
         };
+        PlanChoice: {
+            currency: components["schemas"]["BillingCurrency"];
+            interval: components["schemas"]["BillingInterval"];
+            plan: components["schemas"]["PaidPlan"];
+        };
         /**
          * @description Text fields a plan may set.
          * @enum {string}
          */
         PlanField: "brand" | "short_description" | "seo_title" | "seo_description";
+        PlanLimits: {
+            /**
+             * Format: int64
+             * @description Input and output tokens in a calendar month (UTC).
+             */
+            ai_tokens: number;
+            /**
+             * Format: int64
+             * @description Newsletters and automatic marketing emails in a calendar month (UTC).
+             */
+            emails: number;
+            /** @description Starting an A/B test. */
+            experiments: boolean;
+            /** Format: int64 */
+            markets: number;
+            /**
+             * Format: int64
+             * @description Active products; drafts and archived products are free.
+             */
+            products: number;
+            /**
+             * Format: int64
+             * @description People with access, the owner included.
+             */
+            staff: number;
+            /** @description Changing the code of the theme, here or in a GitHub repository. */
+            theme_code: boolean;
+        };
+        PlanOffer: {
+            czk: components["schemas"]["PlanPrice"];
+            eur: components["schemas"]["PlanPrice"];
+            limits: components["schemas"]["PlanLimits"];
+            plan: components["schemas"]["PaidPlan"];
+        };
+        /** @description In minor units, without VAT. */
+        PlanPrice: {
+            /** Format: int64 */
+            month: number;
+            /** Format: int64 */
+            year: number;
+        };
+        /** @description What the plan of the shop refused, and the plan that would allow it. */
+        PlanRefusal: {
+            /** Format: int64 */
+            allowed?: number | null;
+            /**
+             * Format: int64
+             * @description How many more were asked for: 1, or all recipients of a newsletter.
+             */
+            needed?: number | null;
+            /** @description The smallest plan that allows it: `launch`, `grow` or `scale`. Absent when none does. */
+            plan?: string | null;
+            /** Format: int64 */
+            used?: number | null;
+            /**
+             * @description `products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or
+             *     `theme_code`.
+             */
+            what: string;
+        };
         /** @enum {string} */
         PlanStatus: "pending" | "ready" | "rejected" | "applying" | "applied" | "failed" | "discarded";
+        /** @description What the shop uses of each limit now. */
+        PlanUsage: {
+            /** Format: int64 */
+            ai_tokens: number;
+            /** Format: int64 */
+            emails: number;
+            /** @description An A/B test is running. */
+            experiments: boolean;
+            /** Format: int64 */
+            markets: number;
+            /** Format: int64 */
+            products: number;
+            /** Format: int64 */
+            staff: number;
+            /** @description The theme is kept in a GitHub repository. */
+            theme_code: boolean;
+        };
         PlannedLine: {
             amount: components["schemas"]["MoneyView"];
             /** @description `goods`, `shipping`, `payment_fee`, `rounding`. */
@@ -14267,6 +14392,7 @@ export interface components {
              *     the size in bytes.
              */
             field?: string | null;
+            plan?: components["schemas"]["PlanRefusal"] | null;
             /** Format: int32 */
             status: number;
             title: string;
@@ -14594,6 +14720,11 @@ export interface components {
             images_downloaded: number;
             /** Format: int32 */
             images_failed: number;
+            /**
+             * Format: int32
+             * @description New products that stayed drafts because the plan has no room for them.
+             */
+            over_plan?: number;
             /** Format: int32 */
             redirects_created: number;
             /** Format: int32 */
@@ -14924,6 +15055,18 @@ export interface components {
             status: string;
             /** Format: uuid */
             withdrawal_id?: string | null;
+        };
+        RefusedCampaign: {
+            /**
+             * Format: int64
+             * @description Emails the plan had left for the month.
+             */
+            left: number;
+            /**
+             * Format: int64
+             * @description Recipients it had.
+             */
+            needs: number;
         };
         /** @description Returned by the registration only: the secrets are never shown again. */
         RegisteredApp: {
@@ -15833,6 +15976,10 @@ export interface components {
             /** @description The public withdrawal form (`/withdraw`, A19) of the shop's checkout mode. */
             withdrawal_url: string;
         };
+        ShopPlan: {
+            limits?: components["schemas"]["PlanLimits"] | null;
+            shop: components["schemas"]["ShopState"];
+        };
         ShopStart: {
             /** Format: date-time */
             created_at: string;
@@ -15870,6 +16017,55 @@ export interface components {
             part: "product";
             /** @description The owner has checked the texts and answers for them; not needed without a text. */
             texts_checked?: boolean;
+        };
+        ShopState: {
+            /** @enum {string} */
+            state: "managed";
+        } | {
+            /**
+             * Format: date-time
+             * @description Absent when this installation has no billing: the trial never ends.
+             */
+            ends_at?: string | null;
+            /** @enum {string} */
+            state: "trial";
+        } | {
+            plan: components["schemas"]["PaidPlan"];
+            /** @enum {string} */
+            state: "subscribed";
+        } | {
+            /** Format: date-time */
+            closes_at: string;
+            /** @enum {string} */
+            state: "grace";
+        } | {
+            /** Format: date-time */
+            closed_at: string;
+            /** @enum {string} */
+            state: "closed";
+        };
+        ShopSubscription: {
+            /**
+             * Format: int64
+             * @description The price of this subscription without VAT; it can differ from today's offer.
+             */
+            amount_minor?: number | null;
+            cancel_at_period_end: boolean;
+            currency?: components["schemas"]["BillingCurrency"] | null;
+            /**
+             * Format: date-time
+             * @description When it renews, or ends when `cancel_at_period_end`.
+             */
+            current_period_end?: string | null;
+            interval?: components["schemas"]["BillingInterval"] | null;
+            /**
+             * @description It still exists at Stripe: changes, cards and cancelling go through the portal, and
+             *     checkout answers `409 subscription_exists`.
+             */
+            open: boolean;
+            plan: components["schemas"]["PaidPlan"];
+            /** @description Stripe's status (`trialing`, `active`, `past_due`, `unpaid`, `canceled`, ...). */
+            status: string;
         };
         /** @description What the shop shows at one moment. */
         ShopVersion: {
@@ -15917,6 +16113,13 @@ export interface components {
         };
         SignupStatus: {
             enabled: boolean;
+            /** @description What it can pay for afterwards, smallest first; empty while nothing is sold here. */
+            plans: components["schemas"]["PlanOffer"][];
+            /**
+             * Format: int64
+             * @description How long a new shop is free.
+             */
+            trial_days: number;
         };
         SimulateAccountInput: {
             /**
@@ -16790,7 +16993,7 @@ export interface components {
             provider: string;
             /**
              * Format: int64
-             * @description Monthly allowance: the plan default or a superadmin override.
+             * @description Monthly allowance of the plan; for a shop without one the default or a superadmin override.
              */
             tokens_quota: number;
             /**
@@ -19308,7 +19511,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CheckoutRequest"];
+                "application/json": components["schemas"]["PlanChoice"];
             };
         };
         responses: {
@@ -19336,7 +19539,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description subscription_exists */
+            /** @description subscription_exists | plan_not_needed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19345,7 +19548,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description unknown_plan */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -19354,7 +19556,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description billing_not_configured */
+            /** @description billing_not_configured | plans_not_synced */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -19410,7 +19612,53 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description billing_not_configured */
+            /** @description billing_not_configured | plans_not_synced */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refresh: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingOverview"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -27208,6 +27456,44 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    shop_plan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShopPlan"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

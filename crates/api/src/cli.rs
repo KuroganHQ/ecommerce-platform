@@ -68,8 +68,12 @@ pub enum AdminCommand {
         #[arg(long)]
         note: Option<String>,
     },
-    /// Override a tenant's monthly AI token allowance (spec §12.1); without `--tokens` the
-    /// override is removed and the plan default (AI_PLAN_QUOTAS) applies again.
+    /// Create or update the plans of `commerce::plans` at Stripe: products, prices and the
+    /// customer portal. Safe to run twice. Run it once per Stripe account and after every change
+    /// of a price.
+    SyncPlans,
+    /// Override the monthly AI token allowance of a shop without a plan (spec §12.1); without
+    /// `--tokens` the override is removed and the default (AI_PLAN_QUOTAS) applies again.
     SetAiQuota {
         /// Tenant slug.
         #[arg(long)]
@@ -166,6 +170,9 @@ pub async fn run(db: &PgPool, cmd: AdminCommand) -> anyhow::Result<()> {
     if let AdminCommand::SetAiQuota { tenant, tokens } = &cmd {
         return set_ai_quota(db, tenant, *tokens).await;
     }
+    if let AdminCommand::SyncPlans = &cmd {
+        return sync_plans().await;
+    }
     match &cmd {
         AdminCommand::Reindex { tenant } => return reindex(db, tenant.as_deref()).await,
         AdminCommand::DeadJobs { kind, limit } => {
@@ -202,7 +209,8 @@ pub async fn run(db: &PgPool, cmd: AdminCommand) -> anyhow::Result<()> {
         | AdminCommand::Reindex { .. }
         | AdminCommand::DeadJobs { .. }
         | AdminCommand::RequeueJob { .. }
-        | AdminCommand::SetAiQuota { .. } => Ok(()),
+        | AdminCommand::SetAiQuota { .. }
+        | AdminCommand::SyncPlans => Ok(()),
         AdminCommand::AddDomain {
             tenant,
             host,
@@ -253,6 +261,7 @@ async fn create_tenant(
             owner_user_id: &user_id,
             owner_email,
             signup_user_id: None,
+            trial: false,
         },
     )
     .await?;
@@ -294,18 +303,29 @@ async fn suppress_email(
     print_json(&json!({ "tenant": tenant, "suppressed": email, "reason": reason }))
 }
 
+async fn sync_plans() -> anyhow::Result<()> {
+    use platform::config::{ApiConfig, BillingConfig, PaymentsConfig};
+    let stripe = PaymentsConfig::from_env(ApiConfig::from_env()?.env)?
+        .stripe
+        .map(|cfg| commerce::payments::stripe::Stripe::new(&cfg, reqwest::Client::new()));
+    let billing = commerce::billing::Billing::new(stripe.as_ref(), &BillingConfig::from_env()?)
+        .context("STRIPE_SECRET_KEY and STRIPE_BILLING_WEBHOOK_SECRET must be set")?;
+    print_json(&json!({ "changed": billing.sync_plans().await? }))
+}
+
 async fn set_ai_quota(db: &PgPool, tenant: &str, tokens: Option<i64>) -> anyhow::Result<()> {
     if tokens.is_some_and(|t| t < 0) {
         bail!("--tokens must be 0 or more");
     }
     let tenant_id = sqlx::query_scalar!(
-        "UPDATE platform.tenants SET ai_monthly_tokens = $2 WHERE slug = $1 RETURNING id",
+        "UPDATE platform.tenants SET ai_monthly_tokens = $2
+         WHERE slug = $1 AND plan = 'standard' RETURNING id",
         tenant,
         tokens
     )
     .fetch_optional(db)
     .await?
-    .with_context(|| format!("no tenant {tenant:?}"))?;
+    .with_context(|| format!("no tenant {tenant:?} without a plan"))?;
     let mut tx = platform::db::tenant_tx(db, tenant_id).await?;
     commerce::audit::record(
         &mut tx,

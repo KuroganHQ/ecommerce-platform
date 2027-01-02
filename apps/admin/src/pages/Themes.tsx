@@ -13,6 +13,7 @@ import { A, useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { PlanWay } from "../components/Plan.tsx";
 import { LiveShop } from "../components/theme/LiveShop.tsx";
 import { PresetGallery } from "../components/theme/PresetGallery.tsx";
 import { previewLink } from "../components/theme/Preview.tsx";
@@ -55,7 +56,7 @@ export default function Themes() {
       navigate("/themes/edit", { replace: true, state: location.state });
   });
   const markets = useMarkets();
-  const [error, setError] = createSignal<string>();
+  const [error, setError] = createSignal<unknown>();
   const [publishing, setPublishing] = createSignal<Version>();
   const [checksOf, setChecksOf] = createSignal<string>();
   const [preview, setPreview] = createSignal<{ id: string; number: number; url: string }>();
@@ -86,7 +87,7 @@ export default function Themes() {
     showToast({ title: t("themes.queued", { number: r.number }), closeLabel: t("common.close") });
   };
   const failed = (e: unknown) => {
-    setError(reasons(e));
+    setError(() => e);
     show("theme-error");
   };
   const header = () => ({ params: { header: tenantHeader() } });
@@ -256,7 +257,11 @@ export default function Themes() {
       <div class="flex flex-col gap-4">
         <div id="theme-error" class="scroll-mt-4 whitespace-pre-line empty:hidden">
           <Show when={error()}>
-            <ErrorState title={t("themes.actionFailed")} description={error()} />
+            <ErrorState
+              title={t("themes.actionFailed")}
+              description={reasons(error())}
+              action={<PlanWay error={error()} />}
+            />
           </Show>
         </div>
         {/* Outside QueryState: it builds its children again whenever the polled list changes,

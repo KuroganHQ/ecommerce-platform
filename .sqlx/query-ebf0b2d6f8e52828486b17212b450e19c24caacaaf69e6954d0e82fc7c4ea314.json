@@ -1,21 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT plan, ai_monthly_tokens FROM platform.tenants WHERE id = $1",
+  "query": "SELECT ai_monthly_tokens FROM platform.tenants WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "plan",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "platform.tenants",
-            "name": "plan"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
         "name": "ai_monthly_tokens",
         "type_info": "Int8",
         "origin": {
@@ -32,9 +21,8 @@
       ]
     },
     "nullable": [
-      false,
       true
     ]
   },
-  "hash": "73962a5aa72de32c4bc90d88c6b95b0f673588f2e22ab81f20c609296f1431f9"
+  "hash": "ebf0b2d6f8e52828486b17212b450e19c24caacaaf69e6954d0e82fc7c4ea314"
 }

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(sum(greatest(c.audience\n                   - (SELECT count(*) FROM campaign_sends x WHERE x.campaign_id = c.id), 0)), 0)::bigint AS \"n!\"\n               FROM campaigns c WHERE c.status = 'sending' AND c.id <> $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c876e97158b90d1414bed7c135b7a361e15f0da78506216fced1e0023cbfb2a6"
+}

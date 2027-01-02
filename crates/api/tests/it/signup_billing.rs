@@ -30,7 +30,19 @@ fn off(s: &api::AppState) -> api::AppState {
 async fn signup_routes_are_404_unless_enabled(db: PgPool) {
     let (s, _jwks) = setup(&db).await;
     let (status, body, _) = Call::get("/signup").send(&s).await;
-    assert_eq!((status, body), (StatusCode::OK, json!({ "enabled": true })));
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["enabled"], true);
+    assert_eq!(body["trial_days"], 30);
+    let plans: Vec<_> = body["plans"].as_array().unwrap().iter().collect();
+    let names: Vec<_> = plans.iter().map(|p| p["plan"].as_str().unwrap()).collect();
+    assert_eq!(names, ["launch", "grow", "scale"]);
+    assert_eq!(plans[0]["czk"], json!({ "month": 59_000, "year": 590_000 }));
+    let unpaid = api::AppState {
+        billing: None,
+        ..s.clone()
+    };
+    let (_, body, _) = Call::get("/signup").send(&unpaid).await;
+    assert_eq!(body["plans"], json!([]), "nothing is sold here");
 
     let off = off(&s);
     let token = sign(&claims("someone"));
@@ -153,6 +165,15 @@ async fn a_user_creates_one_store_and_owns_it(db: PgPool) {
     .await
     .unwrap();
     assert_eq!((host.as_str(), created), ("first-shop.localhost", 1));
+    let (_, plan, _) = Call::get("/admin/v1/plan")
+        .tenant(tenant)
+        .token(&token)
+        .send(&s)
+        .await;
+    assert_eq!(plan["shop"]["state"], "trial");
+    assert_eq!(plan["limits"]["products"], 5_000);
+    let ends: chrono::DateTime<Utc> = plan["shop"]["ends_at"].as_str().unwrap().parse().unwrap();
+    assert_eq!((ends - Utc::now()).num_hours(), 30 * 24 - 1);
 
     let (status, body) = create_store(&s, &token, "second-shop").await;
     assert_eq!(status, StatusCode::CONFLICT);
@@ -193,8 +214,15 @@ async fn creating_a_store_needs_a_verified_staff_token(db: PgPool) {
     assert_eq!(body["code"], "email_not_verified");
 }
 
+const CHOICE: &str = r#"{ "plan": "grow", "interval": "month", "currency": "CZK" }"#;
+
+fn choice() -> Value {
+    serde_json::from_str(CHOICE).unwrap()
+}
+
 async fn store_with_staff(s: &api::AppState) -> Uuid {
     let (tenant, _) = testkit::tenant(&s.db, "billed").await;
+    testkit::on_trial(&s.db, tenant).await;
     testkit::staff(&s.db, tenant, "owner", "owner").await;
     testkit::staff(&s.db, tenant, "admin", "admin").await;
     tenant
@@ -210,23 +238,25 @@ async fn billing_is_for_owners(db: PgPool) {
         .send(&s)
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["shop"]["state"], "trial");
+    assert_eq!(body["shop"]["ends_at"], body["first_payment_at"]);
+    assert_eq!(body["subscription"], Value::Null);
+    assert_eq!(body["currency"], "CZK", "a Czech shop");
+    assert_eq!(body["fits"], "launch");
+    assert_eq!(body["plans"].as_array().unwrap().len(), 3);
     assert_eq!(
-        body,
+        body["usage"],
         json!({
-            "configured": true,
-            "plan": "standard",
-            "status": null,
-            "current_period_end": null,
-            "cancel_at_period_end": false,
-            "subscription_open": false,
-            "plans": ["pro"],
+            "products": 0, "staff": 2, "markets": 1, "emails": 0, "ai_tokens": 0,
+            "experiments": false, "theme_code": false,
         })
     );
     let admin = sign(&claims("admin"));
     for call in [
         Call::get("/admin/v1/billing"),
-        Call::post("/admin/v1/billing/checkout", json!({ "plan": "pro" })),
+        Call::post("/admin/v1/billing/checkout", choice()),
         Call::post("/admin/v1/billing/portal", json!({})),
+        Call::post("/admin/v1/billing/refresh", json!({})),
     ] {
         let (status, body, _) = call.tenant(tenant).token(&admin).send(&s).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
@@ -248,15 +278,18 @@ async fn checkout_and_portal_open_stripe_for_the_store(db: PgPool) {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["code"], "no_billing_account");
 
-    let (status, body, _) = Call::post("/admin/v1/billing/checkout", json!({ "plan": "gold" }))
-        .tenant(tenant)
-        .token(&owner)
-        .send(&s)
-        .await;
+    let (status, body, _) = Call::post(
+        "/admin/v1/billing/checkout",
+        json!({ "plan": "gold", "interval": "month", "currency": "CZK" }),
+    )
+    .tenant(tenant)
+    .token(&owner)
+    .send(&s)
+    .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(body["code"], "unknown_plan");
+    assert_eq!(body["code"], "invalid_body");
 
-    let (status, body, _) = Call::post("/admin/v1/billing/checkout", json!({ "plan": "pro" }))
+    let (status, body, _) = Call::post("/admin/v1/billing/checkout", choice())
         .tenant(tenant)
         .token(&owner)
         .send(&s)
@@ -275,7 +308,7 @@ async fn checkout_and_portal_open_stripe_for_the_store(db: PgPool) {
     .unwrap();
     assert!(customer.starts_with("cus_"));
 
-    Call::post("/admin/v1/billing/checkout", json!({ "plan": "pro" }))
+    Call::post("/admin/v1/billing/checkout", choice())
         .tenant(tenant)
         .token(&owner)
         .send(&s)
@@ -288,27 +321,6 @@ async fn checkout_and_portal_open_stripe_for_the_store(db: PgPool) {
             .unwrap();
     assert_eq!(customers, 1);
 
-    let (status, body, _) = Call::post("/admin/v1/billing/portal", json!({}))
-        .tenant(tenant)
-        .token(&owner)
-        .send(&s)
-        .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(body["url"].as_str().is_some());
-
-    sqlx::query("UPDATE platform.subscriptions SET status = 'active' WHERE tenant_id = $1")
-        .bind(tenant)
-        .execute(&db)
-        .await
-        .unwrap();
-    let (status, body, _) = Call::post("/admin/v1/billing/checkout", json!({ "plan": "pro" }))
-        .tenant(tenant)
-        .token(&owner)
-        .send(&s)
-        .await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(body["code"], "subscription_exists");
-
     let mut stale = claims("owner");
     stale["auth_time"] = json!(now() - 3600);
     let (status, body, _) = Call::post("/admin/v1/billing/portal", json!({}))
@@ -318,6 +330,14 @@ async fn checkout_and_portal_open_stripe_for_the_store(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(body["code"], "reauth_required");
+}
+
+/// stripe-mock refuses what Stripe's published API description does not know.
+#[sqlx::test(migrations = "../../migrations")]
+async fn stripes_api_description_knows_everything_we_send_for_the_plans(db: PgPool) {
+    let (s, _jwks) = setup(&db).await;
+    let changed = s.billing.unwrap().sync_plans().await.unwrap();
+    assert_eq!(changed.len(), 14, "{changed:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -332,12 +352,9 @@ async fn billing_without_configuration_says_so(db: PgPool) {
         .send(&off)
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        (body["configured"].clone(), body["plans"].clone()),
-        (json!(false), json!([]))
-    );
+    assert_eq!(body["configured"], false);
     for call in [
-        Call::post("/admin/v1/billing/checkout", json!({ "plan": "pro" })),
+        Call::post("/admin/v1/billing/checkout", choice()),
         Call::post("/admin/v1/billing/portal", json!({})),
     ] {
         let (status, body, _) = call.tenant(tenant).token(&owner).send(&off).await;
