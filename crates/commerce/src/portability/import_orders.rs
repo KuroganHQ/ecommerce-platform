@@ -3,7 +3,7 @@
 //! `archived_orders` only: no payment, stock movement, invoice, email, webhook or analytics
 //! event, ever. The order is linked to the customer account with the same email when there is one.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use platform::Error;
@@ -252,8 +252,9 @@ pub async fn classify(
     .fetch_all(&mut **tx)
     .await?;
     let (moved, existing): (Vec<_>, Vec<_>) = here.into_iter().partition(|r| r.moved);
+    let moved: HashSet<String> = moved.into_iter().map(|r| r.number).collect();
     for r in records {
-        if moved.iter().any(|m| m.number == r.number) {
+        if moved.contains(&r.number) {
             let why = format!(
                 "order {} came with the move of a whole shop and stays as it is",
                 r.number
