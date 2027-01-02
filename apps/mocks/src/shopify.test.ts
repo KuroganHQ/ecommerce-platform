@@ -31,7 +31,7 @@ const ask = (name: string, variables: object = {}, token = TOKEN, version = VERS
 const said = async (name: string, variables: object = {}) =>
   (await (await ask(name, variables)).json()) as Said;
 const state = (change: object) =>
-  app.request("/shopify/juniper/state", { method: "PUT", body: JSON.stringify(change) });
+  app.request("/shopify/test/juniper", { method: "PUT", body: JSON.stringify(change) });
 const grant = (change: object = {}) =>
   app.request("/shopify/juniper/admin/oauth/access_token", {
     method: "POST",
@@ -44,7 +44,7 @@ const grant = (change: object = {}) =>
   });
 
 beforeEach(async () => {
-  await app.request("/shopify/juniper/state", { method: "DELETE" });
+  await app.request("/shopify/test/juniper", { method: "DELETE" });
 });
 
 const START = { range: null, first: true };

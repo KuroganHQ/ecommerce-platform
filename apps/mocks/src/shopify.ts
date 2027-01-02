@@ -321,7 +321,7 @@ async function answer(c: Context, shop: Shop) {
 }
 
 export function shopifyRoutes(app: Hono) {
-  app.put("/shopify/:shop/state", async (c) => {
+  app.put("/shopify/test/:shop", async (c) => {
     const change = (await c.req.json()) as Partial<State> & { expire?: boolean };
     const shop = shopOf(c.req.param("shop"));
     for (const key of Object.keys(START) as (keyof State)[])
@@ -332,7 +332,7 @@ export function shopifyRoutes(app: Hono) {
     if (change.expire) shop.tokens.clear();
     return c.body(null, 204);
   });
-  app.delete("/shopify/:shop/state", (c) => {
+  app.delete("/shopify/test/:shop", (c) => {
     shops.delete(c.req.param("shop"));
     return c.body(null, 204);
   });
