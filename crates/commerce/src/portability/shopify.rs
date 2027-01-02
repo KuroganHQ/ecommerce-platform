@@ -13,7 +13,7 @@ const MAX_ALT: usize = 500;
 const MAX_SKU: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Source {
+pub(crate) enum Source {
     Same(Col),
     Grams,
     Tracker,
@@ -24,6 +24,29 @@ enum Source {
     PicturePosition,
     PictureAlt,
     VariantPicture,
+    CompareAt,
+    Taxable,
+    Policy,
+    Status,
+    Published,
+    SeoTitle,
+    SeoDescription,
+}
+
+impl Source {
+    /// Columns the product import leaves out and says so; a move of the whole shop reads them.
+    fn only_moved(self) -> bool {
+        matches!(
+            self,
+            Self::CompareAt
+                | Self::Taxable
+                | Self::Policy
+                | Self::Status
+                | Self::Published
+                | Self::SeoTitle
+                | Self::SeoDescription
+        )
+    }
 }
 
 const COLUMNS: &[(&[&str], Source)] = &[
@@ -64,29 +87,48 @@ const COLUMNS: &[(&[&str], Source)] = &[
         &["variant image", "variant image url"],
         Source::VariantPicture,
     ),
+    (
+        &["variant compare at price", "compare-at price"],
+        Source::CompareAt,
+    ),
+    (&["variant taxable", "charge tax"], Source::Taxable),
+    (
+        &[
+            "variant inventory policy",
+            "continue selling when out of stock",
+        ],
+        Source::Policy,
+    ),
+    (&["status"], Source::Status),
+    (
+        &["published", "published on online store"],
+        Source::Published,
+    ),
+    (&["seo title"], Source::SeoTitle),
+    (&["seo description"], Source::SeoDescription),
 ];
 
-pub(super) fn is_export(headers: &[String]) -> bool {
+pub(crate) fn is_export(headers: &[String]) -> bool {
     let has = |name: &str| headers.iter().any(|h| h.eq_ignore_ascii_case(name));
     (has("handle") || has("url handle")) && has("title") && has("option1 value")
 }
 
-struct Record {
-    line: u64,
-    too_long: bool,
+pub(crate) struct Record {
+    pub(crate) line: u64,
+    pub(crate) too_long: bool,
     cells: HashMap<Source, String>,
 }
 
 impl Record {
-    fn get(&self, source: Source) -> Option<&str> {
+    pub(crate) fn get(&self, source: Source) -> Option<&str> {
         self.cells.get(&source).map(String::as_str)
     }
 
-    fn col(&self, col: Col) -> Option<&str> {
+    pub(crate) fn col(&self, col: Col) -> Option<&str> {
         self.get(Source::Same(col))
     }
 
-    fn is_variant(&self) -> bool {
+    pub(crate) fn is_variant(&self) -> bool {
         [Col::Title, Col::OptionValue(0), Col::Sku, Col::Price(0)]
             .iter()
             .any(|c| self.col(*c).is_some())
@@ -130,7 +172,7 @@ fn grams(v: &str) -> Option<String> {
     }
 }
 
-pub(super) fn gtin(barcodes: &str) -> Option<String> {
+pub(crate) fn gtin(barcodes: &str) -> Option<String> {
     barcodes
         .split(';')
         .map(|code| code.rsplit(':').next().unwrap_or_default())
@@ -260,11 +302,23 @@ fn lines(records: &[Record], has_tracker: bool, problems: &mut Vec<(u64, Problem
         .collect()
 }
 
-pub(super) fn read(
+/// The rows of a file by product, in the order of the file.
+pub(crate) struct Products {
+    sources: Vec<Option<Source>>,
+    filled: Vec<bool>,
+    pub(crate) rows: Vec<Vec<Record>>,
+}
+
+impl Products {
+    pub(crate) fn has(&self, source: Source) -> bool {
+        self.sources.contains(&Some(source))
+    }
+}
+
+pub(crate) fn products(
     reader: csv::Reader<&[u8]>,
-    headers: Vec<String>,
-    price_markets: &[String],
-) -> Result<File, FileError> {
+    headers: &[String],
+) -> Result<Products, FileError> {
     let sources: Vec<Option<Source>> = headers
         .iter()
         .map(|h| {
@@ -298,17 +352,33 @@ pub(super) fn read(
         });
         products[at].push(record);
     })?;
-    let has_tracker = sources.contains(&Some(Source::Tracker));
+    Ok(Products {
+        sources,
+        filled,
+        rows: products,
+    })
+}
+
+pub(super) fn read(
+    reader: csv::Reader<&[u8]>,
+    headers: Vec<String>,
+    price_markets: &[String],
+) -> Result<File, FileError> {
+    let products = products(reader, &headers)?;
+    let has_tracker = products.has(Source::Tracker);
     let mut problems = Vec::new();
     let mut lines: Vec<Line> = products
+        .rows
         .iter()
         .flat_map(|records| lines(records, has_tracker, &mut problems))
         .collect();
     lines.sort_by_key(|l| l.line);
     let ignored = headers
         .iter()
-        .zip(sources.iter().zip(filled))
-        .filter(|(h, (source, filled))| source.is_none() && *filled && !h.is_empty())
+        .zip(products.sources.iter().zip(products.filled))
+        .filter(|(h, (source, filled))| {
+            source.is_none_or(Source::only_moved) && *filled && !h.is_empty()
+        })
         .map(|(h, _)| h.clone())
         .collect();
     Ok(File {

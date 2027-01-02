@@ -1,15 +1,15 @@
 [
   {
     "variables": {
-      "after": null,
+      "range": null,
       "first": true
     },
     "data": {
-      "collectionsCount": {
+      "count": {
         "count": 3,
         "precision": "EXACT"
       },
-      "collections": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/Collection/601",
@@ -65,8 +65,7 @@
           }
         ],
         "pageInfo": {
-          "hasNextPage": false,
-          "endCursor": "Mg"
+          "hasNextPage": false
         }
       }
     }

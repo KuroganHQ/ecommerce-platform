@@ -153,8 +153,12 @@ const resolve: GraphQLFieldResolver<Record<string, unknown>, Shop> = (source, ar
   if (fieldName === "metafield") return source[args.key] ?? null;
   const value = source[fieldName];
   if (typeof value === "function") return value(args, shop);
-  if (Array.isArray(value) && getNamedType(info.returnType).name.endsWith("Connection"))
-    return connection(value, args.first ?? 50, args.after);
+  if (Array.isArray(value) && getNamedType(info.returnType).name.endsWith("Connection")) {
+    const from = Number(/^id:>=(\d+)$/.exec(args.query ?? "")?.[1] ?? 0);
+    const number = (e: Entity) => Number(e.id.split("/").at(-1));
+    const list = args.query ? value.filter((e) => number(e) >= from) : value;
+    return connection(list, args.first ?? 50, args.after);
+  }
   return Array.isArray(value) && args.first ? value.slice(0, args.first) : value;
 };
 

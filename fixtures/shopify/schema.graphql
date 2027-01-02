@@ -976,7 +976,7 @@ enum PageSortKeys {
 }
 
 type Product implements Node {
-  collections(first: Int, after: String, sortKey: CollectionSortKeys): CollectionConnection!
+  collections(first: Int, after: String, sortKey: CollectionSortKeys, query: String): CollectionConnection!
   descriptionHtml: HTML!
   handle: String!
   hasOnlyDefaultVariant: Boolean!
@@ -1031,6 +1031,7 @@ type ProductVariant implements Node {
   price: Money!
   selectedOptions: [SelectedOption!]!
   sku: String
+  taxable: Boolean!
 }
 
 type ProductVariantConnection {
@@ -1044,29 +1045,28 @@ enum ProductVariantInventoryPolicy {
 }
 
 type QueryRoot {
-  articles(first: Int, after: String, sortKey: ArticleSortKeys): ArticleConnection!
-  collections(first: Int, after: String, sortKey: CollectionSortKeys): CollectionConnection!
+  articles(first: Int, sortKey: ArticleSortKeys, query: String): ArticleConnection!
+  collections(first: Int, after: String, sortKey: CollectionSortKeys, query: String): CollectionConnection!
   collectionsCount(limit: Int): Count
   currentAppInstallation: AppInstallation!
-  customers(first: Int, after: String, sortKey: CustomerSortKeys): CustomerConnection!
+  customers(first: Int, sortKey: CustomerSortKeys, query: String): CustomerConnection!
   customersCount(limit: Int): Count
-  discountNodes(first: Int, after: String, sortKey: DiscountSortKeys): DiscountNodeConnection!
+  discountNodes(first: Int, sortKey: DiscountSortKeys, query: String): DiscountNodeConnection!
   discountNodesCount(limit: Int): Count
   locations(first: Int): LocationConnection!
   menus(first: Int): MenuConnection!
   nodes(ids: [ID!]!): [Node]!
   order(id: ID!): Order
-  orders(first: Int, after: String, sortKey: OrderSortKeys): OrderConnection!
+  orders(first: Int, sortKey: OrderSortKeys, query: String): OrderConnection!
   ordersCount(limit: Int): Count
-  pages(first: Int, after: String, sortKey: PageSortKeys): PageConnection!
-  pagesCount(limit: Int): Count
+  pages(first: Int, sortKey: PageSortKeys, query: String): PageConnection!
   product(id: ID!): Product
-  products(first: Int, after: String, sortKey: ProductSortKeys): ProductConnection!
+  products(first: Int, sortKey: ProductSortKeys, query: String): ProductConnection!
   productsCount(limit: Int): Count
   shop: Shop!
   shopLocales(published: Boolean): [ShopLocale!]!
   translatableResourcesByIds(resourceIds: [ID!]!, first: Int): TranslatableResourceConnection!
-  urlRedirects(first: Int, after: String, sortKey: UrlRedirectSortKeys): UrlRedirectConnection!
+  urlRedirects(first: Int, sortKey: UrlRedirectSortKeys, query: String): UrlRedirectConnection!
   urlRedirectsCount(limit: Int): Count
 }
 

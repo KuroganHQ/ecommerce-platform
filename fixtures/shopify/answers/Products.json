@@ -1,15 +1,15 @@
 [
   {
     "variables": {
-      "after": null,
+      "range": null,
       "first": true
     },
     "data": {
-      "productsCount": {
+      "count": {
         "count": 7,
         "precision": "EXACT"
       },
-      "products": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/Product/101",
@@ -80,6 +80,7 @@
                   "barcode": "4006381333931",
                   "price": "490.00",
                   "compareAtPrice": null,
+                  "taxable": true,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": 8,
                   "selectedOptions": [
@@ -113,6 +114,7 @@
                   "barcode": null,
                   "price": "490.00",
                   "compareAtPrice": null,
+                  "taxable": true,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": 3,
                   "selectedOptions": [
@@ -146,6 +148,7 @@
                   "barcode": null,
                   "price": "490.00",
                   "compareAtPrice": null,
+                  "taxable": true,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": 0,
                   "selectedOptions": [
@@ -179,6 +182,7 @@
                   "barcode": null,
                   "price": "390.00",
                   "compareAtPrice": "490.00",
+                  "taxable": true,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": -1,
                   "selectedOptions": [
@@ -212,6 +216,7 @@
                   "barcode": null,
                   "price": "490.00",
                   "compareAtPrice": "490.00",
+                  "taxable": true,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": 4,
                   "selectedOptions": [
@@ -299,6 +304,7 @@
                   "barcode": null,
                   "price": "350.00",
                   "compareAtPrice": null,
+                  "taxable": true,
                   "inventoryPolicy": "CONTINUE",
                   "inventoryQuantity": 1,
                   "selectedOptions": [
@@ -375,6 +381,7 @@
                   "barcode": null,
                   "price": "190.00",
                   "compareAtPrice": null,
+                  "taxable": false,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": 0,
                   "selectedOptions": [
@@ -440,6 +447,7 @@
                   "barcode": null,
                   "price": "500.00",
                   "compareAtPrice": null,
+                  "taxable": true,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": 0,
                   "selectedOptions": [
@@ -513,6 +521,7 @@
                   "barcode": null,
                   "price": "1290.00",
                   "compareAtPrice": null,
+                  "taxable": true,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": 5,
                   "selectedOptions": [
@@ -578,6 +587,7 @@
                   "barcode": null,
                   "price": "9900.00",
                   "compareAtPrice": null,
+                  "taxable": true,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": 2,
                   "selectedOptions": [
@@ -643,6 +653,7 @@
                   "barcode": null,
                   "price": "99.00",
                   "compareAtPrice": null,
+                  "taxable": true,
                   "inventoryPolicy": "DENY",
                   "inventoryQuantity": 9,
                   "selectedOptions": [
@@ -669,8 +680,7 @@
           }
         ],
         "pageInfo": {
-          "hasNextPage": false,
-          "endCursor": "Ng"
+          "hasNextPage": false
         }
       }
     }

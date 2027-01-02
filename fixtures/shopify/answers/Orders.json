@@ -1,15 +1,15 @@
 [
   {
     "variables": {
-      "after": null,
+      "range": null,
       "first": true
     },
     "data": {
-      "ordersCount": {
+      "count": {
         "count": 6,
         "precision": "EXACT"
       },
-      "orders": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/Order/7001",
@@ -617,8 +617,7 @@
           }
         ],
         "pageInfo": {
-          "hasNextPage": false,
-          "endCursor": "NQ"
+          "hasNextPage": false
         }
       }
     }

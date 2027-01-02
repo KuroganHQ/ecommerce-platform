@@ -1,15 +1,15 @@
 [
   {
     "variables": {
-      "after": null,
+      "range": null,
       "first": true
     },
     "data": {
-      "customersCount": {
+      "count": {
         "count": 6,
         "precision": "EXACT"
       },
-      "customers": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/Customer/501",
@@ -124,8 +124,7 @@
           }
         ],
         "pageInfo": {
-          "hasNextPage": false,
-          "endCursor": "NQ"
+          "hasNextPage": false
         }
       }
     }

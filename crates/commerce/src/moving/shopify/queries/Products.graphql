@@ -1,9 +1,9 @@
-query Products($after: String, $first: Boolean!) {
-  productsCount(limit: null) @include(if: $first) {
+query Products($range: String, $first: Boolean!) {
+  count: productsCount(limit: null) @include(if: $first) {
     count
     precision
   }
-  products(first: 8, after: $after, sortKey: ID) {
+  page: products(first: 8, query: $range, sortKey: ID) {
     nodes {
       id
       handle
@@ -51,7 +51,6 @@ query Products($after: String, $first: Boolean!) {
     }
     pageInfo {
       hasNextPage
-      endCursor
     }
   }
 }
@@ -72,6 +71,7 @@ fragment Variant on ProductVariant {
   barcode
   price
   compareAtPrice
+  taxable
   inventoryPolicy
   inventoryQuantity
   selectedOptions {

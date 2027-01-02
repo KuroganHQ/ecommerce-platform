@@ -5,3 +5,4 @@
 pub mod decimal;
 pub mod reader;
 pub mod record;
+pub mod shopify;

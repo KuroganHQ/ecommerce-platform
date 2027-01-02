@@ -11,6 +11,6 @@ mod import_subscribers;
 pub mod imports;
 pub mod product_file;
 pub mod products;
-mod shopify;
+pub(crate) mod shopify;
 pub mod table;
 mod woocommerce;

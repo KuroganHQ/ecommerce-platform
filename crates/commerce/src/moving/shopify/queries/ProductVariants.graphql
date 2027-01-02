@@ -18,6 +18,7 @@ fragment Variant on ProductVariant {
   barcode
   price
   compareAtPrice
+  taxable
   inventoryPolicy
   inventoryQuantity
   selectedOptions {

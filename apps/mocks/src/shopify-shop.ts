@@ -21,6 +21,7 @@ interface VariantOf {
   compareAt?: string;
   stock?: [number, number];
   untracked?: boolean;
+  untaxed?: boolean;
   sellsOn?: boolean;
   weight?: [number, string];
   picture?: number;
@@ -33,6 +34,7 @@ const variant = (v: VariantOf) => ({
   barcode: v.barcode ?? null,
   price: v.price,
   compareAtPrice: v.compareAt ?? null,
+  taxable: !v.untaxed,
   inventoryPolicy: v.sellsOn ? "CONTINUE" : "DENY",
   inventoryQuantity: v.stock ? v.stock[0] + v.stock[1] : 0,
   selectedOptions: (v.values ?? ["Default Title"]).map((value) => ({ value })),
@@ -164,7 +166,7 @@ const products: Entity[] = [
     handle: "taska",
     title: "Plátěná taška",
     media: [picture(305, "bag-natural.jpg")],
-    variants: [{ id: 208, price: "190.00", untracked: true }],
+    variants: [{ id: 208, price: "190.00", untracked: true, untaxed: true }],
   }),
   product({
     id: 104,

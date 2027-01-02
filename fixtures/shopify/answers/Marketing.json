@@ -1,19 +1,24 @@
 [
   {
     "variables": {
-      "after": null,
+      "range": null,
       "first": true
     },
     "data": {
-      "customersCount": {
+      "count": {
         "count": 6,
         "precision": "EXACT"
       },
-      "customers": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/Customer/501",
+            "firstName": "Jana",
+            "lastName": "Nováková",
             "locale": "cs",
+            "defaultPhoneNumber": {
+              "phoneNumber": "+420601000001"
+            },
             "defaultEmailAddress": {
               "emailAddress": "jana@example.com",
               "marketingState": "SUBSCRIBED",
@@ -23,7 +28,10 @@
           },
           {
             "id": "gid://shopify/Customer/502",
+            "firstName": "Petr",
+            "lastName": null,
             "locale": "cs",
+            "defaultPhoneNumber": null,
             "defaultEmailAddress": {
               "emailAddress": "petr@example.com",
               "marketingState": "UNSUBSCRIBED",
@@ -33,7 +41,10 @@
           },
           {
             "id": "gid://shopify/Customer/503",
+            "firstName": "Eva",
+            "lastName": "Malá",
             "locale": "en",
+            "defaultPhoneNumber": null,
             "defaultEmailAddress": {
               "emailAddress": "eva@example.com",
               "marketingState": "NOT_SUBSCRIBED",
@@ -43,7 +54,10 @@
           },
           {
             "id": "gid://shopify/Customer/504",
+            "firstName": null,
+            "lastName": null,
             "locale": "cs",
+            "defaultPhoneNumber": null,
             "defaultEmailAddress": {
               "emailAddress": "tom@example.com",
               "marketingState": "PENDING",
@@ -53,12 +67,20 @@
           },
           {
             "id": "gid://shopify/Customer/505",
+            "firstName": "Karel",
+            "lastName": "Bezmailu",
             "locale": "cs",
+            "defaultPhoneNumber": {
+              "phoneNumber": "+420601000005"
+            },
             "defaultEmailAddress": null
           },
           {
             "id": "gid://shopify/Customer/506",
+            "firstName": "Ida",
+            "lastName": "Stará",
             "locale": "cs",
+            "defaultPhoneNumber": null,
             "defaultEmailAddress": {
               "emailAddress": "ida@example.com",
               "marketingState": "SUBSCRIBED",
@@ -68,8 +90,7 @@
           }
         ],
         "pageInfo": {
-          "hasNextPage": false,
-          "endCursor": "NQ"
+          "hasNextPage": false
         }
       }
     }

@@ -11,7 +11,7 @@ const operations = readdirSync(QUERIES).map((f) => f.replace(".graphql", ""));
 const text = (name: string) => readFileSync(new URL(`${name}.graphql`, QUERIES), "utf8");
 
 interface Said {
-  data: Record<string, { nodes?: { id: string }[]; pageInfo?: { endCursor: string } }> | null;
+  data: Record<string, { nodes?: { id: string }[] }> | null;
   errors?: { message: string; extensions: { code: string } }[];
   extensions: {
     cost: {
@@ -47,7 +47,7 @@ beforeEach(async () => {
   await app.request("/shopify/juniper/state", { method: "DELETE" });
 });
 
-const START = { after: null, first: true };
+const START = { range: null, first: true };
 const ids = (list: { id: string }[]) => list.map((e) => e.id);
 const cursor = (n: number) => Buffer.from(String(n)).toString("base64url");
 const variants = ENTITIES.products.flatMap((p) => p.variants as { id: string }[]);
@@ -69,10 +69,10 @@ const CASES: Record<string, object[]> = {
   Marketing: [START],
   Orders: [START],
   OrderLines: [{ id: "gid://shopify/Order/7004", after: cursor(7) }],
-  Pages: [START],
-  Articles: [{ after: null }],
+  Pages: [{ range: null }],
+  Articles: [{ range: null }],
   Menus: [{}],
-  Discounts: [START, { after: cursor(9), first: false }],
+  Discounts: [START, { range: "id:>=821", first: false }],
   Redirects: [START],
   Translations: [
     english(ENTITIES.collections),
@@ -103,19 +103,17 @@ test("no query costs more than Shopify allows for one", () => {
   for (const [name, cost] of Object.entries(costs)) expect(cost, name).toBeLessThanOrEqual(1000);
 });
 
-test("pages follow each other until the last product", async () => {
+test("ranges of ids follow each other until the last product", async () => {
   await state({ products: 1000, maximum: 1_000_000 });
   const seen = new Set<string>();
-  let after: string | null = null;
+  let range: string | null = null;
   do {
-    const { data } = await said("Products", { after, first: false });
-    const page = data?.products as {
-      nodes: { id: string }[];
-      pageInfo: { hasNextPage: boolean; endCursor: string };
-    };
+    const { data } = await said("Products", { range, first: false });
+    const page = data?.page as { nodes: { id: string }[]; pageInfo: { hasNextPage: boolean } };
     for (const p of page.nodes) seen.add(p.id);
-    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
-  } while (after);
+    const last = Number(page.nodes.at(-1)?.id.split("/").at(-1));
+    range = page.pageInfo.hasNextPage ? `id:>=${last + 1}` : null;
+  } while (range);
   expect(seen.size).toBe(1000 + ENTITIES.products.length);
 });
 
@@ -160,7 +158,7 @@ test("a missing scope and refused customer data are errors in a 200 answer", asy
 test("orders older than 60 days need their own scope", async () => {
   await state({ scopes: SCOPES.filter((s) => s !== "read_all_orders") });
   const { data } = await said("Orders", START);
-  expect(data?.orders?.nodes?.[0]).toMatchObject({ name: "#1003" });
+  expect(data?.page?.nodes?.[0]).toMatchObject({ name: "#1003" });
 });
 
 test("an empty bucket throttles and fills again", async () => {

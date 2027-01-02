@@ -9,7 +9,7 @@
       "locale": "en"
     },
     "data": {
-      "translatableResourcesByIds": {
+      "page": {
         "nodes": [
           {
             "resourceId": "gid://shopify/Collection/601",
@@ -49,7 +49,7 @@
       "locale": "en"
     },
     "data": {
-      "translatableResourcesByIds": {
+      "page": {
         "nodes": [
           {
             "resourceId": "gid://shopify/Product/101",
@@ -106,7 +106,7 @@
       "locale": "en"
     },
     "data": {
-      "translatableResourcesByIds": {
+      "page": {
         "nodes": [
           {
             "resourceId": "gid://shopify/Page/710",
@@ -141,7 +141,7 @@
       "locale": "en"
     },
     "data": {
-      "translatableResourcesByIds": {
+      "page": {
         "nodes": [
           {
             "resourceId": "gid://shopify/Article/710",

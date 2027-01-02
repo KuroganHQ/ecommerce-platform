@@ -1,12 +1,17 @@
-query Marketing($after: String, $first: Boolean!) {
-  customersCount(limit: null) @include(if: $first) {
+query Marketing($range: String, $first: Boolean!) {
+  count: customersCount(limit: null) @include(if: $first) {
     count
     precision
   }
-  customers(first: 250, after: $after, sortKey: ID) {
+  page: customers(first: 250, query: $range, sortKey: ID) {
     nodes {
       id
+      firstName
+      lastName
       locale
+      defaultPhoneNumber {
+        phoneNumber
+      }
       defaultEmailAddress {
         emailAddress
         marketingState
@@ -16,7 +21,6 @@ query Marketing($after: String, $first: Boolean!) {
     }
     pageInfo {
       hasNextPage
-      endCursor
     }
   }
 }

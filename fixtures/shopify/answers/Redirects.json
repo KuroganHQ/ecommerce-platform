@@ -1,15 +1,15 @@
 [
   {
     "variables": {
-      "after": null,
+      "range": null,
       "first": true
     },
     "data": {
-      "urlRedirectsCount": {
+      "count": {
         "count": 3,
         "precision": "EXACT"
       },
-      "urlRedirects": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/UrlRedirect/714",
@@ -28,8 +28,7 @@
           }
         ],
         "pageInfo": {
-          "hasNextPage": false,
-          "endCursor": "Mg"
+          "hasNextPage": false
         }
       }
     }

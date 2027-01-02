@@ -1,9 +1,9 @@
-query Redirects($after: String, $first: Boolean!) {
-  urlRedirectsCount(limit: null) @include(if: $first) {
+query Redirects($range: String, $first: Boolean!) {
+  count: urlRedirectsCount(limit: null) @include(if: $first) {
     count
     precision
   }
-  urlRedirects(first: 250, after: $after, sortKey: ID) {
+  page: urlRedirects(first: 250, query: $range, sortKey: ID) {
     nodes {
       id
       path
@@ -11,7 +11,6 @@ query Redirects($after: String, $first: Boolean!) {
     }
     pageInfo {
       hasNextPage
-      endCursor
     }
   }
 }

@@ -1,15 +1,10 @@
 [
   {
     "variables": {
-      "after": null,
-      "first": true
+      "range": null
     },
     "data": {
-      "pagesCount": {
-        "count": 3,
-        "precision": "EXACT"
-      },
-      "pages": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/Page/710",
@@ -42,8 +37,7 @@
           }
         ],
         "pageInfo": {
-          "hasNextPage": false,
-          "endCursor": "Mg"
+          "hasNextPage": false
         }
       }
     }

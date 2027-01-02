@@ -2,7 +2,7 @@
   {
     "variables": {},
     "data": {
-      "menus": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/Menu/901",

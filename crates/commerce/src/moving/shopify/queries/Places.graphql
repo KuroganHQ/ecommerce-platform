@@ -1,5 +1,5 @@
 query Places {
-  locations(first: 250) {
+  page: locations(first: 250) {
     nodes {
       id
       name

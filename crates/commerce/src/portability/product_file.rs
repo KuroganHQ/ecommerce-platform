@@ -191,7 +191,7 @@ pub(crate) fn guard(v: &str) -> String {
     }
 }
 
-pub(super) fn unguard(v: &str) -> &str {
+pub(crate) fn unguard(v: &str) -> &str {
     match v.strip_prefix('\'') {
         Some(rest) if rewritten(rest) => rest,
         _ => v,
@@ -217,7 +217,7 @@ pub struct Picture {
     pub sku: Option<Arc<str>>,
 }
 
-pub(super) fn picture_url(v: &str) -> Result<String, Problem> {
+pub(crate) fn picture_url(v: &str) -> Result<String, Problem> {
     let valid = v.len() <= MAX_URL
         && reqwest::Url::parse(v).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
     if valid {

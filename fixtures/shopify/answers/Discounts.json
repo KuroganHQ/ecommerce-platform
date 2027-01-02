@@ -1,15 +1,15 @@
 [
   {
     "variables": {
-      "after": null,
+      "range": null,
       "first": true
     },
     "data": {
-      "discountNodesCount": {
+      "count": {
         "count": 13,
         "precision": "EXACT"
       },
-      "discountNodes": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/DiscountCodeNode/811",
@@ -448,19 +448,18 @@
           }
         ],
         "pageInfo": {
-          "hasNextPage": true,
-          "endCursor": "OQ"
+          "hasNextPage": true
         }
       }
     }
   },
   {
     "variables": {
-      "after": "OQ",
+      "range": "id:>=821",
       "first": false
     },
     "data": {
-      "discountNodes": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/DiscountCodeNode/821",
@@ -520,8 +519,7 @@
           }
         ],
         "pageInfo": {
-          "hasNextPage": false,
-          "endCursor": "MTI"
+          "hasNextPage": false
         }
       }
     }

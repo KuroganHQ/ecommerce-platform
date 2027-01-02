@@ -1,5 +1,5 @@
 query Menus {
-  menus(first: 100) {
+  page: menus(first: 100) {
     nodes {
       id
       handle

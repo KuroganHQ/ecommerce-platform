@@ -1,9 +1,5 @@
-query Pages($after: String, $first: Boolean!) {
-  pagesCount(limit: null) @include(if: $first) {
-    count
-    precision
-  }
-  pages(first: 50, after: $after, sortKey: ID) {
+query Pages($range: String) {
+  page: pages(first: 50, query: $range, sortKey: ID) {
     nodes {
       id
       handle
@@ -19,7 +15,6 @@ query Pages($after: String, $first: Boolean!) {
     }
     pageInfo {
       hasNextPage
-      endCursor
     }
   }
 }

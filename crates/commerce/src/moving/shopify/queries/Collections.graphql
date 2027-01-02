@@ -1,9 +1,9 @@
-query Collections($after: String, $first: Boolean!) {
-  collectionsCount(limit: null) @include(if: $first) {
+query Collections($range: String, $first: Boolean!) {
+  count: collectionsCount(limit: null) @include(if: $first) {
     count
     precision
   }
-  collections(first: 50, after: $after, sortKey: ID) {
+  page: collections(first: 50, query: $range, sortKey: ID) {
     nodes {
       id
       handle
@@ -26,7 +26,6 @@ query Collections($after: String, $first: Boolean!) {
     }
     pageInfo {
       hasNextPage
-      endCursor
     }
   }
 }

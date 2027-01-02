@@ -1,9 +1,9 @@
-query Discounts($after: String, $first: Boolean!) {
-  discountNodesCount(limit: null) @include(if: $first) {
+query Discounts($range: String, $first: Boolean!) {
+  count: discountNodesCount(limit: null) @include(if: $first) {
     count
     precision
   }
-  discountNodes(first: 10, after: $after, sortKey: ID) {
+  page: discountNodes(first: 10, query: $range, sortKey: ID) {
     nodes {
       id
       discount {
@@ -100,7 +100,6 @@ query Discounts($after: String, $first: Boolean!) {
     }
     pageInfo {
       hasNextPage
-      endCursor
     }
   }
 }

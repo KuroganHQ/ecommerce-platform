@@ -1,5 +1,5 @@
-query Articles($after: String) {
-  articles(first: 50, after: $after, sortKey: ID) {
+query Articles($range: String) {
+  page: articles(first: 50, query: $range, sortKey: ID) {
     nodes {
       id
       handle
@@ -23,7 +23,6 @@ query Articles($after: String) {
     }
     pageInfo {
       hasNextPage
-      endCursor
     }
   }
 }

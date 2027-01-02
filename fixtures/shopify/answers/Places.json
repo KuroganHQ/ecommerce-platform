@@ -2,7 +2,7 @@
   {
     "variables": {},
     "data": {
-      "locations": {
+      "page": {
         "nodes": [
           {
             "id": "gid://shopify/Location/401",
