@@ -298,6 +298,7 @@ export const NOTES = {
   coupon_condition: "hand",
   downloadable: "hand",
   shortcode: "hand",
+  pages_public_only: "hand",
   menu_place_guessed: "hand",
   gone_there: "hand",
   erased_here: "stays",

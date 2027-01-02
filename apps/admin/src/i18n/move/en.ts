@@ -172,7 +172,8 @@ export const move = {
     handle: "Product address",
   },
   error: {
-    key_refused: "The old shop refused the key. It may be mistyped, expired or revoked.",
+    key_refused:
+      "The old shop refused the key. Check that you copied all of it, that nobody revoked it and that it may read (permission Read).",
     shop_blocks_us: "The old shop does not let us in. Its protection may block us.",
     unexpected: "Something went wrong on our side. Going on usually helps.",
     nothing_to_read: "There is nothing to read. Give us at least one file, or the key.",
@@ -340,6 +341,8 @@ export const move = {
     menu_not_there: "We found no menu that WordPress gives out. Put yours together here.",
     any_value:
       "Products with a variant for any value, such as any size. We made one variant for each.",
+    pages_public_only:
+      "The WordPress login may not edit pages, so only the published ones come and no drafts. Use a login with the Administrator role to bring the rest.",
     page_as_draft: "Private pages and pages behind a password arrive as drafts.",
     automatic_discount: "Discounts that apply without a code. Set them up again here.",
     category_rules_lost:

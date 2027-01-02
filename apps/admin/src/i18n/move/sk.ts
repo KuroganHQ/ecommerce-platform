@@ -176,7 +176,8 @@ export const move: Shape<typeof en> = {
     handle: "Adresa produktu",
   },
   error: {
-    key_refused: "Starý obchod kľúč odmietol. Možno je v ňom preklep, vypršal alebo bol zrušený.",
+    key_refused:
+      "Starý obchod kľúč odmietol. Skontrolujte, že ste ho skopírovali celý, nikto ho nezrušil a smie čítať (oprávnenie Čítať).",
     shop_blocks_us: "Starý obchod nás nepustí dovnútra. Možno nás blokuje jeho ochrana.",
     unexpected: "Niečo sa pokazilo u nás. Väčšinou pomôže pokračovať.",
     nothing_to_read: "Nie je čo čítať. Dajte nám aspoň jeden súbor, alebo kľúč.",
@@ -350,6 +351,8 @@ export const move: Shape<typeof en> = {
     menu_not_there: "Nenašli sme menu, ktoré by WordPress vydal. Poskladajte si ho tu.",
     any_value:
       "Produkty s variantom pre akúkoľvek hodnotu, napríklad veľkosť. Urobili sme variant pre každú z nich.",
+    pages_public_only:
+      "Prihlásenie do WordPressu nesmie upravovať stránky, preto prídu len zverejnené a žiadne koncepty. Zvyšok prinesie prihlásenie s rolou Administrátor.",
     page_as_draft: "Súkromné stránky a stránky na heslo prídu ako koncepty.",
     automatic_discount: "Zľavy, ktoré platia bez kódu. Nastavte ich tu znova.",
     category_rules_lost:

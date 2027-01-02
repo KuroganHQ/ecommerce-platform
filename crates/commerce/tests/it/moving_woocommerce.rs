@@ -9,16 +9,19 @@ use axum::{Json, Router};
 use chrono::{TimeDelta, Utc};
 use commerce::moving::decimal::Decimal;
 use commerce::moving::html::OldShop;
-use commerce::moving::reader::{Batch, Cursor, Part, ReadError, Reader};
+use commerce::moving::reader::{Batch, Cursor, Part, Platform, ReadError, Reader};
 use commerce::moving::record::{
     At, Benefit, Category, CategoryRef, Coupon, Customer, Data, Menu, Note, Order, Page, PageKind,
     Place, Product, Record, Review, Target, Tracking, Variant, Vat, Visibility,
 };
-use commerce::moving::source::Defaults;
+use commerce::moving::run::{self, NewMove, Parts, Worker};
+use commerce::moving::source::{Defaults, Way};
 use commerce::moving::tabular::{Columns, MoveFile, inspect};
 use commerce::moving::woocommerce::{Connection, FILES, Files};
 use object_store::ObjectStoreExt;
 use object_store::path::Path;
+use platform::crypto::SecretBox;
+use platform::db::tenant_tx;
 use platform::http::SafeClient;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -48,6 +51,11 @@ struct State {
     by_query: bool,
     only_at: Option<String>,
     meanwhile: Vec<fn(&mut Vec<Value>)>,
+    /// Lists ask to wait from this offset on.
+    busy_from: Option<usize>,
+    /// The login may read what everybody reads and nothing more.
+    only_reader: bool,
+    hosts: Vec<String>,
     asked: Vec<String>,
 }
 
@@ -106,6 +114,7 @@ impl Old {
             shop: OldShop::parse(&self.address).unwrap(),
             access,
             defaults: defaults(now),
+            public_pages_only: Default::default(),
         }
     }
 
@@ -155,6 +164,8 @@ fn web_page(status: u16) -> Response {
 
 fn answer(state: &mut State, uri: &Uri, headers: &HeaderMap) -> Response {
     state.asked.push(uri.to_string());
+    let host = headers.get(header::HOST).unwrap().to_str().unwrap();
+    state.hosts.push(host.to_owned());
     let url = reqwest::Url::parse(&format!("http://x{uri}")).unwrap();
     let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
     let route = match (state.by_query, query.get("rest_route")) {
@@ -218,13 +229,23 @@ fn answer(state: &mut State, uri: &Uri, headers: &HeaderMap) -> Response {
     if query.get("orderby").is_some_and(|by| by == "id") {
         found.sort_by_key(|v| v["id"].as_u64());
     }
-    if !signed_in {
+    if query.get("context").is_none_or(|c| c != "edit") {
         for v in found
             .iter_mut()
             .filter(|v| v["content"]["protected"] == true)
         {
             v["content"]["rendered"] = json!("");
         }
+    }
+    if state.only_reader && signed_in && query.get("context").is_some_and(|c| c == "edit") {
+        return refuse(400, "rest_invalid_param");
+    }
+    if state
+        .busy_from
+        .is_some_and(|from| number("offset").is_some_and(|o| o >= from))
+    {
+        let wait = [("retry-after", "600")];
+        return (StatusCode::TOO_MANY_REQUESTS, wait, "").into_response();
     }
     let size = number("per_page").unwrap_or(10);
     let from = number("offset").unwrap_or_else(|| (number("page").unwrap_or(1) - 1) * size);
@@ -448,6 +469,26 @@ async fn a_price_says_which_vat_rate_belongs_to_it() {
 }
 
 #[tokio::test]
+async fn a_variation_of_the_standard_class_does_not_take_the_class_of_its_product() {
+    let old = Old::start().await;
+    old.change("/wc/v3/products", |all| {
+        let shirt = all.iter_mut().find(|p| p["id"] == 101).unwrap();
+        shirt["tax_class"] = json!("snizena-sazba");
+    });
+    let rates = async |class: Value| {
+        old.change("/wc/v3/products/101/variations", |all| {
+            all.iter_mut().for_each(|v| v["tax_class"] = class.clone());
+        });
+        let (records, _) = read_all(&old.connect(), Part::Products).await.unwrap();
+        product(&records, "101").variants[0].prices[0].vat
+    };
+    assert_eq!(rates(json!("")).await, Vat::Excluded(Some(dec("21"))));
+    for inherits in [json!("parent"), Value::Null] {
+        assert_eq!(rates(inherits).await, Vat::Excluded(Some(dec("12"))));
+    }
+}
+
+#[tokio::test]
 async fn products_that_are_not_public_stay_hidden_and_keep_no_old_address() {
     let old = Old::start().await;
     let (records, _) = read_all(&old.connect(), Part::Products).await.unwrap();
@@ -648,13 +689,11 @@ async fn only_coupons_whose_whole_rule_is_known_are_taken() {
     );
     assert_eq!(ten.uses_left, Some(97));
     assert_eq!(ten.ends_at, Some("2027-08-31T22:00:00Z".parse().unwrap()));
-    assert_eq!(
-        data!(by_id(&records, "781"), Coupon).benefit,
-        Benefit::FreeShipping
-    );
+    assert_eq!(records.len(), 1);
     assert_eq!(
         notes(&skipped),
         [
+            ("coupon_condition", "doprava"),
             ("coupon_condition", "sto"),
             ("coupon_condition", "trika"),
             ("coupon_over", "loni"),
@@ -755,6 +794,19 @@ async fn a_login_adds_drafts_that_are_never_published() {
         let found = by_id(&records, id).notes.first().map(|n| n.code.as_str());
         assert_eq!(found, code, "{id}");
     }
+}
+
+#[tokio::test]
+async fn a_login_that_may_not_edit_still_brings_what_everybody_reads() {
+    let old = Old::start().await;
+    old.state.lock().unwrap().only_reader = true;
+    let shop = old.connect_with(KEY, Some(LOGIN));
+    let (records, _) = read_all(&shop, Part::Pages).await.unwrap();
+    let ids: Vec<&str> = records.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["721", "733", "723"]);
+    let told = |r: &&Record| r.notes.iter().any(|n| n.code == "pages_public_only");
+    assert_eq!(records.iter().filter(told).count(), 1);
+    assert!(!shop.sees_all(Part::Pages), "its drafts are not gone");
 }
 
 #[tokio::test]
@@ -930,6 +982,93 @@ async fn another_spelling_of_the_address_is_followed_and_another_shop_is_not() {
 }
 
 #[tokio::test]
+async fn the_key_goes_to_the_host_that_was_typed() {
+    let old = Old::start().await;
+    let typed = format!("www.{}", &old.address["http://".len()..]);
+    let mut shop = old.connect();
+    shop.fetch = SafeClient::new(["localhost".to_owned(), "www.localhost".to_owned()]).unwrap();
+    shop.shop = OldShop::parse(&typed).unwrap();
+    read_all(&shop, Part::Orders).await.unwrap();
+    let hosts = std::mem::take(&mut old.state.lock().unwrap().hosts);
+    assert!(hosts.iter().all(|host| *host == typed), "{hosts:?}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_wait_asked_for_in_the_middle_of_a_turn_is_kept(owner: sqlx::PgPool) {
+    let old = Old::start().await;
+    old.change("/wc/v3/products", |all| {
+        let one = all.iter().find(|p| p["id"] == 131).unwrap().clone();
+        *all = (1..=50)
+            .map(|id| json!({"id": id, "sku": format!("T{id}")}))
+            .collect();
+        for p in all.iter_mut() {
+            let own = p.as_object().unwrap().clone();
+            *p = one.clone();
+            p.as_object_mut().unwrap().extend(own);
+        }
+    });
+    old.state.lock().unwrap().busy_from = Some(15);
+    let db = testkit::runtime_pool(&owner, 4).await;
+    let shop = testkit::storefront::shop(&db, "novy").await;
+    let worker = Worker {
+        storage: testkit::memory_storage(),
+        fetch: SafeClient::new(["localhost".to_owned()]).unwrap(),
+        secrets: Some(SecretBox::new(&[7; 32])),
+    };
+    let tx = async || tenant_tx(&db, shop.tenant).await.unwrap();
+    let mut t = tx().await;
+    let input = NewMove {
+        platform: Platform::Woocommerce,
+        way: Way::Connection,
+        address: old.address.clone(),
+        market_id: shop.cz,
+    };
+    let id = run::create(&mut t, "owner", &input).await.unwrap().id;
+    let access = run::Access {
+        values: old.connect().access,
+    };
+    let (secrets, fetch) = (worker.secrets.as_ref().unwrap(), &worker.fetch);
+    run::set_access(&mut t, secrets, fetch, "owner", id, &access)
+        .await
+        .unwrap();
+    let parts = Parts {
+        parts: Some(vec![Part::Products]),
+    };
+    run::read(&mut t, "owner", id, &parts).await.unwrap();
+    t.commit().await.unwrap();
+    let turn = async || -> i32 {
+        sqlx::query_scalar("SELECT turn FROM shop_moves WHERE id = $1")
+            .bind(id)
+            .fetch_one(&mut *tx().await)
+            .await
+            .unwrap()
+    };
+    let step = async || {
+        run::step(&db, &worker, shop.tenant, id, turn().await)
+            .await
+            .unwrap();
+        run::get(&mut tx().await, id).await.unwrap()
+    };
+    let m = step().await;
+    assert_eq!(m.report.get(Part::Products).unwrap().read, 20);
+    let asked = (m.waiting_until.expect("the wait is shown") - Utc::now()).num_seconds();
+    assert!((590..=600).contains(&asked), "{asked}");
+    let next: bool = sqlx::query_scalar(
+        "SELECT bool_and(run_at > now() + interval '9 minutes') FROM queue.jobs
+         WHERE kind = 'moving.step' AND (payload->>'turn')::int = $1",
+    )
+    .bind(turn().await)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert!(next, "the next turn waits too");
+    old.state.lock().unwrap().busy_from = None;
+    let m = step().await;
+    assert_eq!((m.status, m.waiting_until), (run::MoveStatus::Ready, None));
+    assert_eq!(m.report.get(Part::Products).unwrap().read, 50);
+}
+
+#[tokio::test]
 async fn an_address_without_a_shop_says_so() {
     let old = Old::start().await;
     old.state.lock().unwrap().routes.clear();
@@ -963,7 +1102,7 @@ async fn one_job_connects_once_and_reads_on() {
     assert!((300..400).contains(&first.records.len()));
     let asked = old.asked();
     let settings = |uri: &&String| uri.contains("/settings/general");
-    assert_eq!(asked.iter().filter(settings).count(), 2, "asked and read");
+    assert_eq!(asked.iter().filter(settings).count(), 1);
     let rest = shop.read(&cursor(first.next)).await.unwrap();
     assert_eq!(first.records.len() + rest.records.len(), 400);
 }
@@ -1002,7 +1141,8 @@ async fn open(
 #[tokio::test]
 async fn the_product_file_gives_what_the_key_would() {
     let export = open(Some(PRODUCTS), Some(CONTENT), &[]).await.unwrap();
-    assert_eq!(export.parts(), [Part::Products, Part::Pages, Part::Menus]);
+    let parts = [Part::Categories, Part::Products, Part::Pages, Part::Menus];
+    assert_eq!(export.parts(), parts);
     let (records, skipped) = read_all(&export, Part::Products).await.unwrap();
     assert_eq!(
         notes(&skipped),
@@ -1169,6 +1309,17 @@ async fn the_wordpress_file_gives_pages_posts_and_menus() {
     assert!(image.url.ends_with("/hrnek.jpg"));
     assert_eq!(image.alt.as_deref(), Some("Hrnek na stole"));
     assert_eq!(notes(&records[0].notes), [("shortcode", "Péče & rady")]);
+
+    let (categories, _) = read_all(&export, Part::Categories).await.unwrap();
+    let found: Vec<(&str, Option<&str>)> = categories
+        .iter()
+        .map(|r| (r.id.as_str(), data!(r, Category).parent.as_deref()))
+        .collect();
+    assert_eq!(
+        found,
+        [("20", None), ("21", Some("20"))],
+        "the menu knows them by these ids"
+    );
 
     let (records, _) = read_all(&export, Part::Menus).await.unwrap();
     assert_eq!(records.len(), 1, "the other menu has nothing in it");

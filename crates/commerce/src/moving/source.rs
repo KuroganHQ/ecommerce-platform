@@ -187,6 +187,7 @@ pub fn open(o: Opening) -> Result<Source, ReadError> {
                 shop: o.shop,
                 access: o.access,
                 defaults: o.defaults,
+                public_pages_only: Default::default(),
             }))
         }
         (Platform::Woocommerce, Way::Files) => Ok(Source::WooCommerceFiles(woocommerce::Files {

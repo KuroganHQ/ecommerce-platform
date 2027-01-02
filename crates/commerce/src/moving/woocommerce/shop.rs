@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use platform::http::SafeClient;
@@ -37,6 +39,8 @@ pub const OPTIONAL_KEYS: &[&str] = &[USER, PASSWORD];
 const USER: &str = "wordpress_user";
 const PASSWORD: &str = "wordpress_password";
 const ENOUGH: usize = 300;
+/// Before a cursor of pages: the login turned out not to open more than the public ones.
+const PUBLIC: &str = "public:";
 const TURN: Duration = Duration::from_secs(8);
 
 pub struct Connection {
@@ -44,6 +48,8 @@ pub struct Connection {
     pub shop: OldShop,
     pub access: BTreeMap<String, String>,
     pub defaults: Defaults,
+    /// The login may not edit pages: what it cannot see is not gone.
+    pub public_pages_only: Arc<AtomicBool>,
 }
 
 impl Connection {
@@ -71,7 +77,8 @@ impl Reader for Connection {
 
     /// Drafts and private pages come only with the login.
     fn sees_all(&self, part: Part) -> bool {
-        part != Part::Pages || self.login().is_some()
+        let public_only = self.public_pages_only.load(Ordering::Relaxed);
+        part != Part::Pages || (self.login().is_some() && !public_only)
     }
 
     async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
@@ -86,8 +93,13 @@ impl Reader for Connection {
                 part: cursor.part,
                 after: Some(after),
             };
-            let Ok(more) = shop.read(&on).await else {
-                break;
+            let more = match shop.read(&on).await {
+                Ok(more) => more,
+                Err(ReadError::RetryAt(at)) => {
+                    all.wait_until = Some(at);
+                    break;
+                }
+                Err(_) => break,
             };
             all.records.extend(more.records);
             all.skipped.extend(more.skipped);
@@ -100,6 +112,7 @@ impl Reader for Connection {
 
 struct Shop {
     site: Site,
+    public_pages_only: Arc<AtomicBool>,
     locale: String,
     now: At,
     settings: Settings,
@@ -116,7 +129,7 @@ struct Settings {
 }
 
 impl Settings {
-    async fn read(site: &Site) -> Result<Self, ReadError> {
+    async fn read(site: &Site, general: &[Value]) -> Result<Self, ReadError> {
         let group = async |name: &str| {
             let route = format!("/wc/v3/settings/{name}");
             let (options, _) = site.rows(Api::Shop, &route, "", SETTINGS).await?;
@@ -126,17 +139,16 @@ impl Settings {
             let option = group.iter().find(|o| text(o, "id").as_deref() == Some(key));
             option.and_then(|o| text(o, "value"))
         };
-        let general = group("general").await?;
         let products = group("products").await?;
         let advanced = group("advanced").await?;
-        let taxed = value(&general, "woocommerce_calc_taxes").as_deref() == Some("yes");
+        let taxed = value(general, "woocommerce_calc_taxes").as_deref() == Some("yes");
         let (tax, rates) = if taxed {
             let rates = site.every(Api::Shop, "/wc/v3/taxes", "", "taxes").await?;
             (group("tax").await?, rates)
         } else {
             (Vec::new(), Vec::new())
         };
-        let country = value(&general, "woocommerce_default_country").unwrap_or_default();
+        let country = value(general, "woocommerce_default_country").unwrap_or_default();
         let unit = value(&products, "woocommerce_weight_unit").unwrap_or_else(|| "kg".into());
         let own_pages = [
             (&products, "woocommerce_shop_page_id"),
@@ -145,7 +157,7 @@ impl Settings {
             (&advanced, "woocommerce_myaccount_page_id"),
         ];
         Ok(Self {
-            currency: value(&general, "woocommerce_currency")
+            currency: value(general, "woocommerce_currency")
                 .ok_or_else(|| ReadError::Invalid(note("answer_unclear", SETTINGS)))?,
             taxed,
             with_vat: value(&tax, "woocommerce_prices_include_tax").as_deref() == Some("yes"),
@@ -194,10 +206,11 @@ impl Shop {
     async fn connect(c: &Connection) -> Result<Self, ReadError> {
         let key = |name: &str| c.access.get(name).map_or("", String::as_str);
         let key = (key(KEYS[0]), key(KEYS[1]));
-        let site = Site::open(&c.fetch, &c.shop, key, c.login()).await?;
+        let (site, general) = Site::open(&c.fetch, &c.shop, key, c.login()).await?;
         Ok(Self {
-            settings: Settings::read(&site).await?,
+            settings: Settings::read(&site, &general).await?,
             site,
+            public_pages_only: c.public_pages_only.clone(),
             locale: c.defaults.locale.clone(),
             now: c.defaults.now,
         })
@@ -218,50 +231,14 @@ impl Shop {
                 .filter_map(|c| Some((id(c, "id")?, text(c, "link")?)))
                 .collect(),
         };
-        let total = all.len();
+        let records = categories(&all, &addresses, &self.locale);
+        let total = records.len();
         let done: usize = after.and_then(|a| a.parse().ok()).unwrap_or(0);
-        let records = parents_first(&all)
-            .into_iter()
-            .skip(done)
-            .take(MAX_RECORDS)
-            .filter_map(|(v, parent)| self.category(v, parent, &addresses))
-            .collect();
         Ok(Batch {
-            records,
-            skipped: Vec::new(),
+            records: records.into_iter().skip(done).take(MAX_RECORDS).collect(),
             total: Some(total as u64),
             next: (done + MAX_RECORDS < total).then(|| (done + MAX_RECORDS).to_string()),
-        })
-    }
-
-    fn category(
-        &self,
-        v: &Value,
-        parent: Option<SourceId>,
-        addresses: &HashMap<SourceId, String>,
-    ) -> Option<Record> {
-        let source = id(v, "id")?;
-        let mut words = super::text(&self.locale, &text(v, "name")?, text(v, "slug"));
-        words.html = text(v, "description");
-        let address = addresses.get(&source).cloned();
-        let name = words.title.as_deref().unwrap_or_default();
-        let unknown = address
-            .is_none()
-            .then(|| note("category_address_unknown", name));
-        Some(Record {
-            notes: unknown.into_iter().collect(),
-            old_urls: address.into_iter().collect(),
-            data: Data::Category(Category {
-                parent,
-                image: v.get("image").and_then(picture),
-                position: v
-                    .get("menu_order")
-                    .and_then(Value::as_i64)
-                    .and_then(|n| i32::try_from(n).ok()),
-                visibility: Visibility::Public,
-                texts: vec![words],
-            }),
-            id: source,
+            ..Batch::default()
         })
     }
 
@@ -338,19 +315,37 @@ impl Shop {
     }
 
     async fn pages(&self, after: Option<&str>) -> Result<Batch, ReadError> {
+        let public_only = after.is_some_and(|a| a.starts_with(PUBLIC));
+        let after = after.map(|a| a.strip_prefix(PUBLIC).unwrap_or(a));
         let (kind, after) = match after.and_then(|a| a.split_once('/')) {
             Some((kind, after)) => (kind, Some(after).filter(|a| !a.is_empty())),
             None => ("pages", None),
         };
         let fields = "_fields=id,slug,link,status,date_gmt,title,content,excerpt,featured_media";
-        let query = if self.site.signed_in {
-            format!("{fields},password&context=edit&status=publish,future,draft,pending,private")
-        } else {
-            fields.to_owned()
-        };
         let route = format!("/wp/v2/{kind}");
-        let list = (route.as_str(), query.as_str(), kind);
-        let window = self.site.window(Api::Content, list, OTHERS, after).await?;
+        let all =
+            format!("{fields},password&context=edit&status=publish,future,draft,pending,private");
+        let window = async |query: &str| {
+            let list = (route.as_str(), query, kind);
+            self.site.window(Api::Content, list, OTHERS, after).await
+        };
+        let window_of_all = if self.site.signed_in && !public_only {
+            match window(&all).await {
+                Err(ReadError::Invalid(why)) if why.code == "login_without_right" => None,
+                found => Some(found?),
+            }
+        } else {
+            None
+        };
+        let turned_public = self.site.signed_in && !public_only && window_of_all.is_none();
+        let public_only = public_only || turned_public;
+        if public_only {
+            self.public_pages_only.store(true, Ordering::Relaxed);
+        }
+        let window = match window_of_all {
+            Some(window) => window,
+            None => window(fields).await?,
+        };
         let images = self.images(&window.items).await?;
         let read = window.items.iter().map(|v| {
             let article = Article {
@@ -374,10 +369,18 @@ impl Shop {
             article.record(self.site.address(), &self.settings.own_pages, &self.locale)
         });
         let mut batch = batch(read.collect(), &window);
+        if turned_public {
+            let told = note("pages_public_only", "");
+            match batch.records.first_mut() {
+                Some(first) => first.notes.push(told),
+                None => batch.skipped.push(told),
+            }
+        }
         batch.total = None;
+        let mark = if public_only { PUBLIC } else { "" };
         batch.next = match (batch.next, kind) {
-            (Some(next), _) => Some(format!("{kind}/{next}")),
-            (None, "pages") => Some("posts/".into()),
+            (Some(next), _) => Some(format!("{mark}{kind}/{next}")),
+            (None, "pages") => Some(format!("{mark}posts/")),
             _ => None,
         };
         Ok(batch)
@@ -478,6 +481,49 @@ fn batch(read: Vec<Result<Record, Note>>, window: &Window) -> Batch {
         }
     }
     batch
+}
+
+/// Parents first; `all` in the shape of the API.
+pub(super) fn categories(
+    all: &[Value],
+    addresses: &HashMap<SourceId, String>,
+    locale: &str,
+) -> Vec<Record> {
+    parents_first(all)
+        .into_iter()
+        .filter_map(|(v, parent)| category(v, parent, addresses, locale))
+        .collect()
+}
+
+fn category(
+    v: &Value,
+    parent: Option<SourceId>,
+    addresses: &HashMap<SourceId, String>,
+    locale: &str,
+) -> Option<Record> {
+    let source = id(v, "id")?;
+    let mut words = super::text(locale, &text(v, "name")?, text(v, "slug"));
+    words.html = text(v, "description");
+    let address = addresses.get(&source).cloned();
+    let name = words.title.as_deref().unwrap_or_default();
+    let unknown = address
+        .is_none()
+        .then(|| note("category_address_unknown", name));
+    Some(Record {
+        notes: unknown.into_iter().collect(),
+        old_urls: address.into_iter().collect(),
+        data: Data::Category(Category {
+            parent,
+            image: v.get("image").and_then(picture),
+            position: v
+                .get("menu_order")
+                .and_then(Value::as_i64)
+                .and_then(|n| i32::try_from(n).ok()),
+            visibility: Visibility::Public,
+            texts: vec![words],
+        }),
+        id: source,
+    })
 }
 
 fn parents_first(all: &[Value]) -> Vec<(&Value, Option<SourceId>)> {

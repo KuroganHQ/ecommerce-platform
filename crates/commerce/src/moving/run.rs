@@ -1015,26 +1015,28 @@ async fn advance(
     position: &Position,
     report: &Report,
     writing: bool,
+    wait_until: Option<DateTime<Utc>>,
 ) -> Result<bool, Error> {
     let report = to(report)?;
     let saved = sqlx::query!(
         "UPDATE shop_moves SET turn = turn + 1, position = $3,
                 report = CASE WHEN $5 THEN report ELSE $4 END,
                 result = CASE WHEN $5 THEN $4 ELSE result END,
-                waiting_until = NULL, updated_at = now()
+                waiting_until = $6, updated_at = now()
          WHERE id = $1 AND turn = $2 AND status IN ('reading', 'writing')",
         id,
         turn,
         to(position)?,
         report,
-        writing
+        writing,
+        wait_until
     )
     .execute(&mut **tx)
     .await?
     .rows_affected()
         > 0;
     if saved {
-        let job = step_job(tx.tenant_id(), id, turn + 1, None);
+        let job = step_job(tx.tenant_id(), id, turn + 1, wait_until);
         queue::enqueue(&mut **tx, &job).await?;
     }
     Ok(saved)
@@ -1167,7 +1169,7 @@ async fn save_link(
 ) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant).await?;
     let (position, report) = (of(r.position.clone())?, of(r.report.clone())?);
-    if advance(&mut tx, (r.id, r.turn), &position, &report, false).await? {
+    if advance(&mut tx, (r.id, r.turn), &position, &report, false, None).await? {
         save_files(&mut tx, r.id, files).await?;
         tx.commit().await?;
     }
@@ -1296,7 +1298,8 @@ async fn read_turn(
         .await?;
         return Ok(tx.commit().await?);
     }
-    if advance(&mut tx, (id, turn), &position, &report, false).await? {
+    let wait = batch.wait_until;
+    if advance(&mut tx, (id, turn), &position, &report, false, wait).await? {
         tx.commit().await?;
     }
     Ok(())
@@ -1419,7 +1422,7 @@ async fn write_turn(
         }
     }
     let mut tx = tenant_tx(db, tenant).await?;
-    if advance(&mut tx, (id, turn), &position, &result, true).await? {
+    if advance(&mut tx, (id, turn), &position, &result, true, None).await? {
         tx.commit().await?;
     }
     Ok(())

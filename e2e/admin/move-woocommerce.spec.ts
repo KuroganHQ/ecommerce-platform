@@ -129,6 +129,22 @@ test("another shop comes by files and is asked about VAT", async () => {
     card("Pages, posts and the menu").getByText("We understand this file"),
   ).toBeVisible();
   await expectAccessible(page, "woo-files");
+  const button = page.getByRole("button", { name: "Check what will be moved" });
+  let answered = () => {};
+  const held = new Promise<void>((resolve) => {
+    answered = resolve;
+  });
+  await page.route("**/access", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByText("The prices in the file are without VAT").click();
+  await expect(button).toBeDisabled();
+  answered();
+  await expect(button).toBeEnabled();
+  await page.unroute("**/access");
+  await page.getByText("The prices in the file are without VAT").click();
+  await expect(withoutVat).toBeChecked();
   await check();
   await isRead();
   await expect(part("Products")).toContainText("7all new");

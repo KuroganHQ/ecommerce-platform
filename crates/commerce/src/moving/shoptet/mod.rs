@@ -355,6 +355,7 @@ impl Files {
                 .collect(),
             total: Some(total),
             next,
+            ..Batch::default()
         })
     }
 }

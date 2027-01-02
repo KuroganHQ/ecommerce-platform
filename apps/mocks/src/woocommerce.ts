@@ -108,7 +108,7 @@ function list(c: Context, all: Entity[], route: string, isSignedIn: boolean) {
     .filter((v) => !ids || ids.includes(String(v.id)))
     .filter((v) => !q("menus") || String(v.menus) === q("menus"))
     .filter((v) => !hasStatus || statuses.includes(String(v.status)))
-    .map((v) => (isSignedIn || !hasStatus ? v : asVisitor(v)));
+    .map((v) => ((isSignedIn && q("context") === "edit") || !hasStatus ? v : asVisitor(v)));
   if (q("orderby") === "id") found.sort((a, b) => Number(a.id) - Number(b.id));
   const from = Number(q("offset") ?? (Number(q("page") ?? 1) - 1) * size);
   c.header("X-WP-Total", String(found.length));

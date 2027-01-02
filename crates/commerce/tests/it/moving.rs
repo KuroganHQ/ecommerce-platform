@@ -552,7 +552,7 @@ async fn shoptet_files_become_a_shop(owner: PgPool) {
     let m = w.open("https://www.example.com/").await;
     assert_eq!(
         (m.address.as_str(), m.status),
-        ("example.com", MoveStatus::Collecting)
+        ("www.example.com", MoveStatus::Collecting)
     );
     w.whole_shop(m.id).await;
     let before = (w.count("products").await, w.count("categories").await);

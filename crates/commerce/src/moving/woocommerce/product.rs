@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use super::answer::{id, list, number, picture, text, time, yes};
-use super::plain;
+use super::{filled, plain};
 use crate::catalog::products::MAX_VARIANTS;
 use crate::moving::decimal::Decimal;
 use crate::moving::record::{
@@ -296,8 +296,11 @@ fn row(
     basis: &Basis<'_>,
 ) -> Row {
     let status = text(v, "tax_status").or_else(|| text(product, "tax_status"));
-    let class = text(v, "tax_class").filter(|c| c != "parent");
-    let class = class.or_else(|| text(product, "tax_class"));
+    // An empty class is the standard one.
+    let class = match v.get("tax_class").and_then(Value::as_str) {
+        None | Some("parent") => text(product, "tax_class"),
+        Some(own) => filled(own),
+    };
     let listed = Listed {
         regular: number(v, "regular_price").or_else(|| number(v, "price")),
         sale: number(v, "sale_price"),

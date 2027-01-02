@@ -100,6 +100,8 @@ pub struct Batch {
     pub total: Option<u64>,
     /// `None` ends the part.
     pub next: Option<String>,
+    /// The old shop asked to wait before `next`.
+    pub wait_until: Option<At>,
 }
 
 #[derive(Debug, thiserror::Error)]

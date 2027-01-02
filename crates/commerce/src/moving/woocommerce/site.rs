@@ -96,7 +96,7 @@ impl Site {
         shop: &OldShop,
         key: (&str, &str),
         login: Option<(&str, &str)>,
-    ) -> Result<Self, ReadError> {
+    ) -> Result<(Self, Vec<Value>), ReadError> {
         const PROBE: &str = "/wc/v3/settings/general";
         let speaks = |answer: &Answer| {
             json(&answer.body).is_some_and(|v| v.is_array() || v.get("code").is_some())
@@ -116,7 +116,8 @@ impl Site {
             };
             let first = site.answer(Api::Shop, PROBE, "").await?;
             if speaks(&first) {
-                return Ok(site);
+                let general = site.list_of(Api::Shop, &first, SETTINGS)?.0;
+                return Ok((site, general));
             }
             if let Some(to) = site.leads_to(&first) {
                 let there = OldShop::parse(&to).filter(|there| there.address() == shop.address());
@@ -128,8 +129,10 @@ impl Site {
                 continue;
             }
             site.by_query = true;
-            if speaks(&site.answer(Api::Shop, PROBE, "").await?) {
-                return Ok(site);
+            let second = site.answer(Api::Shop, PROBE, "").await?;
+            if speaks(&second) {
+                let general = site.list_of(Api::Shop, &second, SETTINGS)?.0;
+                return Ok((site, general));
             }
             return Err(site.refusal(Api::Shop, &first, SETTINGS));
         }
@@ -161,18 +164,28 @@ impl Site {
         answer.map_err(|e| unreachable(e, &self.name))
     }
 
-    async fn get(
+    fn data_of(
         &self,
         api: Api,
-        route: &str,
-        query: &str,
+        answer: &Answer,
         what: &str,
     ) -> Result<(Value, Option<u64>), ReadError> {
-        let answer = self.answer(api, route, query).await?;
         let total = answer.header("x-wp-total").and_then(|t| t.parse().ok());
         match json(&answer.body) {
             Some(v) if answer.status == 200 && v.get("code").is_none() => Ok((v, total)),
-            _ => Err(self.refusal(api, &answer, what)),
+            _ => Err(self.refusal(api, answer, what)),
+        }
+    }
+
+    fn list_of(
+        &self,
+        api: Api,
+        answer: &Answer,
+        what: &str,
+    ) -> Result<(Vec<Value>, Option<u64>), ReadError> {
+        match self.data_of(api, answer, what)? {
+            (Value::Array(items), total) => Ok((items, total)),
+            _ => Err(ReadError::Invalid(note("answer_unclear", what))),
         }
     }
 
@@ -209,6 +222,10 @@ impl Site {
             }
             401 | 403 if missing_right && !content => {
                 ReadError::Invalid(note("user_without_right", what))
+            }
+            // WordPress checks the asked statuses like a parameter, before the right to edit.
+            400 if content && self.signed_in && code == "rest_invalid_param" => {
+                ReadError::Invalid(note("login_without_right", what))
             }
             401 | 403 if missing_right && self.signed_in => {
                 ReadError::Invalid(note("login_without_right", what))
@@ -247,10 +264,7 @@ impl Site {
         query: &str,
         what: &str,
     ) -> Result<(Vec<Value>, Option<u64>), ReadError> {
-        match self.get(api, route, query, what).await? {
-            (Value::Array(items), total) => Ok((items, total)),
-            _ => Err(ReadError::Invalid(note("answer_unclear", what))),
-        }
+        self.list_of(api, &self.answer(api, route, query).await?, what)
     }
 
     pub(super) async fn object(
@@ -259,7 +273,8 @@ impl Site {
         route: &str,
         what: &str,
     ) -> Result<Value, ReadError> {
-        Ok(self.get(api, route, "", what).await?.0)
+        let answer = self.answer(api, route, "").await?;
+        Ok(self.data_of(api, &answer, what)?.0)
     }
 
     pub(super) async fn every(

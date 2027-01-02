@@ -114,7 +114,9 @@ test("leads to the files and asks for columns it does not know", async () => {
 
 test("keeps the open move first on Home", async () => {
   await page.goto("/");
-  await expect(card("Your shop is moving")).toContainText("You started moving www.old-mugs.example.");
+  await expect(card("Your shop is moving")).toContainText(
+    "You started moving www.old-mugs.example.",
+  );
   await card("Your shop is moving").getByRole("link", { name: "Go on with the move" }).click();
   await expect(card("Products").getByText("productsComplete.xml")).toBeVisible();
 });
