@@ -1,0 +1,163 @@
+[
+  {
+    "variables": {
+      "ids": [
+        "gid://shopify/Collection/601",
+        "gid://shopify/Collection/602",
+        "gid://shopify/Collection/603"
+      ],
+      "locale": "en"
+    },
+    "data": {
+      "translatableResourcesByIds": {
+        "nodes": [
+          {
+            "resourceId": "gid://shopify/Collection/601",
+            "translations": [
+              {
+                "key": "title",
+                "value": "Clothing"
+              },
+              {
+                "key": "handle",
+                "value": "clothing"
+              }
+            ]
+          },
+          {
+            "resourceId": "gid://shopify/Collection/602",
+            "translations": []
+          },
+          {
+            "resourceId": "gid://shopify/Collection/603",
+            "translations": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "variables": {
+      "ids": [
+        "gid://shopify/Product/101",
+        "gid://shopify/Product/102",
+        "gid://shopify/Product/103",
+        "gid://shopify/Product/105",
+        "gid://shopify/Product/106",
+        "gid://shopify/Product/107"
+      ],
+      "locale": "en"
+    },
+    "data": {
+      "translatableResourcesByIds": {
+        "nodes": [
+          {
+            "resourceId": "gid://shopify/Product/101",
+            "translations": [
+              {
+                "key": "title",
+                "value": "Basic tee"
+              },
+              {
+                "key": "body_html",
+                "value": "<p>Soft cotton.</p>"
+              },
+              {
+                "key": "handle",
+                "value": "basic-tee"
+              },
+              {
+                "key": "meta_title",
+                "value": "Basic cotton tee"
+              }
+            ]
+          },
+          {
+            "resourceId": "gid://shopify/Product/102",
+            "translations": []
+          },
+          {
+            "resourceId": "gid://shopify/Product/103",
+            "translations": []
+          },
+          {
+            "resourceId": "gid://shopify/Product/105",
+            "translations": []
+          },
+          {
+            "resourceId": "gid://shopify/Product/106",
+            "translations": []
+          },
+          {
+            "resourceId": "gid://shopify/Product/107",
+            "translations": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "variables": {
+      "ids": [
+        "gid://shopify/Page/710",
+        "gid://shopify/Page/711",
+        "gid://shopify/Page/712"
+      ],
+      "locale": "en"
+    },
+    "data": {
+      "translatableResourcesByIds": {
+        "nodes": [
+          {
+            "resourceId": "gid://shopify/Page/710",
+            "translations": [
+              {
+                "key": "title",
+                "value": "Laundry care"
+              },
+              {
+                "key": "body_html",
+                "value": "<p>Wash at 30 °C.</p>"
+              }
+            ]
+          },
+          {
+            "resourceId": "gid://shopify/Page/711",
+            "translations": []
+          },
+          {
+            "resourceId": "gid://shopify/Page/712",
+            "translations": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "variables": {
+      "ids": [
+        "gid://shopify/Article/710"
+      ],
+      "locale": "en"
+    },
+    "data": {
+      "translatableResourcesByIds": {
+        "nodes": [
+          {
+            "resourceId": "gid://shopify/Article/710",
+            "translations": [
+              {
+                "key": "title",
+                "value": "Winter colours"
+              },
+              {
+                "key": "summary_html",
+                "value": "<p>What is new.</p>"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

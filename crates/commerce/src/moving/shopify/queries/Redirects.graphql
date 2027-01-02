@@ -1,0 +1,17 @@
+query Redirects($after: String, $first: Boolean!) {
+  urlRedirectsCount(limit: null) @include(if: $first) {
+    count
+    precision
+  }
+  urlRedirects(first: 250, after: $after, sortKey: ID) {
+    nodes {
+      id
+      path
+      target
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}

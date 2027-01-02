@@ -1,0 +1,29 @@
+query Articles($after: String) {
+  articles(first: 50, after: $after, sortKey: ID) {
+    nodes {
+      id
+      handle
+      title
+      body
+      summary
+      publishedAt
+      blog {
+        handle
+      }
+      image {
+        url
+        altText
+      }
+      seoTitle: metafield(namespace: "global", key: "title_tag") {
+        value
+      }
+      seoDescription: metafield(namespace: "global", key: "description_tag") {
+        value
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}

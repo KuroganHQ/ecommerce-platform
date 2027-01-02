@@ -1,0 +1,22 @@
+query Marketing($after: String, $first: Boolean!) {
+  customersCount(limit: null) @include(if: $first) {
+    count
+    precision
+  }
+  customers(first: 250, after: $after, sortKey: ID) {
+    nodes {
+      id
+      locale
+      defaultEmailAddress {
+        emailAddress
+        marketingState
+        marketingOptInLevel
+        marketingUpdatedAt
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}

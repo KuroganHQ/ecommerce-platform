@@ -1,0 +1,11 @@
+query Setup {
+  shop {
+    name
+    currencyCode
+    taxesIncluded
+  }
+  shopLocales(published: true) {
+    locale
+    primary
+  }
+}

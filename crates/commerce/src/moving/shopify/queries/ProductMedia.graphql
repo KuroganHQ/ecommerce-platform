@@ -1,0 +1,19 @@
+query ProductMedia($id: ID!, $after: String) {
+  node: product(id: $id) {
+    items: media(first: 100, after: $after) {
+      nodes {
+        id
+        ... on MediaImage {
+          image {
+            url
+            altText
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}

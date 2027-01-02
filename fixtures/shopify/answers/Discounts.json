@@ -1,0 +1,529 @@
+[
+  {
+    "variables": {
+      "after": null,
+      "first": true
+    },
+    "data": {
+      "discountNodesCount": {
+        "count": 13,
+        "precision": "EXACT"
+      },
+      "discountNodes": {
+        "nodes": [
+          {
+            "id": "gid://shopify/DiscountCodeNode/811",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "VITEJ15",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": "2099-12-31T22:59:59Z",
+              "usageLimit": 100,
+              "appliesOncePerCustomer": false,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": null,
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "AllDiscountItems"
+                },
+                "value": {
+                  "__typename": "DiscountPercentage",
+                  "percentage": 0.15
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "VITEJ15",
+                    "asyncUsageCount": 12
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/812",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "STOVKA",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": null,
+              "appliesOncePerCustomer": false,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": {
+                "__typename": "DiscountMinimumSubtotal",
+                "greaterThanOrEqualToSubtotal": {
+                  "amount": "1000.0",
+                  "currencyCode": "CZK"
+                }
+              },
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "AllDiscountItems"
+                },
+                "value": {
+                  "__typename": "DiscountAmount",
+                  "appliesOnEachItem": false,
+                  "amount": {
+                    "amount": "100.0",
+                    "currencyCode": "CZK"
+                  }
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "STOVKA",
+                    "asyncUsageCount": 0
+                  },
+                  {
+                    "code": "STOVKA-JANA",
+                    "asyncUsageCount": 1
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/813",
+            "discount": {
+              "__typename": "DiscountCodeFreeShipping",
+              "title": "DOPRAVA",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": null,
+              "appliesOncePerCustomer": false,
+              "appliesOnOneTimePurchase": true,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": null,
+              "destinationSelection": {
+                "__typename": "DiscountCountryAll"
+              },
+              "maximumShippingPrice": null,
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "DOPRAVA",
+                    "asyncUsageCount": 3
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/814",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "JEDNOU",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": null,
+              "appliesOncePerCustomer": true,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": null,
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "AllDiscountItems"
+                },
+                "value": {
+                  "__typename": "DiscountPercentage",
+                  "percentage": 0.1
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "JEDNOU",
+                    "asyncUsageCount": 0
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/815",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "JENTRICKA",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": null,
+              "appliesOncePerCustomer": false,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": null,
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "DiscountProducts"
+                },
+                "value": {
+                  "__typename": "DiscountPercentage",
+                  "percentage": 0.1
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "JENTRICKA",
+                    "asyncUsageCount": 0
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/816",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "KAZDYKUS",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": null,
+              "appliesOncePerCustomer": false,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": null,
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "AllDiscountItems"
+                },
+                "value": {
+                  "__typename": "DiscountAmount",
+                  "appliesOnEachItem": true,
+                  "amount": {
+                    "amount": "10.0",
+                    "currencyCode": "CZK"
+                  }
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "KAZDYKUS",
+                    "asyncUsageCount": 0
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/817",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "VIP",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": null,
+              "appliesOncePerCustomer": false,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountCustomerSegments"
+              },
+              "minimumRequirement": null,
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "AllDiscountItems"
+                },
+                "value": {
+                  "__typename": "DiscountPercentage",
+                  "percentage": 0.2
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "VIP",
+                    "asyncUsageCount": 0
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/818",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "TRIKUSY",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": null,
+              "appliesOncePerCustomer": false,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": {
+                "__typename": "DiscountMinimumQuantity"
+              },
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "AllDiscountItems"
+                },
+                "value": {
+                  "__typename": "DiscountPercentage",
+                  "percentage": 0.1
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "TRIKUSY",
+                    "asyncUsageCount": 0
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/819",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "SPOLU",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": null,
+              "appliesOncePerCustomer": false,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": true
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": null,
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "AllDiscountItems"
+                },
+                "value": {
+                  "__typename": "DiscountPercentage",
+                  "percentage": 0.1
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "SPOLU",
+                    "asyncUsageCount": 0
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/820",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "LONI",
+              "status": "EXPIRED",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": null,
+              "appliesOncePerCustomer": false,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": null,
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "AllDiscountItems"
+                },
+                "value": {
+                  "__typename": "DiscountPercentage",
+                  "percentage": 0.1
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "LONI",
+                    "asyncUsageCount": 0
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": true,
+          "endCursor": "OQ"
+        }
+      }
+    }
+  },
+  {
+    "variables": {
+      "after": "OQ",
+      "first": false
+    },
+    "data": {
+      "discountNodes": {
+        "nodes": [
+          {
+            "id": "gid://shopify/DiscountCodeNode/821",
+            "discount": {
+              "__typename": "DiscountCodeBasic",
+              "title": "VYCERPANO",
+              "status": "ACTIVE",
+              "startsAt": "2026-12-01T10:00:00Z",
+              "endsAt": null,
+              "usageLimit": 5,
+              "appliesOncePerCustomer": false,
+              "combinesWith": {
+                "orderDiscounts": false,
+                "productDiscounts": false,
+                "shippingDiscounts": false
+              },
+              "context": {
+                "__typename": "DiscountBuyerSelectionAll"
+              },
+              "minimumRequirement": null,
+              "customerGets": {
+                "appliesOnOneTimePurchase": true,
+                "items": {
+                  "__typename": "AllDiscountItems"
+                },
+                "value": {
+                  "__typename": "DiscountPercentage",
+                  "percentage": 0.1
+                }
+              },
+              "codes": {
+                "nodes": [
+                  {
+                    "code": "VYCERPANO",
+                    "asyncUsageCount": 5
+                  }
+                ],
+                "pageInfo": {
+                  "hasNextPage": false
+                }
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountAutomaticNode/822",
+            "discount": {
+              "__typename": "DiscountAutomaticBasic",
+              "title": "Víkendová sleva"
+            }
+          },
+          {
+            "id": "gid://shopify/DiscountCodeNode/823",
+            "discount": {
+              "__typename": "DiscountCodeBxgy",
+              "title": "2PLUS1"
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "MTI"
+        }
+      }
+    }
+  }
+]

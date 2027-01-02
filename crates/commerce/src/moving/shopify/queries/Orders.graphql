@@ -1,0 +1,102 @@
+query Orders($after: String, $first: Boolean!) {
+  ordersCount(limit: null) @include(if: $first) {
+    count
+    precision
+  }
+  orders(first: 8, after: $after, sortKey: ID) {
+    nodes {
+      id
+      name
+      number
+      test
+      closed
+      processedAt
+      cancelledAt
+      displayFinancialStatus
+      displayFulfillmentStatus
+      email
+      phone
+      note
+      currencyCode
+      paymentGatewayNames
+      customer {
+        id
+      }
+      billingAddress {
+        ...Address
+      }
+      shippingAddress {
+        ...Address
+      }
+      totalPriceSet {
+        ...Money
+      }
+      totalTaxSet {
+        ...Money
+      }
+      totalDiscountsSet {
+        ...Money
+      }
+      shippingLine {
+        title
+        discountedPriceSet {
+          ...Money
+        }
+      }
+      refunds(first: 10) {
+        createdAt
+        note
+        totalRefundedSet {
+          ...Money
+        }
+      }
+      lineItems(first: 8) {
+        nodes {
+          ...Line
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+
+fragment Address on MailingAddress {
+  name
+  company
+  address1
+  address2
+  city
+  zip
+  countryCodeV2
+  phone
+}
+
+fragment Money on MoneyBag {
+  shopMoney {
+    amount
+  }
+}
+
+fragment Line on LineItem {
+  name
+  sku
+  quantity
+  product {
+    id
+  }
+  originalUnitPriceSet {
+    ...Money
+  }
+  discountAllocations {
+    allocatedAmountSet {
+      ...Money
+    }
+  }
+}

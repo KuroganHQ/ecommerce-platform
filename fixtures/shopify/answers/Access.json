@@ -1,0 +1,53 @@
+[
+  {
+    "variables": {},
+    "data": {
+      "shop": {
+        "name": "Juniper Kiln",
+        "primaryDomain": {
+          "host": "juniper.example"
+        }
+      },
+      "currentAppInstallation": {
+        "accessScopes": [
+          {
+            "handle": "read_all_orders"
+          },
+          {
+            "handle": "read_content"
+          },
+          {
+            "handle": "read_customers"
+          },
+          {
+            "handle": "read_discounts"
+          },
+          {
+            "handle": "read_inventory"
+          },
+          {
+            "handle": "read_locales"
+          },
+          {
+            "handle": "read_locations"
+          },
+          {
+            "handle": "read_online_store_navigation"
+          },
+          {
+            "handle": "read_orders"
+          },
+          {
+            "handle": "read_products"
+          },
+          {
+            "handle": "read_publications"
+          },
+          {
+            "handle": "read_translations"
+          }
+        ]
+      }
+    }
+  }
+]

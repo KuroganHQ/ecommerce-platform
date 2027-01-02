@@ -1,0 +1,14 @@
+query Stock($ids: [ID!]!, $place: ID!) {
+  nodes(ids: $ids) {
+    ... on ProductVariant {
+      id
+      inventoryItem {
+        inventoryLevel(locationId: $place) {
+          quantities(names: ["available"]) {
+            quantity
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+[
+  {
+    "variables": {
+      "after": null,
+      "first": true
+    },
+    "data": {
+      "urlRedirectsCount": {
+        "count": 3,
+        "precision": "EXACT"
+      },
+      "urlRedirects": {
+        "nodes": [
+          {
+            "id": "gid://shopify/UrlRedirect/714",
+            "path": "/products/modre-tricko",
+            "target": "/products/tricko-basic"
+          },
+          {
+            "id": "gid://shopify/UrlRedirect/715",
+            "path": "/denik",
+            "target": "/blogs/novinky"
+          },
+          {
+            "id": "gid://shopify/UrlRedirect/716",
+            "path": "/ig",
+            "target": "https://instagram.example/juniper"
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "Mg"
+        }
+      }
+    }
+  }
+]

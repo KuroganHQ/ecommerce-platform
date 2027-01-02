@@ -1,0 +1,25 @@
+query Pages($after: String, $first: Boolean!) {
+  pagesCount(limit: null) @include(if: $first) {
+    count
+    precision
+  }
+  pages(first: 50, after: $after, sortKey: ID) {
+    nodes {
+      id
+      handle
+      title
+      body
+      publishedAt
+      seoTitle: metafield(namespace: "global", key: "title_tag") {
+        value
+      }
+      seoDescription: metafield(namespace: "global", key: "description_tag") {
+        value
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}

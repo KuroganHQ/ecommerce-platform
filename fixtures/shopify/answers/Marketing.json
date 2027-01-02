@@ -1,0 +1,77 @@
+[
+  {
+    "variables": {
+      "after": null,
+      "first": true
+    },
+    "data": {
+      "customersCount": {
+        "count": 6,
+        "precision": "EXACT"
+      },
+      "customers": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Customer/501",
+            "locale": "cs",
+            "defaultEmailAddress": {
+              "emailAddress": "jana@example.com",
+              "marketingState": "SUBSCRIBED",
+              "marketingOptInLevel": "CONFIRMED_OPT_IN",
+              "marketingUpdatedAt": "2026-03-01T09:30:00Z"
+            }
+          },
+          {
+            "id": "gid://shopify/Customer/502",
+            "locale": "cs",
+            "defaultEmailAddress": {
+              "emailAddress": "petr@example.com",
+              "marketingState": "UNSUBSCRIBED",
+              "marketingOptInLevel": null,
+              "marketingUpdatedAt": "2026-08-11T18:00:00Z"
+            }
+          },
+          {
+            "id": "gid://shopify/Customer/503",
+            "locale": "en",
+            "defaultEmailAddress": {
+              "emailAddress": "eva@example.com",
+              "marketingState": "NOT_SUBSCRIBED",
+              "marketingOptInLevel": null,
+              "marketingUpdatedAt": null
+            }
+          },
+          {
+            "id": "gid://shopify/Customer/504",
+            "locale": "cs",
+            "defaultEmailAddress": {
+              "emailAddress": "tom@example.com",
+              "marketingState": "PENDING",
+              "marketingOptInLevel": null,
+              "marketingUpdatedAt": "2026-11-20T10:00:00Z"
+            }
+          },
+          {
+            "id": "gid://shopify/Customer/505",
+            "locale": "cs",
+            "defaultEmailAddress": null
+          },
+          {
+            "id": "gid://shopify/Customer/506",
+            "locale": "cs",
+            "defaultEmailAddress": {
+              "emailAddress": "ida@example.com",
+              "marketingState": "SUBSCRIBED",
+              "marketingOptInLevel": "CONFIRMED_OPT_IN",
+              "marketingUpdatedAt": null
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "NQ"
+        }
+      }
+    }
+  }
+]

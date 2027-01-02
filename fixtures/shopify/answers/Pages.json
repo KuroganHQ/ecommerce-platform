@@ -1,0 +1,51 @@
+[
+  {
+    "variables": {
+      "after": null,
+      "first": true
+    },
+    "data": {
+      "pagesCount": {
+        "count": 3,
+        "precision": "EXACT"
+      },
+      "pages": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Page/710",
+            "handle": "pece-o-pradlo",
+            "title": "Péče o prádlo",
+            "body": "<p>Perte na 30 °C.</p><p><a href=\"/products/tricko-basic\">Tričko</a></p>",
+            "publishedAt": "2026-02-01T10:00:00Z",
+            "seoTitle": {
+              "value": "Jak prát bavlnu"
+            },
+            "seoDescription": null
+          },
+          {
+            "id": "gid://shopify/Page/711",
+            "handle": "koncept",
+            "title": "Rozepsaná stránka",
+            "body": "",
+            "publishedAt": null,
+            "seoTitle": null,
+            "seoDescription": null
+          },
+          {
+            "id": "gid://shopify/Page/712",
+            "handle": "jaro",
+            "title": "Jarní kolekce",
+            "body": "<p>Brzy.</p>",
+            "publishedAt": "2099-03-01T08:00:00Z",
+            "seoTitle": null,
+            "seoDescription": null
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "Mg"
+        }
+      }
+    }
+  }
+]

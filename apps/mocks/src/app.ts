@@ -24,12 +24,13 @@ import { paypalRoutes } from "./paypal.ts";
 import { payuRoutes } from "./payu.ts";
 import { pplRoutes } from "./ppl.ts";
 import { searchConsoleRoutes } from "./search-console.ts";
+import { shopifyRoutes } from "./shopify.ts";
 import { tatrapayRoutes } from "./tatrapay.ts";
 import { viesRoutes } from "./vies.ts";
 import { webhookRoutes } from "./webhooks.ts";
 
 /**
- * Local stand-ins for third-party APIs (Packeta, PPL, GLS, InPost, DPD, Balíkovna, PayU, Tatra banka, PayPal, Besteron, GoPay, Google sign-in, Google Search Console, GitHub, Ecomail, ČNB, bank, ad platforms, DNS).
+ * Local stand-ins for third-party APIs (Packeta, PPL, GLS, InPost, DPD, Balíkovna, PayU, Tatra banka, PayPal, Besteron, GoPay, Google sign-in, Google Search Console, GitHub, Shopify, Ecomail, ČNB, bank, ad platforms, DNS).
  * The real mock endpoints arrive with the work packages that call them.
  */
 export const app = new Hono();
@@ -60,6 +61,7 @@ ecbRoutes(app);
 ecomailRoutes(app);
 fioRoutes(app);
 viesRoutes(app);
+shopifyRoutes(app);
 webhookRoutes(app);
 adRoutes(app);
 heurekaRoutes(app);

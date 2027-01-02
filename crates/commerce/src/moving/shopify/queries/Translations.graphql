@@ -1,0 +1,11 @@
+query Translations($ids: [ID!]!, $locale: String!) {
+  translatableResourcesByIds(first: 250, resourceIds: $ids) {
+    nodes {
+      resourceId
+      translations(locale: $locale) {
+        key
+        value
+      }
+    }
+  }
+}

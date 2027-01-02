@@ -1,0 +1,678 @@
+[
+  {
+    "variables": {
+      "after": null,
+      "first": true
+    },
+    "data": {
+      "productsCount": {
+        "count": 7,
+        "precision": "EXACT"
+      },
+      "products": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Product/101",
+            "handle": "tricko-basic",
+            "title": "Tričko Basic",
+            "descriptionHtml": "<p>Měkká bavlna.</p><p><img src=\"https://cdn.shopify.example/s/files/strih.jpg\"></p>",
+            "vendor": "Juniper Kiln",
+            "status": "ACTIVE",
+            "isGiftCard": false,
+            "onlineStoreUrl": "https://juniper.example/products/tricko-basic",
+            "hasOnlyDefaultVariant": false,
+            "seo": {
+              "title": "Bavlněné tričko Basic",
+              "description": "Tričko z biobavlny, šité v Brně."
+            },
+            "options": [
+              {
+                "name": "Barva"
+              },
+              {
+                "name": "Velikost"
+              }
+            ],
+            "collections": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/Collection/601"
+                },
+                {
+                  "id": "gid://shopify/Collection/602"
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MQ"
+              }
+            },
+            "media": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/MediaImage/301",
+                  "image": {
+                    "url": "http://mocks:4010/images/demo/tee-ink.jpg",
+                    "altText": "Modré tričko"
+                  }
+                },
+                {
+                  "id": "gid://shopify/Video/302"
+                },
+                {
+                  "id": "gid://shopify/MediaImage/303",
+                  "image": {
+                    "url": "http://mocks:4010/images/demo/tee-sand.jpg",
+                    "altText": null
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "Mg"
+              }
+            },
+            "variants": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/ProductVariant/201",
+                  "sku": "0006-B",
+                  "barcode": "4006381333931",
+                  "price": "490.00",
+                  "compareAtPrice": null,
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": 8,
+                  "selectedOptions": [
+                    {
+                      "value": "Modrá"
+                    },
+                    {
+                      "value": "S"
+                    }
+                  ],
+                  "media": {
+                    "nodes": [
+                      {
+                        "id": "gid://shopify/MediaImage/301"
+                      }
+                    ]
+                  },
+                  "inventoryItem": {
+                    "tracked": true,
+                    "measurement": {
+                      "weight": {
+                        "value": 0.18,
+                        "unit": "KILOGRAMS"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "gid://shopify/ProductVariant/202",
+                  "sku": "TEE-INK-M",
+                  "barcode": null,
+                  "price": "490.00",
+                  "compareAtPrice": null,
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": 3,
+                  "selectedOptions": [
+                    {
+                      "value": "Modrá"
+                    },
+                    {
+                      "value": "M"
+                    }
+                  ],
+                  "media": {
+                    "nodes": [
+                      {
+                        "id": "gid://shopify/MediaImage/301"
+                      }
+                    ]
+                  },
+                  "inventoryItem": {
+                    "tracked": true,
+                    "measurement": {
+                      "weight": {
+                        "value": 0.18,
+                        "unit": "KILOGRAMS"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "gid://shopify/ProductVariant/203",
+                  "sku": "TEE-INK-L",
+                  "barcode": null,
+                  "price": "490.00",
+                  "compareAtPrice": null,
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": 0,
+                  "selectedOptions": [
+                    {
+                      "value": "Modrá"
+                    },
+                    {
+                      "value": "L"
+                    }
+                  ],
+                  "media": {
+                    "nodes": [
+                      {
+                        "id": "gid://shopify/MediaImage/301"
+                      }
+                    ]
+                  },
+                  "inventoryItem": {
+                    "tracked": true,
+                    "measurement": {
+                      "weight": {
+                        "value": 0.18,
+                        "unit": "KILOGRAMS"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "gid://shopify/ProductVariant/204",
+                  "sku": "TEE-SAND-S",
+                  "barcode": null,
+                  "price": "390.00",
+                  "compareAtPrice": "490.00",
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": -1,
+                  "selectedOptions": [
+                    {
+                      "value": "Písková"
+                    },
+                    {
+                      "value": "S"
+                    }
+                  ],
+                  "media": {
+                    "nodes": [
+                      {
+                        "id": "gid://shopify/MediaImage/303"
+                      }
+                    ]
+                  },
+                  "inventoryItem": {
+                    "tracked": true,
+                    "measurement": {
+                      "weight": {
+                        "value": 0.18,
+                        "unit": "KILOGRAMS"
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "gid://shopify/ProductVariant/205",
+                  "sku": "TEE-SAND-M",
+                  "barcode": null,
+                  "price": "490.00",
+                  "compareAtPrice": "490.00",
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": 4,
+                  "selectedOptions": [
+                    {
+                      "value": "Písková"
+                    },
+                    {
+                      "value": "M"
+                    }
+                  ],
+                  "media": {
+                    "nodes": [
+                      {
+                        "id": "gid://shopify/MediaImage/303"
+                      }
+                    ]
+                  },
+                  "inventoryItem": {
+                    "tracked": true,
+                    "measurement": {
+                      "weight": {
+                        "value": 0.18,
+                        "unit": "KILOGRAMS"
+                      }
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": true,
+                "endCursor": "NA"
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/Product/102",
+            "handle": "ksiltovka",
+            "title": "Kšiltovka",
+            "descriptionHtml": "",
+            "vendor": "Juniper Kiln",
+            "status": "ACTIVE",
+            "isGiftCard": false,
+            "onlineStoreUrl": "https://juniper.example/products/ksiltovka",
+            "hasOnlyDefaultVariant": true,
+            "seo": {
+              "title": null,
+              "description": null
+            },
+            "options": [
+              {
+                "name": "Title"
+              }
+            ],
+            "collections": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/Collection/601"
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            },
+            "media": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/MediaImage/304",
+                  "image": {
+                    "url": "http://mocks:4010/images/demo/cap-olive.jpg",
+                    "altText": "Olivová kšiltovka"
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            },
+            "variants": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/ProductVariant/207",
+                  "sku": "CAP-1",
+                  "barcode": null,
+                  "price": "350.00",
+                  "compareAtPrice": null,
+                  "inventoryPolicy": "CONTINUE",
+                  "inventoryQuantity": 1,
+                  "selectedOptions": [
+                    {
+                      "value": "Default Title"
+                    }
+                  ],
+                  "media": {
+                    "nodes": []
+                  },
+                  "inventoryItem": {
+                    "tracked": true,
+                    "measurement": {
+                      "weight": {
+                        "value": 3,
+                        "unit": "OUNCES"
+                      }
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/Product/103",
+            "handle": "taska",
+            "title": "Plátěná taška",
+            "descriptionHtml": "",
+            "vendor": "Juniper Kiln",
+            "status": "ACTIVE",
+            "isGiftCard": false,
+            "onlineStoreUrl": "https://juniper.example/products/taska",
+            "hasOnlyDefaultVariant": true,
+            "seo": {
+              "title": null,
+              "description": null
+            },
+            "options": [
+              {
+                "name": "Title"
+              }
+            ],
+            "collections": {
+              "nodes": [],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            },
+            "media": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/MediaImage/305",
+                  "image": {
+                    "url": "http://mocks:4010/images/demo/bag-natural.jpg",
+                    "altText": null
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            },
+            "variants": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/ProductVariant/208",
+                  "sku": null,
+                  "barcode": null,
+                  "price": "190.00",
+                  "compareAtPrice": null,
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": 0,
+                  "selectedOptions": [
+                    {
+                      "value": "Default Title"
+                    }
+                  ],
+                  "media": {
+                    "nodes": []
+                  },
+                  "inventoryItem": {
+                    "tracked": false,
+                    "measurement": {
+                      "weight": null
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/Product/104",
+            "handle": "darkova-karta",
+            "title": "Dárková karta",
+            "descriptionHtml": "",
+            "vendor": "Juniper Kiln",
+            "status": "ACTIVE",
+            "isGiftCard": true,
+            "onlineStoreUrl": "https://juniper.example/products/darkova-karta",
+            "hasOnlyDefaultVariant": true,
+            "seo": {
+              "title": null,
+              "description": null
+            },
+            "options": [
+              {
+                "name": "Title"
+              }
+            ],
+            "collections": {
+              "nodes": [],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            },
+            "media": {
+              "nodes": [],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            },
+            "variants": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/ProductVariant/209",
+                  "sku": null,
+                  "barcode": null,
+                  "price": "500.00",
+                  "compareAtPrice": null,
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": 0,
+                  "selectedOptions": [
+                    {
+                      "value": "Default Title"
+                    }
+                  ],
+                  "media": {
+                    "nodes": []
+                  },
+                  "inventoryItem": {
+                    "tracked": false,
+                    "measurement": {
+                      "weight": null
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/Product/105",
+            "handle": "zimni-mikina",
+            "title": "Zimní mikina",
+            "descriptionHtml": "",
+            "vendor": "Juniper Kiln",
+            "status": "DRAFT",
+            "isGiftCard": false,
+            "onlineStoreUrl": null,
+            "hasOnlyDefaultVariant": true,
+            "seo": {
+              "title": null,
+              "description": null
+            },
+            "options": [
+              {
+                "name": "Title"
+              }
+            ],
+            "collections": {
+              "nodes": [],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            },
+            "media": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/MediaImage/306",
+                  "image": {
+                    "url": "http://mocks:4010/images/demo/hoodie-ash.jpg",
+                    "altText": null
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            },
+            "variants": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/ProductVariant/210",
+                  "sku": "HOOD-1",
+                  "barcode": null,
+                  "price": "1290.00",
+                  "compareAtPrice": null,
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": 5,
+                  "selectedOptions": [
+                    {
+                      "value": "Default Title"
+                    }
+                  ],
+                  "media": {
+                    "nodes": []
+                  },
+                  "inventoryItem": {
+                    "tracked": true,
+                    "measurement": {
+                      "weight": null
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/Product/106",
+            "handle": "velkoobchodni-balik",
+            "title": "Velkoobchodní balík",
+            "descriptionHtml": "",
+            "vendor": "Juniper Kiln",
+            "status": "ACTIVE",
+            "isGiftCard": false,
+            "onlineStoreUrl": null,
+            "hasOnlyDefaultVariant": true,
+            "seo": {
+              "title": null,
+              "description": null
+            },
+            "options": [
+              {
+                "name": "Title"
+              }
+            ],
+            "collections": {
+              "nodes": [],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            },
+            "media": {
+              "nodes": [],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            },
+            "variants": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/ProductVariant/211",
+                  "sku": "B2B-1",
+                  "barcode": null,
+                  "price": "9900.00",
+                  "compareAtPrice": null,
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": 2,
+                  "selectedOptions": [
+                    {
+                      "value": "Default Title"
+                    }
+                  ],
+                  "media": {
+                    "nodes": []
+                  },
+                  "inventoryItem": {
+                    "tracked": true,
+                    "measurement": {
+                      "weight": null
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            }
+          },
+          {
+            "id": "gid://shopify/Product/107",
+            "handle": "tajny-produkt",
+            "title": "Produkt na přímý odkaz",
+            "descriptionHtml": "",
+            "vendor": "Juniper Kiln",
+            "status": "UNLISTED",
+            "isGiftCard": false,
+            "onlineStoreUrl": "https://juniper.example/products/tajny-produkt",
+            "hasOnlyDefaultVariant": true,
+            "seo": {
+              "title": null,
+              "description": null
+            },
+            "options": [
+              {
+                "name": "Title"
+              }
+            ],
+            "collections": {
+              "nodes": [],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            },
+            "media": {
+              "nodes": [],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            },
+            "variants": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/ProductVariant/212",
+                  "sku": "SECRET-1",
+                  "barcode": null,
+                  "price": "99.00",
+                  "compareAtPrice": null,
+                  "inventoryPolicy": "DENY",
+                  "inventoryQuantity": 9,
+                  "selectedOptions": [
+                    {
+                      "value": "Default Title"
+                    }
+                  ],
+                  "media": {
+                    "nodes": []
+                  },
+                  "inventoryItem": {
+                    "tracked": true,
+                    "measurement": {
+                      "weight": null
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": "MA"
+              }
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "Ng"
+        }
+      }
+    }
+  }
+]

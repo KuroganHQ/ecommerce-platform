@@ -1,0 +1,22 @@
+[
+  {
+    "variables": {},
+    "data": {
+      "shop": {
+        "name": "Juniper Kiln",
+        "currencyCode": "CZK",
+        "taxesIncluded": true
+      },
+      "shopLocales": [
+        {
+          "locale": "cs",
+          "primary": true
+        },
+        {
+          "locale": "en",
+          "primary": false
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,40 @@
+query ProductVariants($id: ID!, $after: String) {
+  node: product(id: $id) {
+    items: variants(first: 80, after: $after) {
+      nodes {
+        ...Variant
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}
+
+fragment Variant on ProductVariant {
+  id
+  sku
+  barcode
+  price
+  compareAtPrice
+  inventoryPolicy
+  inventoryQuantity
+  selectedOptions {
+    value
+  }
+  media(first: 1) {
+    nodes {
+      id
+    }
+  }
+  inventoryItem {
+    tracked
+    measurement {
+      weight {
+        value
+        unit
+      }
+    }
+  }
+}

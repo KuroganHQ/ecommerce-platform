@@ -1,0 +1,74 @@
+[
+  {
+    "variables": {
+      "after": null,
+      "first": true
+    },
+    "data": {
+      "collectionsCount": {
+        "count": 3,
+        "precision": "EXACT"
+      },
+      "collections": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Collection/601",
+            "handle": "obleceni",
+            "title": "Oblečení",
+            "descriptionHtml": "<p>Na každý den.</p>",
+            "seo": {
+              "title": null,
+              "description": null
+            },
+            "image": {
+              "url": "http://mocks:4010/images/demo/tee-forest.jpg",
+              "altText": null
+            },
+            "sources": [],
+            "resourcePublicationsCount": {
+              "count": 1
+            }
+          },
+          {
+            "id": "gid://shopify/Collection/602",
+            "handle": "novinky",
+            "title": "Novinky",
+            "descriptionHtml": "",
+            "seo": {
+              "title": null,
+              "description": null
+            },
+            "image": null,
+            "sources": [
+              {
+                "__typename": "CollectionConditionsSource"
+              }
+            ],
+            "resourcePublicationsCount": {
+              "count": 1
+            }
+          },
+          {
+            "id": "gid://shopify/Collection/603",
+            "handle": "velkoobchod",
+            "title": "Velkoobchod",
+            "descriptionHtml": "",
+            "seo": {
+              "title": null,
+              "description": null
+            },
+            "image": null,
+            "sources": [],
+            "resourcePublicationsCount": {
+              "count": 0
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": "Mg"
+        }
+      }
+    }
+  }
+]

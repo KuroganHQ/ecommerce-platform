@@ -1,0 +1,94 @@
+query Products($after: String, $first: Boolean!) {
+  productsCount(limit: null) @include(if: $first) {
+    count
+    precision
+  }
+  products(first: 8, after: $after, sortKey: ID) {
+    nodes {
+      id
+      handle
+      title
+      descriptionHtml
+      vendor
+      status
+      isGiftCard
+      onlineStoreUrl
+      hasOnlyDefaultVariant
+      seo {
+        title
+        description
+      }
+      options {
+        name
+      }
+      collections(first: 10) {
+        nodes {
+          id
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+      media(first: 10) {
+        nodes {
+          ...Picture
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+      variants(first: 5) {
+        nodes {
+          ...Variant
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+  }
+}
+
+fragment Picture on Media {
+  id
+  ... on MediaImage {
+    image {
+      url
+      altText
+    }
+  }
+}
+
+fragment Variant on ProductVariant {
+  id
+  sku
+  barcode
+  price
+  compareAtPrice
+  inventoryPolicy
+  inventoryQuantity
+  selectedOptions {
+    value
+  }
+  media(first: 1) {
+    nodes {
+      id
+    }
+  }
+  inventoryItem {
+    tracked
+    measurement {
+      weight {
+        value
+        unit
+      }
+    }
+  }
+}
