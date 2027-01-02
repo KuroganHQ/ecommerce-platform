@@ -2,6 +2,7 @@ import { buttonClass, Card, Icon } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { For, type JSX, Match, Show, Switch } from "solid-js";
 import { t } from "../../i18n/index.ts";
+import { useAiUsage, whyWithoutAi } from "../../lib/ai.ts";
 import type { OpenStep, PlannedStep, plan } from "../../lib/first-steps.ts";
 import { TurnBlock } from "./TurnBlock.tsx";
 
@@ -15,10 +16,7 @@ export function FirstSteps(props: { plan: Plan; offersStart: boolean }) {
   });
   return (
     <>
-      <Show when={props.offersStart && !props.plan.canSell}>
-        <StartOffer />
-      </Show>
-      <Show when={!props.plan.canSell} fallback={<CanSell shopUrl={props.plan.shopUrl} />}>
+      <Show when={!props.plan.canSell} fallback={<CanSell plan={props.plan} />}>
         <TurnBlock
           id="first-steps"
           title={t("firstSteps.title")}
@@ -27,9 +25,17 @@ export function FirstSteps(props: { plan: Plan; offersStart: boolean }) {
         >
           <Steps numbered steps={required()} next={props.plan.next} />
           <Show when={!props.plan.next}>
-            <p class="px-4 pt-1 pb-4 text-sm sm:px-5">{t("firstSteps.others")}</p>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-1 pb-4 sm:px-5">
+              <p class="min-w-0 flex-1 basis-60 text-sm">{t("firstSteps.others")}</p>
+              <A href="/products" class={buttonClass({}, "max-sm:w-full")}>
+                {t("content.seeProducts")}
+              </A>
+            </div>
           </Show>
         </TurnBlock>
+        <Show when={props.offersStart && props.plan.next?.gap !== "bring_products"}>
+          <StartOffer />
+        </Show>
       </Show>
       <Show when={props.plan.recommended.length > 0}>
         <Card
@@ -46,32 +52,38 @@ export function FirstSteps(props: { plan: Plan; offersStart: boolean }) {
 }
 
 function StartOffer() {
+  const usage = useAiUsage();
   return (
-    <Card labelledBy="start-offer" title={t("shopStart.title")}>
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <p class="min-w-0 flex-1 basis-60 text-sm text-pretty">{t("shopStart.offer")}</p>
-        <A href="/start" class={buttonClass({}, "max-sm:w-full")}>
-          <Icon name="flow-ai" />
-          {t("shopStart.open")}
-        </A>
-      </div>
-    </Card>
+    <Show when={usage.data && !whyWithoutAi(usage.data)}>
+      <Card labelledBy="start-offer" title={t("shopStart.title")}>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <p class="min-w-0 flex-1 basis-60 text-sm text-pretty">{t("shopStart.offer")}</p>
+          <A href="/start" class={buttonClass({}, "max-sm:w-full")}>
+            <Icon name="flow-ai" />
+            {t("shopStart.open")}
+          </A>
+        </div>
+      </Card>
+    </Show>
   );
 }
 
-function CanSell(props: { shopUrl: Plan["shopUrl"] }) {
+function CanSell(props: { plan: Plan }) {
   return (
     <Card>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
         <Icon name="check-circle" size={24} class="shrink-0 text-success-600" />
         <p class="min-w-0 flex-1 basis-60 font-semibold text-heading">{t("firstSteps.canSell")}</p>
-        <Show when={props.shopUrl}>
+        <Show when={props.plan.shopUrl}>
           {(address) => (
             <a
               href={address()}
               target="_blank"
               rel="noopener"
-              class={buttonClass({}, "max-sm:w-full")}
+              class={buttonClass(
+                { variant: props.plan.next ? "default" : "confirm" },
+                "max-sm:w-full",
+              )}
             >
               <Icon name="external-link" />
               {t("themes.viewShop")}

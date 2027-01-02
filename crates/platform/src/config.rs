@@ -450,6 +450,9 @@ impl ThemeConfig {
 
 #[derive(Debug, Clone)]
 pub struct DomainConfig {
+    /// `SHOP_DOMAIN`: a new shop lives at `<slug>.<shop_domain>`. `localhost` unless set; required
+    /// in production with `SELF_SIGNUP=1`.
+    pub shop_domain: String,
     pub cname_target: Option<String>,
     /// `DOMAIN_APEX_ADDRESSES` (comma-separated): for bare domains (`example.cz`), which take no
     /// CNAME. Unset = they are refused with the advice to connect `www`.
@@ -457,6 +460,36 @@ pub struct DomainConfig {
     pub dns_query_url: Url,
     pub certificate_check_url: Option<Url>,
     pub local_names: bool,
+}
+
+pub const LOCAL_SHOP_DOMAIN: &str = "localhost";
+
+fn shop_domain(lookup: Lookup) -> Result<String, ConfigError> {
+    let invalid = |reason: &str| ConfigError::Invalid {
+        name: "SHOP_DOMAIN",
+        reason: reason.into(),
+    };
+    let Some(raw) = get(lookup, "SHOP_DOMAIN") else {
+        return Ok(LOCAL_SHOP_DOMAIN.into());
+    };
+    let domain = raw.trim().trim_end_matches('.').to_ascii_lowercase();
+    let label = |l: &str| {
+        !l.is_empty()
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    if !domain.split('.').all(label) {
+        return Err(invalid("must be a bare domain such as shops.example"));
+    }
+    let under_accounts = get(lookup, "ACCOUNT_DOMAIN").is_some_and(|accounts| {
+        let accounts = accounts.trim().to_ascii_lowercase();
+        domain == accounts || domain.ends_with(&format!(".{accounts}"))
+    });
+    if under_accounts {
+        return Err(invalid("must not be ACCOUNT_DOMAIN or lie under it"));
+    }
+    Ok(domain)
 }
 
 impl DomainConfig {
@@ -478,7 +511,12 @@ impl DomainConfig {
                 })
             })
             .collect::<Result<_, _>>()?;
+        let shop_domain = shop_domain(lookup)?;
+        if !dev && shop_domain == LOCAL_SHOP_DOMAIN && flag(lookup, "SELF_SIGNUP")? {
+            return Err(ConfigError::Missing("SHOP_DOMAIN"));
+        }
         Ok(Self {
+            shop_domain,
             cname_target: get(lookup, "DOMAIN_CNAME_TARGET")
                 .map(|t| t.trim().trim_end_matches('.').to_ascii_lowercase()),
             apex_addresses,
@@ -1490,6 +1528,40 @@ mod tests {
                 .self_signup
         );
         assert!(ApiConfig::from_lookup(&env(&[("SELF_SIGNUP", "yes")])).is_err());
+    }
+
+    #[test]
+    fn a_shop_domain_is_needed_to_sign_shops_up_in_production() {
+        let domain = |env_name, vars: &[(&'static str, &'static str)]| {
+            DomainConfig::from_lookup(&env(vars), env_name)
+                .map(|c| c.shop_domain)
+                .map_err(|e| e.to_string())
+        };
+        let on = ("SELF_SIGNUP", "1");
+        assert_eq!(domain(AppEnv::Dev, &[on]).unwrap(), "localhost");
+        assert_eq!(domain(AppEnv::Prod, &[]).unwrap(), "localhost");
+        for local in [&[on][..], &[on, ("SHOP_DOMAIN", "localhost")]] {
+            let refused = domain(AppEnv::Prod, local).unwrap_err();
+            assert_eq!(refused, "missing required environment variable SHOP_DOMAIN");
+        }
+        let set = [on, ("SHOP_DOMAIN", " Shops.Example. ")];
+        assert_eq!(domain(AppEnv::Prod, &set).unwrap(), "shops.example");
+        for bad in ["https://shops.example", ".shops.example", "*.shops.example"] {
+            assert!(
+                domain(AppEnv::Prod, &[("SHOP_DOMAIN", bad)]).is_err(),
+                "{bad}"
+            );
+        }
+        let accounts = ("ACCOUNT_DOMAIN", "accounts.example");
+        assert!(
+            domain(
+                AppEnv::Prod,
+                &[accounts, ("SHOP_DOMAIN", "x.accounts.example")]
+            )
+            .is_err()
+        );
+        let beside = [("ACCOUNT_DOMAIN", "accounts.shops.example"), set[1]];
+        assert_eq!(domain(AppEnv::Prod, &beside).unwrap(), "shops.example");
     }
 
     #[test]

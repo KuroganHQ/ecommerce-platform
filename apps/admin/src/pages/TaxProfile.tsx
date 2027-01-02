@@ -16,6 +16,7 @@ import { SaveBar } from "../components/SaveBar.tsx";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { useHomeMarket } from "../lib/queries.ts";
 
 type Profile = Schemas["TaxProfile"];
 type Input = Schemas["TaxProfileInput"];
@@ -61,9 +62,9 @@ export function countryName(code: string): string {
   }
 }
 
-const blank = (): Input => ({
+const blank = (country = "CZ"): Input => ({
   vat_payer: true,
-  establishment_country: "CZ",
+  establishment_country: country,
   vat_id: "",
   sk_ic_dph: "",
   distance_sales_mode: "destination",
@@ -96,15 +97,17 @@ export default function TaxProfile() {
 
   // Fill the form once per shop/user: later refetches (e.g. the save response) must not
   // overwrite what the user is typing.
+  const home = useHomeMarket();
+  const homeCountry = () => EU_COUNTRIES.find((c) => home.market()?.country_codes.includes(c));
   let loadedFor = "";
   createEffect(() => {
     const p = profile.data;
     const key = JSON.stringify(tenantKey("tax-profile"));
-    if (p === undefined || loadedFor === key) return;
+    if (p === undefined || loadedFor === key || !home.settled()) return;
     loadedFor = key;
     setForm(
       p === null
-        ? blank()
+        ? blank(homeCountry())
         : {
             vat_payer: p.vat_payer,
             establishment_country: p.establishment_country,

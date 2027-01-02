@@ -74,6 +74,15 @@ export function useMarkets() {
   }));
 }
 
+/** The market a shop starts with: its country and language are the defaults of forms. */
+export function useHomeMarket() {
+  const markets = useMarkets();
+  return {
+    settled: () => !markets.isPending,
+    market: () => markets.data?.items.find((m) => m.is_default),
+  };
+}
+
 export function useBrands() {
   return createQuery(() => ({
     queryKey: tenantKey("products", "brands"),

@@ -100,12 +100,16 @@ pub fn ensure_connectable(cfg: &DomainConfig, host: &str) -> Result<(), Error> {
             Err(reserved())
         };
     }
+    let under = |own: &str| host == own || host.ends_with(&format!(".{own}"));
+    if under(&cfg.shop_domain) {
+        return Err(reserved());
+    }
     let target = cfg
         .cname_target
         .as_deref()
         .ok_or_else(|| Error::Unavailable("DOMAIN_CNAME_TARGET is not configured".into()))?;
     let own = psl::domain_str(target).unwrap_or(target);
-    if host == own || host.ends_with(&format!(".{own}")) {
+    if under(own) {
         return Err(reserved());
     }
     if is_bare(&host) && cfg.apex_addresses.is_empty() {
@@ -511,6 +515,7 @@ mod tests {
 
     fn cfg(apex: &[&str]) -> DomainConfig {
         DomainConfig {
+            shop_domain: "myshops.example".into(),
             cname_target: Some("shops.platform.example".into()),
             apex_addresses: apex.iter().map(|a| a.parse().unwrap()).collect(),
             dns_query_url: "http://dns.invalid/".parse().unwrap(),
@@ -524,7 +529,12 @@ mod tests {
         let code =
             |apex: &[&str], host: &str| ensure_connectable(&cfg(apex), host).map_err(|e| e.code());
         assert_eq!(code(&[], "www.lnen.cz"), Ok(()));
-        for own in ["platform.example", "x.platform.example", "demo.localhost"] {
+        for own in [
+            "platform.example",
+            "x.platform.example",
+            "demo.localhost",
+            "alpha.myshops.example",
+        ] {
             assert_eq!(code(&[], own), Err("reserved_hostname"), "{own}");
         }
         for bare in ["lnen.cz", "lnen.com.pl"] {

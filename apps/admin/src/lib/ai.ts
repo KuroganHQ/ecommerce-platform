@@ -25,12 +25,19 @@ export function chatContext(page: ChatPage, id?: string): ChatContext {
 /** Polling interval while a job runs. */
 const POLL_MS = 1000;
 
+export const aiUsage = () =>
+  unwrap(api.GET("/admin/v1/ai/usage", { params: { header: tenantHeader() } }));
+
 /** The shop's AI usage and provider (`fake` = demo fixtures). */
 export function useAiUsage() {
-  return createQuery(() => ({
-    queryKey: tenantKey("ai-usage"),
-    queryFn: () => unwrap(api.GET("/admin/v1/ai/usage", { params: { header: tenantHeader() } })),
-  }));
+  return createQuery(() => ({ queryKey: tenantKey("ai-usage"), queryFn: aiUsage }));
+}
+
+export function whyWithoutAi(
+  usage: Pick<Schemas["UsageSummary"], "provider" | "tokens_used" | "tokens_quota">,
+): "off" | "usedUp" | undefined {
+  if (usage.provider === "disabled") return "off";
+  return usage.tokens_used >= usage.tokens_quota ? "usedUp" : undefined;
 }
 
 export function useConversations(enabled: () => boolean) {

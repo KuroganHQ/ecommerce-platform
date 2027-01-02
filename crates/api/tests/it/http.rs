@@ -85,6 +85,7 @@ fn state(db: PgPool) -> AppState {
         rate_limit: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::new(1, 1)),
         coupon_codes: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::coupon_codes()),
         api_keys: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::api_keys()),
+        store_addresses: std::sync::Arc::new(api::rate_limit::StorefrontLimiter::store_addresses()),
         mail_events: None,
         themes: None,
         builder_token: Some(api::auth::ServiceToken::new(

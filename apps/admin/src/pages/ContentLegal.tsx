@@ -20,6 +20,7 @@ import { contentError, refusal, useContentPages } from "../lib/content-api.ts";
 import { lacksLegalPage, legalInput, legalPageOf, missingLabel } from "../lib/content-form.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
+import { useHomeMarket } from "../lib/queries.ts";
 import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
 
 const FIELDS = [
@@ -67,14 +68,18 @@ export default function ContentLegal() {
     registry: "",
     returns_address: "",
   });
+  const home = useHomeMarket();
+  const homeCountry = () => EU_COUNTRIES.find((c) => home.market()?.country_codes.includes(c));
   const [loaded, setLoaded] = createSignal(""),
     [error, setError] = createSignal<string>(),
-    [locales, setLocales] = createSignal<string[]>(["cs"]),
+    [locales, setLocales] = createSignal<string[]>([]),
     [installed, setInstalled] = createSignal<Schemas["InstallResult"]>();
   createEffect(() => {
     const key = JSON.stringify(tenantKey("legal-entity"));
-    if (entity.data && loaded() !== key) {
-      setDraft(legalInput(entity.data));
+    if (entity.data && home.settled() && loaded() !== key) {
+      const saved = legalInput(entity.data);
+      setDraft({ ...saved, country: saved.country || (homeCountry() ?? "") });
+      setLocales(CONTENT_LOCALES.filter((l) => l === (home.market()?.default_locale ?? "cs")));
       setLoaded(key);
       setInstalled(undefined);
       setError(undefined);
