@@ -434,10 +434,11 @@ pub async fn erase(
     )
     .fetch_one(&mut **tx)
     .await?;
-    if busy {
+    if busy || !crate::moving::run::make_way_for_erasure(tx, actor).await? {
         return Err(Error::Conflict {
             code: "erasure_blocked",
-            detail: "a CSV import or a data export is running; try again when it has finished"
+            detail: "a move, a CSV import or a data export is running; try again when it has \
+                     finished"
                 .into(),
         });
     }
@@ -627,7 +628,7 @@ pub async fn erase(
     report.archived_orders_anonymized = count(
         sqlx::query!(
             "UPDATE archived_orders SET email = $3, name = NULL, phone = NULL, address = NULL,
-                 customer_id = NULL, updated_at = now()
+                 details = NULL, customer_id = NULL, updated_at = now()
              WHERE email = $1 OR customer_id = $2",
             s.email,
             s.customer_id,

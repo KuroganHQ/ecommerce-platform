@@ -62,6 +62,9 @@ pub struct Event {
     pub tenant_id: Option<Uuid>,
     pub event_type: String,
     pub payload: Value,
+    /// Who wrote it, when that decides who hears of it (`app.event_origin`): a move of a whole
+    /// shop is not news for webhooks, flows or mail.
+    pub origin: Option<String>,
 }
 
 /// Records an event in the caller's transaction. The tenant is taken from the transaction's
@@ -188,7 +191,8 @@ pub async fn claim_outbox<'c>(
 ) -> Result<Vec<Event>, sqlx::Error> {
     sqlx::query_as!(
         Event,
-        r#"SELECT id AS "id!", tenant_id, type AS "event_type!", payload AS "payload!"
+        r#"SELECT id AS "id!", tenant_id, type AS "event_type!", payload AS "payload!",
+                  origin
            FROM queue.claim_outbox($1)"#,
         limit
     )

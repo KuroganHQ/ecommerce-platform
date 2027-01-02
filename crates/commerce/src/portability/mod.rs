@@ -7,7 +7,7 @@ pub mod archived;
 pub mod export;
 mod import_customers;
 mod import_orders;
-mod import_subscribers;
+pub(crate) mod import_subscribers;
 pub mod imports;
 pub mod product_file;
 pub mod products;

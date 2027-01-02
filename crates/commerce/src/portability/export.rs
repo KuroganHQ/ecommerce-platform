@@ -53,6 +53,8 @@ pub const SKIPPED_TABLES: &[&str] = &[
     "flow_watch_mail_quotas",
     "idempotency_keys",
     "link_grants",
+    "move_chunks",
+    "move_pictures",
     "order_tokens",
     "review_tokens",
     "search_console_rows",

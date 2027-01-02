@@ -34,6 +34,11 @@ pub struct ArchivedOrder {
     /// `[{sku, name, quantity, unit_price_minor}]`
     #[schema(value_type = Vec<Object>)]
     pub lines: Value,
+    /// Of an order that came with a move: `{number, shipping: {name, amount_minor}, payment,
+    /// discount_minor, tax_minor, refunds: [{at, amount_minor, reason}], billing, delivery,
+    /// note}`. `number` is the one the customer knows when `number` here was taken.
+    #[schema(value_type = Option<Object>)]
+    pub details: Option<Value>,
     pub import_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -81,7 +86,8 @@ macro_rules! matching_archived {
             $row,
             $select
                 + " FROM archived_orders a
-             WHERE ($1::text IS NULL OR a.number = $1 OR a.email LIKE $2 OR lower(a.name) LIKE $2)
+             WHERE ($1::text IS NULL OR a.number = $1 OR a.details->>'number' = $1
+                    OR a.email LIKE $2 OR lower(a.name) LIKE $2)
                AND ($3::timestamptz IS NULL OR a.placed_at >= $3)
                AND ($4::timestamptz IS NULL OR a.placed_at < $4)
                AND ($5::text IS NULL OR a.currency = $5)
@@ -118,7 +124,7 @@ async fn rows(
     let rows = matching_archived!(
         ArchivedOrder,
         "SELECT id, number, placed_at, email, customer_id, name, phone, currency, total_minor,
-                status_label, address, lines, import_id, created_at, updated_at",
+                status_label, address, lines, details, import_id, created_at, updated_at",
         filter,
         "AND ($8::uuid IS NULL OR (a.placed_at, a.id) <
               (SELECT c.placed_at, c.id FROM archived_orders c WHERE c.id = $8))

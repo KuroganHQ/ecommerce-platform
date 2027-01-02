@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO consent_records (tenant_id, subject_type, subject_id, purpose, granted,\n                                      text_version, source, at)\n         SELECT $1, $2, $3, $4, false, $5, 'import', $6\n         WHERE NOT EXISTS (SELECT 1 FROM consent_records\n                           WHERE subject_type = $2 AND subject_id = $3 AND purpose = $4\n                             AND ((source <> 'import' AND at > $6)\n                                  OR (source = 'import' AND NOT granted AND at = $6)))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e80e3ff2a4908e96edc9527bb9885298b1ba1761d2b7bb0978d6529d6255f96c"
+}

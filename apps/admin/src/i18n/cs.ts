@@ -4298,6 +4298,16 @@ export const cs: Dictionary = {
         analyze: "Vyžádána kontrola dat importu z CSV",
         apply: "Vyžádáno provedení importu z CSV",
       },
+      shop_move: {
+        created: "Zahájeno stěhování obchodu",
+        access_changed: "Změněn přístup do starého obchodu",
+        read: "Vyžádáno načtení starého obchodu",
+        write: "Vyžádáno přestěhování dat do obchodu",
+        resumed: "Pokračováno v zastaveném stěhování",
+        cancelled: "Ukončeno stěhování obchodu",
+        pictures_retried: "Znovu vyžádány obrázky ze starého obchodu",
+        done: "Stěhování obchodu dokončeno",
+      },
       data_export: {
         created: "Vyžádán export všech dat obchodu",
         downloaded: "Získán odkaz ke stažení exportu všech dat obchodu",

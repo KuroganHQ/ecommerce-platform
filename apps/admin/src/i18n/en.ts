@@ -4341,6 +4341,16 @@ export const en = {
         analyze: "Asked to check the data of a CSV import",
         apply: "Asked to run a CSV import",
       },
+      shop_move: {
+        created: "Started moving a shop here",
+        access_changed: "Changed the access to the old shop",
+        read: "Asked to read the old shop",
+        write: "Asked to move the data into the shop",
+        resumed: "Went on with a move that stopped",
+        cancelled: "Ended a move",
+        pictures_retried: "Asked again for pictures of the old shop",
+        done: "Finished moving the shop",
+      },
       data_export: {
         created: "Asked for an export of all shop data",
         downloaded: "Got a download link for the export of all shop data",

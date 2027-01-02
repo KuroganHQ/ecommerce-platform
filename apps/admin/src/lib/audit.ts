@@ -35,6 +35,7 @@ const NAMED_BY_SERVER = [
 const RUN_PAGES: Record<string, string> = {
   import_run: "/imports",
   data_import: "/data/imports",
+  shop_move: "/move",
   flow_run: "/marketing/flows/runs",
 };
 const LIST_PAGES: Record<string, string> = {

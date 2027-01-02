@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE status = 'waiting') AS \"waiting!\",\n                  count(*) FILTER (WHERE status = 'processing'\n                      OR (status = 'done' AND EXISTS (SELECT 1 FROM assets a\n                          WHERE a.id = p.asset_id AND a.status = 'processing'))) AS \"processing!\",\n                  count(*) FILTER (WHERE status = 'done') AS \"done!\",\n                  count(*) FILTER (WHERE status = 'failed') AS \"failed!\",\n                  (array_agg(url ORDER BY id) FILTER (WHERE status = 'failed'))[1:5] AS examples\n           FROM move_pictures p WHERE move_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "processing!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "done!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "failed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "examples",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "1f7ba2e0020ae7bf1cce9bf563dc864dfd9641577c5b52f5fdf218bf8b81debb"
+}

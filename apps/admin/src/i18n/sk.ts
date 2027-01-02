@@ -4323,6 +4323,16 @@ export const sk: Dictionary = {
         analyze: "Vyžiadaná kontrola dát importu z CSV",
         apply: "Vyžiadané vykonanie importu z CSV",
       },
+      shop_move: {
+        created: "Začaté sťahovanie obchodu",
+        access_changed: "Zmenený prístup do starého obchodu",
+        read: "Vyžiadané načítanie starého obchodu",
+        write: "Vyžiadané presťahovanie dát do obchodu",
+        resumed: "Pokračované v zastavenom sťahovaní",
+        cancelled: "Ukončené sťahovanie obchodu",
+        pictures_retried: "Znova vyžiadané obrázky zo starého obchodu",
+        done: "Sťahovanie obchodu dokončené",
+      },
       data_export: {
         created: "Vyžiadaný export všetkých dát obchodu",
         downloaded: "Získaný odkaz na stiahnutie exportu všetkých dát obchodu",

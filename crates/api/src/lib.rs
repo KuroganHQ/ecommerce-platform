@@ -30,6 +30,7 @@ pub mod admin_manual_orders;
 pub mod admin_marketing;
 pub mod admin_media;
 pub mod admin_modules;
+pub mod admin_moving;
 pub mod admin_orders;
 pub mod admin_page_sections;
 pub mod admin_payments;
@@ -197,6 +198,7 @@ pub struct MailEvents {
         (name = "billing", description = "Admin API: the store's subscription (Stripe Checkout and customer portal)"),
         (name = "platform", description = "Admin API for platform superadmins: the job queue and the review of apps"),
         (name = "marketing", description = "Admin API: newsletter subscribers, segments, campaigns"),
+        (name = "moving", description = "Admin API: moving a whole shop here from another platform"),
         (name = "portability", description = "Admin API: CSV imports, archived orders, data exports, GDPR access and erasure"),
         (name = "email", description = "Admin API: sent emails, suppressions, email texts"),
         (name = "reviews", description = "Admin API: review moderation (publish, reject, hide) and replies"),
@@ -295,6 +297,7 @@ fn documented_routes() -> (Router<AppState>, OpenApiSpec) {
         .merge(admin_marketing::routes())
         .merge(admin_ecomail::routes())
         .merge(admin_email::routes())
+        .merge(admin_moving::routes())
         .merge(admin_portability::routes())
         .merge(admin_reviews::routes())
         .merge(admin_insights::routes())

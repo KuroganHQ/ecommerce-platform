@@ -1,0 +1,3 @@
+code;date;email;currency;status;totalPriceWithVat;billingFullName;billingStreet;shippingName;paymentName;itemCode;itemName;itemType;itemAmount;itemUnitPriceWithVat
+2026001042;2026-12-10 15:14:11;mira@example.com;CZK;Vyřízená;339,00;Mira Alderová;Ukázková 12;Standardní doprava;Kartou;0006-B;Glazovaný hrnek;product;1;290,00
+2026001042;2026-12-10 15:14:11;mira@example.com;CZK;Vyřízená;339,00;Mira Alderová;Ukázková 12;Standardní doprava;Kartou;;Standardní doprava;shipping;1;49,00
