@@ -1145,7 +1145,7 @@ async fn read_turn(
         None => {
             seen.complete = seen.error.is_none();
             let whole = matches!(part, Part::Products | Part::Categories | Part::Pages);
-            if seen.complete && whole {
+            if seen.complete && whole && source.sees_all(part) {
                 let gone = writer::gone(&mut tx, (id, r.source_id), part).await?;
                 seen.notes("gone_there", gone, "");
             }

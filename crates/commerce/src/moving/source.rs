@@ -68,7 +68,6 @@ pub fn keys(platform: Platform) -> &'static [&'static str] {
     }
 }
 
-/// Keys that bring more when they are given.
 pub fn optional_keys(platform: Platform) -> &'static [&'static str] {
     match platform {
         Platform::Woocommerce => woocommerce::OPTIONAL_KEYS,
@@ -76,7 +75,6 @@ pub fn optional_keys(platform: Platform) -> &'static [&'static str] {
     }
 }
 
-/// Questions about the files with "yes" for an answer, kept like the links to them.
 pub fn answers(platform: Platform) -> &'static [&'static str] {
     match platform {
         Platform::Woocommerce => &["prices_without_vat"],
@@ -145,6 +143,14 @@ impl Reader for Source {
             Self::Shoptet(r) => r.parts(),
             Self::WooCommerce(r) => r.parts(),
             Self::WooCommerceFiles(r) => r.parts(),
+        }
+    }
+
+    fn sees_all(&self, part: Part) -> bool {
+        match self {
+            Self::Shoptet(r) => r.sees_all(part),
+            Self::WooCommerce(r) => r.sees_all(part),
+            Self::WooCommerceFiles(r) => r.sees_all(part),
         }
     }
 

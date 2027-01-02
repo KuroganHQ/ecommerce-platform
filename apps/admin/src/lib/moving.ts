@@ -36,9 +36,7 @@ export interface PlatformEntry {
   files: FileEntry[];
   keys: KeyEntry[];
   keySteps: TextKey[];
-  /** Where to get the optional keys. */
   optionalStep?: TextKey;
-  /** Questions about the files that only the merchant can answer. */
   answers?: { name: string; label: TextKey; hint: TextKey }[];
 }
 

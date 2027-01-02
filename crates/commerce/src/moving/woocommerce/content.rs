@@ -105,8 +105,8 @@ pub(super) struct Entry {
 }
 
 impl Entry {
-    fn target(&self, home: &str, own: &[SourceId]) -> Target {
-        let of = self.object_id.clone().filter(|id| !own.contains(id));
+    fn target(&self, home: &str) -> Target {
+        let of = self.object_id.clone();
         match (self.kind.as_str(), self.object.as_str(), of) {
             ("post_type", "page" | "post", _) if is_same_address(&self.url, home) => Target::Home,
             ("post_type", "page" | "post", Some(id)) => Target::Page(id),
@@ -122,7 +122,7 @@ pub(super) fn menu(
     id: SourceId,
     place: Place,
     mut entries: Vec<Entry>,
-    (home, own, locale): (&str, &[SourceId], &str),
+    (home, locale): (&str, &str),
 ) -> Record {
     entries.sort_by_key(|e| e.order);
     let known: Vec<SourceId> = entries.iter().map(|e| e.id.clone()).collect();
@@ -155,7 +155,7 @@ pub(super) fn menu(
     }
     let make = |entry: &Entry| {
         let label = (locale.to_owned(), super::plain(&entry.label));
-        (BTreeMap::from([label]), entry.target(home, own))
+        (BTreeMap::from([label]), entry.target(home))
     };
     Record {
         id,

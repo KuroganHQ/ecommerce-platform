@@ -69,7 +69,6 @@ impl Files {
         wxr::read(&bytes, &self.defaults.locale).map(Some)
     }
 
-    /// A product file is worth reading without the other one, even when that is broken.
     async fn products(&self) -> Result<Vec<Result<Record, Note>>, ReadError> {
         let Some(file) = self.file(PRODUCTS) else {
             return Ok(Vec::new());
@@ -371,6 +370,10 @@ fn product(
     words.html = row.get(Source::Description).map(csv::description);
     words.brief = row.get(Source::ShortDescription).map(csv::description);
     let is_public = row.get(Source::Published).is_none_or(|p| p == "1");
+    let taxed = |r: &&csv::Record| r.get(Source::TaxStatus).is_none_or(|s| s == "taxable");
+    if !about.prices_without_vat && std::iter::once(&row).chain(&on).any(taxed) {
+        notes.push(note("vat_assumed", name.as_str()));
+    }
     if is_public && old.and_then(|p| p.link.as_ref()).is_none() {
         notes.push(note("product_address_unknown", name.as_str()));
     }

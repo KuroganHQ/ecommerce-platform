@@ -35,6 +35,7 @@ pub(super) enum Api {
 pub(super) struct Site {
     shop: KeyedClient,
     content: KeyedClient,
+    name: String,
     pub signed_in: bool,
     /// `?rest_route=` instead of `wp-json/`, for a site without permalinks.
     by_query: bool,
@@ -109,6 +110,7 @@ impl Site {
             let mut site = Self {
                 shop: client(basic(key.0, key.1))?,
                 content: client(login.map_or_else(HeaderMap::new, |(u, p)| basic(u, p)))?,
+                name: shop.address(),
                 signed_in: login.is_some(),
                 by_query: false,
             };
@@ -155,7 +157,7 @@ impl Site {
             }
             first => first,
         };
-        answer.map_err(|e| unreachable(e, client.base().host_str().unwrap_or_default()))
+        answer.map_err(|e| unreachable(e, &self.name))
     }
 
     async fn get(
@@ -211,7 +213,7 @@ impl Site {
                 ReadError::Invalid(note("login_without_right", what))
             }
             404 if !content && what == SETTINGS => {
-                ReadError::Stop(note("not_woocommerce", self.address()))
+                ReadError::Stop(note("not_woocommerce", self.name.as_str()))
             }
             404 if !code.is_empty() && code != "rest_no_route" => {
                 ReadError::Invalid(note("gone_there", what))

@@ -136,7 +136,6 @@ const COLUMNS: &[(&[&str], Source)] = &[
     (&["image alt text"], Source::ImageTexts),
 ];
 
-/// [`COLUMNS`] for a file of a move, where a person can match the three that it cannot do without.
 pub(crate) const MOVE_COLUMNS: &[Column] = &{
     let mut columns = [column("", &[]); COLUMNS.len()];
     let mut i = 0;

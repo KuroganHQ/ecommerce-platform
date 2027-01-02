@@ -225,7 +225,7 @@ pub(super) fn read(bytes: &[u8], locale: &str) -> Result<Content, ReadError> {
     }
     content.menus = placed(&menus)
         .into_iter()
-        .map(|(place, slug, id, guessed)| {
+        .filter_map(|(place, slug, id, guessed)| {
             let of_menu = entries.iter().filter(|e| e.menu.as_deref() == Some(slug));
             let entry = |item: &Item| {
                 let object_id = item.meta("_menu_item_object_id");
@@ -247,11 +247,14 @@ pub(super) fn read(bytes: &[u8], locale: &str) -> Result<Content, ReadError> {
                     object_id,
                 })
             };
-            let entries = of_menu.filter_map(entry).collect();
-            let mut menu = content::menu(id.to_owned(), place, entries, (&home, &[], locale));
+            let entries: Vec<Entry> = of_menu.filter_map(entry).collect();
+            if entries.is_empty() {
+                return None;
+            }
+            let mut menu = content::menu(id.to_owned(), place, entries, (&home, locale));
             menu.notes
                 .extend(guessed.then(|| note("menu_place_guessed", slug)));
-            Ok(menu)
+            Some(Ok(menu))
         })
         .collect();
     Ok(content)

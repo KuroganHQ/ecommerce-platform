@@ -46,9 +46,7 @@ struct State {
     routes: HashMap<String, Value>,
     faults: HashMap<String, Fault>,
     by_query: bool,
-    /// The faults hold only for this host.
     only_at: Option<String>,
-    /// What happens to the products after each window of them.
     meanwhile: Vec<fn(&mut Vec<Value>)>,
     asked: Vec<String>,
 }
@@ -704,6 +702,11 @@ async fn public_pages_and_posts_need_no_second_key() {
     let old = Old::start().await;
     let shop = old.connect();
     assert!(!shop.parts().contains(&Part::Menus));
+    assert!(
+        !shop.sees_all(Part::Pages),
+        "a draft that does not come is not gone"
+    );
+    assert!(shop.sees_all(Part::Products));
     let (records, skipped) = read_all(&shop, Part::Pages).await.unwrap();
     assert_eq!(
         published(&records),
@@ -739,6 +742,7 @@ async fn public_pages_and_posts_need_no_second_key() {
 async fn a_login_adds_drafts_that_are_never_published() {
     let old = Old::start().await;
     let shop = old.connect_with(KEY, Some(LOGIN));
+    assert!(shop.sees_all(Part::Pages));
     let (records, _) = read_all(&shop, Part::Pages).await.unwrap();
     for (id, code) in [
         ("731", Some("page_as_draft")),
@@ -772,7 +776,7 @@ async fn menus_point_to_what_moves() {
             &Target::Home,
             &Target::Category("20".into()),
             &Target::Product("131".into()),
-            &Target::Url(format!("{}/obchod/", old.address)),
+            &Target::Page("729".into()),
             &Target::Url("https://instagram.example/obchod".into()),
         ]
     );
@@ -1049,6 +1053,7 @@ async fn the_product_file_gives_what_the_key_would() {
         [
             ("variant_hidden", "Tričko Basic: TRICKO-M-M"),
             ("any_value", "Tričko Basic"),
+            ("vat_assumed", "Tričko Basic"),
             ("product_address_unknown", "Tričko Basic"),
         ]
     );
@@ -1062,6 +1067,7 @@ async fn the_product_file_gives_what_the_key_would() {
         notes(&by_id(&records, "19").notes),
         [
             ("downloadable", "Střih v PDF"),
+            ("vat_assumed", "Střih v PDF"),
             ("product_address_unknown", "Střih v PDF"),
         ]
     );
@@ -1165,6 +1171,7 @@ async fn the_wordpress_file_gives_pages_posts_and_menus() {
     assert_eq!(notes(&records[0].notes), [("shortcode", "Péče & rady")]);
 
     let (records, _) = read_all(&export, Part::Menus).await.unwrap();
+    assert_eq!(records.len(), 1, "the other menu has nothing in it");
     let main: &Menu = data!(records[0], Menu);
     assert_eq!(main.place, Place::Main);
     assert_eq!(

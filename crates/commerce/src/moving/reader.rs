@@ -130,5 +130,10 @@ pub trait Reader {
     /// The parts this way of reading can give. The page names the others as left behind.
     fn parts(&self) -> Vec<Part>;
 
+    /// Whether an entity that does not come is gone there. A key may open only some of a part.
+    fn sees_all(&self, _part: Part) -> bool {
+        true
+    }
+
     fn read(&self, cursor: &Cursor) -> impl Future<Output = Result<Batch, ReadError>> + Send;
 }

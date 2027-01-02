@@ -116,7 +116,7 @@ test("the same shop by files finds its products again and asks about VAT", async
   await page.getByRole("textbox", { name: "Address of your shop" }).fill(old);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   const withoutVat = page.getByRole("checkbox", { name: "The prices in the file are without VAT" });
-  await withoutVat.check();
+  await page.getByText("The prices in the file are without VAT").click();
   await expect(withoutVat).toBeChecked();
   const upload = (name: string, file: string, as: string, mimeType: string) =>
     card(name)

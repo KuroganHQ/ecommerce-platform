@@ -36,7 +36,6 @@ pub const KEYS: &[&str] = &["consumer_key", "consumer_secret"];
 pub const OPTIONAL_KEYS: &[&str] = &[USER, PASSWORD];
 const USER: &str = "wordpress_user";
 const PASSWORD: &str = "wordpress_password";
-/// One job connects once and reads on until it has this much or this long passed.
 const ENOUGH: usize = 300;
 const TURN: Duration = Duration::from_secs(8);
 
@@ -68,6 +67,11 @@ impl Reader for Connection {
         .chain(menus)
         .chain([Part::Coupons, Part::Reviews])
         .collect()
+    }
+
+    /// Drafts and private pages come only with the login.
+    fn sees_all(&self, part: Part) -> bool {
+        part != Part::Pages || self.login().is_some()
     }
 
     async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
@@ -440,12 +444,11 @@ impl Shop {
                     url: text(v, "url").unwrap_or_default(),
                 })
             };
-            let entries = items.iter().filter_map(entry).collect();
-            let about = (
-                self.site.address(),
-                self.settings.own_pages.as_slice(),
-                self.locale.as_str(),
-            );
+            let entries: Vec<Entry> = items.iter().filter_map(entry).collect();
+            if entries.is_empty() {
+                continue;
+            }
+            let about = (self.site.address(), self.locale.as_str());
             read.push(Ok(content::menu(menu, place, entries, about)));
         }
         if read.is_empty() {
