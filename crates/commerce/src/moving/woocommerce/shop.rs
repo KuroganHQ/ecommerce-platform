@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::answer::{id, list, number, picture, rendered, text};
 use super::content::{self, Article, Entry};
 use super::product::{self, Basis};
-use super::site::{Api, Site, Window};
+use super::site::{Api, SETTINGS, Site, Window};
 use super::{note, plain, sales};
 use crate::moving::decimal::Decimal;
 use crate::moving::reader::{Batch, Cursor, Part, ReadError, Reader};
@@ -56,7 +56,7 @@ impl Settings {
     async fn read(site: &Site) -> Result<Self, ReadError> {
         let group = async |name: &str| {
             let route = format!("/wc/v3/settings/{name}");
-            let (options, _) = site.rows(Api::Shop, &route, "", "settings").await?;
+            let (options, _) = site.rows(Api::Shop, &route, "", SETTINGS).await?;
             Ok::<_, ReadError>(options)
         };
         let value = |group: &[Value], key: &str| {
@@ -83,7 +83,7 @@ impl Settings {
         ];
         Ok(Self {
             currency: value(&general, "woocommerce_currency").ok_or_else(|| {
-                ReadError::Invalid(note("unexpected_answer", Some("currency"), "settings"))
+                ReadError::Invalid(note("unexpected_answer", Some("currency"), SETTINGS))
             })?,
             taxed,
             with_vat: value(&tax, "woocommerce_prices_include_tax").as_deref() == Some("yes"),

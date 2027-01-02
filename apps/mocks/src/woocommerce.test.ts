@@ -44,12 +44,10 @@ test("the other shops fail the way real ones do", async () => {
   ]);
   const moved = await get("moved/wp-json/wc/v3/products", KEY);
   expect(moved.headers.get("location")).toMatch(/\/woo\/shop\/wp-json\/wc\/v3\/products$/);
-  const busy = [
-    await get("busy/wp-json/wc/v3/orders", KEY),
-    await get("busy/wp-json/wc/v3/orders", KEY),
-  ];
-  expect(busy.map((r) => r.status).sort()).toEqual([200, 429]);
-  expect(busy.find((r) => r.status === 429)?.headers.get("retry-after")).toBe("2");
+  const busy: Response[] = [];
+  for (let i = 0; i < 10; i++) busy.push(await get("busy/wp-json/wc/v3/orders", KEY));
+  const refused = busy.filter((r) => r.status === 429);
+  expect(refused.map((r) => r.headers.get("retry-after"))).toEqual(["2"]);
 });
 
 test("the big shop has a thousand products with variations of their own", async () => {

@@ -373,6 +373,11 @@ async fn stock_of_the_parent_is_shared_and_not_given_to_each_variant() {
         [Tracking::Shared(dec("8")), Tracking::Shared(dec("8"))]
     );
     assert_eq!(notes(&caps.notes), [("shared_stock", None, "Kšiltovka")]);
+    let codes = data!(caps, Product).variants.iter();
+    assert!(
+        codes.map(|v| &v.sku).all(Option::is_none),
+        "the product's own code is not theirs"
+    );
     let book = &product(&records, "130").variants[0];
     assert_eq!(stock(book), Tracking::Tracked(dec("0")), "sold below zero");
     assert!(book.stock.as_ref().unwrap().sell_when_out);
@@ -882,6 +887,11 @@ async fn a_site_without_woocommerce_says_so() {
     old.state.lock().unwrap().routes.clear();
     let Some(ReadError::Invalid(note)) = old.connect_with(KEY, None).await.err() else {
         panic!("there is no shop")
+    };
+    assert_eq!(note.code, "not_woocommerce");
+    old.fail("/wc/v3/settings/general", 404, &[], "<p>Nic tu není</p>");
+    let Some(ReadError::Invalid(note)) = old.connect_with(KEY, None).await.err() else {
+        panic!("there is no WordPress")
     };
     assert_eq!(note.code, "not_woocommerce");
 }

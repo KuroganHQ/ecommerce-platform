@@ -24,6 +24,8 @@ const LIMITS: Limits = Limits {
 const PAGE: u64 = 100;
 const MAX_ENTITIES: u64 = 1_000_000;
 const MAX_PAGES_AT_ONCE: u64 = 100;
+const SHOP: &str = "shop";
+pub(super) const SETTINGS: &str = "settings";
 const MAX_WAIT: TimeDelta = TimeDelta::hours(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,7 +124,7 @@ impl Site {
         if speaks(&site.answer(Api::Shop, probe, "").await?) {
             return Ok(site);
         }
-        Err(site.refusal(&first, "WooCommerce"))
+        Err(site.refusal(&first, SHOP))
     }
 
     pub(super) fn address(&self) -> &str {
@@ -180,9 +182,10 @@ impl Site {
             300..=399 => self.moved(answer),
             401 if is_login => ReadError::Credentials,
             401 | 403 if is_right => ReadError::Scope(what.to_owned()),
-            404 if !code.is_empty() => {
+            404 => {
                 let missing = match code {
-                    "rest_no_route" => "not_woocommerce",
+                    "" | "rest_no_route" if matches!(what, SHOP | SETTINGS) => "not_woocommerce",
+                    "" | "rest_no_route" => "not_offered",
                     _ => "not_found",
                 };
                 ReadError::Invalid(note(missing, None, what))

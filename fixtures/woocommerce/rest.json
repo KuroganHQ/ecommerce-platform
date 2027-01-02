@@ -272,7 +272,7 @@
       "post_password": "",
       "description": "<p>Kšiltovka.</p>",
       "short_description": "",
-      "sku": "",
+      "sku": "KSILT",
       "global_unique_id": "",
       "price": "300.00",
       "regular_price": "",
@@ -982,7 +982,7 @@
     {
       "id": 121,
       "status": "publish",
-      "sku": "",
+      "sku": "KSILT",
       "global_unique_id": "",
       "price": "300.00",
       "regular_price": "300.00",
@@ -1009,7 +1009,7 @@
     {
       "id": 122,
       "status": "publish",
-      "sku": "",
+      "sku": "KSILT",
       "global_unique_id": "",
       "price": "300.00",
       "regular_price": "300.00",

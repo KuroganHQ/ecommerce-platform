@@ -8,7 +8,7 @@ import type { Context, Hono } from "hono";
  * follow the controllers of WooCommerce and WordPress; the data is `fixtures/woocommerce/rest.json`.
  *
  * - `shop`; `plain` has no permalinks (`?rest_route=` only); `big` has 1,000 products;
- * - `slow` answers after a second; `busy` refuses every second request with 429;
+ * - `slow` answers after a second; `busy` refuses every tenth request with 429;
  *   `firewall` answers with a web page; `moved` sends everybody to `shop`.
  */
 export const KEY = { user: "ck_read", password: "cs_read" };
@@ -143,7 +143,7 @@ export function woocommerceRoutes(app: Hono) {
     if (!route) return page(404);
     if (shop === "slow") await sleep(1000);
     requests += 1;
-    if (shop === "busy" && requests % 2 === 1) {
+    if (shop === "busy" && requests % 10 === 0) {
       c.header("Retry-After", "2");
       return refuse(c, 429, "too_many_requests");
     }
