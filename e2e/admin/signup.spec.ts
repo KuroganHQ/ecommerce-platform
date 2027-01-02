@@ -180,7 +180,7 @@ async function createShop(page: Page, answer: string) {
 for (const [answer, from, leads] of [
   ["Shopify", "shopify", "/imports"],
   ["Shoptet", "shoptet", "/move?from=shoptet"],
-  ["WooCommerce", "woocommerce", "/imports"],
+  ["WooCommerce", "woocommerce", "/move?from=woocommerce"],
   ["Yes, somewhere else", "other", "/imports"],
 ] as const)
   test(`a shop from elsewhere is brought over first (${answer})`, async ({ page }) => {
