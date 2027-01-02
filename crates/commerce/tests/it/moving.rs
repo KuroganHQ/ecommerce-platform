@@ -703,9 +703,11 @@ async fn a_repeated_or_stopped_turn_writes_nothing_twice(owner: PgPool) {
     // Two workers hold the same job, as after a lost lease.
     let step = || run::step(&w.db, &w.worker, w.shop.tenant, id, turn);
     let (a, b) = tokio::join!(step(), step());
-    // The loser meets a row the winner wrote and is refused or finds nothing to do.
-    assert!(a.is_ok() || b.is_ok());
-    w.settle(id).await;
+    a.unwrap();
+    b.unwrap();
+    let done = w.settle(id).await;
+    let products_part = part(&done.result, Part::Products);
+    assert_eq!((products_part.created, products_part.left_out), (8, 0));
     assert_eq!(w.count("products").await, products + 8);
     step().await.unwrap();
     assert_eq!(w.count("products").await, products + 8);

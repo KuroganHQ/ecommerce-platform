@@ -1201,6 +1201,34 @@ async fn stop(db: &PgPool, tenant: Uuid, me: (Uuid, i32), e: &ReadError) -> Resu
     fail(db, tenant, me, code, &detail).await
 }
 
+/// Locks the run for one record. `false` when it was cancelled, or another worker with the same
+/// job is ahead: the record is theirs.
+async fn holds(
+    tx: &mut TenantTx,
+    (id, turn): (Uuid, i32),
+    position: &Value,
+) -> Result<bool, Error> {
+    let mine = sqlx::query_scalar!(
+        "SELECT id FROM shop_moves
+         WHERE id = $1 AND turn = $2 AND status = 'writing' FOR UPDATE",
+        id,
+        turn
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
+    if mine.is_none() {
+        return Ok(false);
+    }
+    // Read after the lock: the other worker's commit is visible only to a new statement.
+    Ok(sqlx::query_scalar!(
+        r#"SELECT position = $2 AS "same!" FROM shop_moves WHERE id = $1"#,
+        id,
+        position
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
 async fn write_turn(
     db: &PgPool,
     worker: &Worker,
@@ -1212,6 +1240,8 @@ async fn write_turn(
     let (id, turn) = (r.id, r.turn);
     let mut position: Position = of(r.position.clone())?;
     let mut result: Report = of(r.result.clone())?;
+    // As the row has it: a finished chunk moves `position` on without saving.
+    let mut here = r.position.clone();
     while started.elapsed() < TURN {
         let mut tx = tenant_tx(db, tenant).await?;
         let chunk = stage::chunk(&mut tx, id, position.chunk).await?;
@@ -1238,6 +1268,9 @@ async fn write_turn(
         while position.index < records.len() && started.elapsed() < TURN {
             let record = &records[position.index];
             let mut tx = begin(db, tenant).await?;
+            if !holds(&mut tx, (id, turn), &here).await? {
+                return Ok(());
+            }
             let written = writer.write(&mut tx, record).await;
             let mut after = result.clone();
             let part = after.part(chunk.part);
@@ -1248,6 +1281,9 @@ async fn write_turn(
                 Err(e @ (Error::Validation { .. } | Error::Conflict { .. } | Error::NotFound)) => {
                     tx.rollback().await?;
                     tx = begin(db, tenant).await?;
+                    if !holds(&mut tx, (id, turn), &here).await? {
+                        return Ok(());
+                    }
                     let at = format!("{} ({})", writer::name(record), e.code());
                     writer::Outcome::left_out("refused_here", at)
                 }
@@ -1255,22 +1291,18 @@ async fn write_turn(
             };
             outcome.add_to(part);
             position.index += 1;
-            let saved = sqlx::query!(
-                "UPDATE shop_moves SET position = $3, result = $4, updated_at = now()
-                 WHERE id = $1 AND turn = $2 AND status = 'writing'",
+            let next = to(&position)?;
+            sqlx::query!(
+                "UPDATE shop_moves SET position = $2, result = $3, updated_at = now()
+                 WHERE id = $1",
                 id,
-                turn,
-                to(&position)?,
+                next,
                 to(&after)?
             )
             .execute(&mut *tx)
             .await?;
-            if saved.rows_affected() == 0 {
-                // Cancelled or taken over: this record is not written.
-                return Ok(());
-            }
             tx.commit().await?;
-            result = after;
+            (result, here) = (after, next);
         }
         if position.index >= records.len() {
             position.chunk = chunk.number + 1;
