@@ -148,7 +148,7 @@ test("the shop closes at its minute, serves old orders and opens with the paymen
   await expect(admin.getByText("Thank you. Your plan is Launch.")).toBeVisible();
   expect(await status(visitor, `${CZ}/`), "open with the next request").toBe(200);
 
-  await choosing.reload();
+  await choosing.getByRole("radio", { name: /Testovací platba/ }).check();
   await acceptAndPlace(choosing);
   await fakePay(choosing, "Pay");
   for (const page of [admin, paying, choosing, visitor]) await page.context().close();
