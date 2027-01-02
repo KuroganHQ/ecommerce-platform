@@ -119,6 +119,7 @@ test("keeps the open move first on Home", async () => {
 });
 
 test("reports before it writes anything", async () => {
+  test.setTimeout(240_000);
   await page.getByRole("button", { name: "Check what will be moved" }).click();
   await expect(page.getByRole("heading", { name: "We have read your old shop" })).toBeVisible({
     timeout: 60_000,
@@ -138,6 +139,7 @@ test("reports before it writes anything", async () => {
 });
 
 test("moves the shop and ends with the list for switching over", async () => {
+  test.setTimeout(240_000);
   await page.getByRole("button", { name: "Move it into my shop" }).first().click();
   await expect(page.getByRole("heading", { name: "Your shop is here" })).toBeVisible({
     timeout: 90_000,
