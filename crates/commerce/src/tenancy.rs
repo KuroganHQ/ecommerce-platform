@@ -13,7 +13,6 @@ use uuid::Uuid;
 use crate::checkout_access::ShopOrigin;
 use crate::closing::{self, ClosedShop};
 use crate::domain_checks::{self, DnsCheck, DomainRecord};
-
 use crate::{audit, capability, id, plans, pricing, storefront, themes, unique_violation};
 
 /// Staff roles, weakest first (spec §5.3). `staff` has no settings, payment config, staff

@@ -143,9 +143,7 @@ pub async fn create(tx: &mut TenantTx, ctx: &Context) -> Result<(Uuid, String), 
     insert(tx, ctx).await
 }
 
-/// A cart to price goods for an order that exists, also in a closed shop. The caller rolls it
-/// back: it never becomes an order.
-pub(crate) async fn calculation(tx: &mut TenantTx, ctx: &Context) -> Result<Uuid, Error> {
+pub(crate) async fn for_calculation(tx: &mut TenantTx, ctx: &Context) -> Result<Uuid, Error> {
     Ok(insert(tx, ctx).await?.0)
 }
 

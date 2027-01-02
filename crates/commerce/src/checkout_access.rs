@@ -132,8 +132,7 @@ impl Reach {
 }
 
 /// Every condition sits in the locking `WHERE`, so a request queued behind a rotation
-/// re-checks the committed row and finds none. An open checkout of a closed shop is
-/// `409 shop_closed`; a converted one still reaches its order.
+/// re-checks the committed row and finds none.
 async fn guard(
     tx: &mut TenantTx,
     ctx: &Context,

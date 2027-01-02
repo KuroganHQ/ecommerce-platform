@@ -53,9 +53,7 @@ export interface Site {
   };
   experiment?: RunningExperiment | null;
   assistant_access?: boolean | undefined;
-  /** When the shop stops selling unless somebody pays before (epoch ms). */
   closes_at?: number | undefined;
-  /** Set while the shop is closed for visitors. */
   closed?: ClosedShop | undefined;
 }
 
@@ -292,10 +290,7 @@ export class ApiPreviewResolver implements PreviewResolver {
   }
 }
 
-/**
- * 60 s cache in front of the resolver (spec §9.3.1), purged by `/_edge/purge`. From a shop's
- * closing on every request asks again: time alone closes a shop, and paying opens it at once.
- */
+/** 60 s cache in front of the resolver (spec §9.3.1), purged by `/_edge/purge`. */
 export class CachedResolver implements SiteResolver {
   readonly #inner: SiteResolver;
   readonly #ttlMs: number;

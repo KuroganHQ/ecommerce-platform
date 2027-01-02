@@ -1,5 +1,4 @@
 //! What visitors of a closed shop still read (SHOP-312): who the seller is and its legal pages.
-//! Whether a shop is closed is [`crate::plans::ensure_open`]'s question.
 
 use chrono::{DateTime, Utc};
 use platform::Error;

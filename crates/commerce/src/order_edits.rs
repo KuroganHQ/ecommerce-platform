@@ -619,7 +619,7 @@ async fn todays_items(
     sqlx::query("SAVEPOINT todays_items")
         .execute(&mut **tx)
         .await?;
-    let id = cart::calculation(tx, ctx).await?;
+    let id = cart::for_calculation(tx, ctx).await?;
     sqlx::query!(
         "UPDATE carts SET ship_to_country = $2 WHERE id = $1",
         id,

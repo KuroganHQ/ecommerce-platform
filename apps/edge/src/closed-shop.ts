@@ -19,11 +19,6 @@ export interface ClosedShop {
   legal_pages: { locale: string; slug: string; title: string }[];
 }
 
-/**
- * What a closed shop still answers, on the shop's host and on its checkout host: orders that
- * exist with their payment, withdrawal and review, consent and unsubscribing, and the files those
- * pages need. Everything else is closed, so a new route starts out closed.
- */
 const OPEN = [
   /^\/o(\/|$)/,
   /^\/payment-return$/,
@@ -39,12 +34,11 @@ const OPEN = [
 ];
 const CONTENT_PAGE = /^\/pages\/([^/]+)$/;
 
-/** `path` comes without the locale prefix. */
-export function staysOpen(closed: ClosedShop, path: string): boolean {
-  const slug = CONTENT_PAGE.exec(path)?.[1];
+export function staysOpen(closed: ClosedShop, pathWithoutLocale: string): boolean {
+  const slug = CONTENT_PAGE.exec(pathWithoutLocale)?.[1];
   return slug
     ? closed.legal_pages.some((p) => p.slug === slug)
-    : OPEN.some((open) => open.test(path));
+    : OPEN.some((open) => open.test(pathWithoutLocale));
 }
 
 const TEXTS = {

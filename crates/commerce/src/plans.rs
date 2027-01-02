@@ -320,7 +320,6 @@ pub fn shop_state(s: &Standing, billing_on: bool, now: DateTime<Utc>) -> ShopSta
 }
 
 impl ShopState {
-    /// When the shop stops selling (or stopped) unless somebody pays before.
     pub fn closes_at(&self) -> Option<DateTime<Utc>> {
         match *self {
             Self::Trial { ends_at } => ends_at.map(|end| end + Duration::days(GRACE_DAYS)),
@@ -377,7 +376,6 @@ pub async fn is_closed(tx: &mut TenantTx) -> Result<bool, Error> {
     Ok(state(tx, tenant_id).await?.is_closed())
 }
 
-/// May this shop sell now? Asked in the transaction that makes or opens a cart.
 pub async fn ensure_open(tx: &mut TenantTx) -> Result<(), Error> {
     if is_closed(tx).await? {
         return Err(Error::Conflict {
