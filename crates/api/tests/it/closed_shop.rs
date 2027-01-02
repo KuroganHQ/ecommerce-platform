@@ -311,8 +311,8 @@ async fn the_edge_learns_the_moment_and_then_what_to_say(db: PgPool) {
     assert_eq!(closed["seller"]["company_name"], "Demo s.r.o.");
     assert_eq!(
         closed["legal_pages"],
-        json!([{"locale": "cs", "slug": "podminky", "title": "podminky"},
-               {"locale": "cs", "slug": "soukromi", "title": "soukromi"}])
+        json!([{"legal_type": "terms", "locale": "cs", "slug": "podminky", "title": "podminky"},
+               {"legal_type": "privacy", "locale": "cs", "slug": "soukromi", "title": "soukromi"}])
     );
 
     testkit::subscribed(&c.runtime, c.shop.tenant, "launch").await;

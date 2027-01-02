@@ -655,6 +655,10 @@ pub async fn delivery_refusal(
         .fetch_one(&mut **tx)
         .await?;
     let key: String = row.try_get("idempotency_key")?;
+    if (key.starts_with("watch:alert:") || key.starts_with("flow:")) && plans::is_closed(tx).await?
+    {
+        return Ok(Some("shop_closed"));
+    }
     if let Some(watch_text) = key.strip_prefix("watch:alert:") {
         let mut parts = watch_text.split(':');
         let Ok(watch) = Uuid::parse_str(parts.next().unwrap_or_default()) else {

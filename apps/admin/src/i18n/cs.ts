@@ -3018,8 +3018,7 @@ export const cs: Dictionary = {
     sku_taken: "Tento kód SKU už používá jiný produkt.",
     slug_taken: "Tento URL slug se už používá.",
     already_exists: "Záznam už existuje.",
-    shop_closed:
-      "Váš obchod je pro zákazníky zavřený, proto nepřijímá nové objednávky a neposílá newslettery.",
+    shop_closed: "Váš obchod je pro zákazníky zavřený, proto nepřijímá nové objednávky.",
     variant_options_taken: "Dvě varianty mají stejné hodnoty vlastností.",
     idempotency_conflict:
       "Tato akce už byla odeslána s jinými údaji. Obnovte stránku a zkuste to znovu.",

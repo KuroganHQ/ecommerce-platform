@@ -34,8 +34,10 @@ const closed = {
     returns_address: "",
   },
   legal_pages: [
-    { locale: "cs", slug: "obchodni-podminky", title: "Obchodní podmínky" },
-    { locale: "en", slug: "terms", title: "Terms" },
+    { legal_type: "terms", locale: "cs", slug: "obchodni-podminky", title: "Obchodní podmínky" },
+    { legal_type: "terms", locale: "en", slug: "terms", title: "Terms" },
+    { legal_type: "privacy", locale: "cs", slug: "soukromi", title: "Soukromí" },
+    { legal_type: "withdrawal", locale: "de", slug: "widerruf", title: "Widerruf" },
   ],
 };
 
@@ -178,7 +180,6 @@ const CALLS: [string, string][] = [
   ["POST", "/_p/checkout/start"],
   ["GET", "/_p/checkout"],
   ["PUT", "/_p/checkout/contact"],
-  ["POST", "/_p/checkout/place-order"],
   ["POST", "/_p/order-again"],
 ];
 const CHECKOUT_PAGES = [
@@ -208,6 +209,7 @@ describe("a closed shop", () => {
     expect(res.headers.get("retry-after")).toBe("3600");
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-robots-tag")).toBe("noindex");
+    expect(res.headers.get("referrer-policy"), "the address can carry a token").toBe("no-referrer");
     const html = await res.text();
     expect(html).toMatch(/<h1>(Obchod je zavřený|This shop is closed)<\/h1>/);
     expect(html).not.toContain("theme ");
@@ -216,7 +218,6 @@ describe("a closed shop", () => {
 
   test.each([
     ...shops.flatMap((origin) => CALLS.map(([m, p]) => [m, `${origin}${p}`])),
-    ["POST", "http://checkout.iso.localhost:8280/_p/checkout/place-order"],
     ["PUT", "http://checkout.iso.localhost:8280/_p/checkout/contact"],
     ["POST", "http://checkout.iso.localhost:8280/_p/flows/restore-cart"],
   ])("refuses %s %s", async (method, url) => {
@@ -278,9 +279,21 @@ describe("a closed shop", () => {
     expect(cs).toContain('href="http://shop.accounts.localhost:8280/account"');
     const en = await (await send("http://same.localhost:8280/en/c/x", "GET", NAVIGATION)).text();
     expect(en).toContain('<html lang="en">');
-    expect(en).toContain('href="http://same.localhost:8280/en/pages/terms"');
+    for (const slug of ["terms", "soukromi", "widerruf"])
+      expect(en).toContain(`href="http://same.localhost:8280/en/pages/${slug}"`);
+    expect(en).not.toContain("obchodni-podminky");
+    expect(cs).toContain('href="http://same.localhost:8280/pages/widerruf"');
+    expect([cs.includes("Česko"), en.includes("Czechia")]).toEqual([true, true]);
     for (const html of [cs, en])
       expect(html).not.toMatch(/platb|předplat|tarif|nezaplat|subscri|unpaid|billing|trial/i);
+  });
+
+  test("lets an order through: commerce knows whether it was already made", async () => {
+    api.calls.length = 0;
+    const url = "http://checkout.iso.localhost:8280/_p/checkout/place-order";
+    const headers = { ...JSON_BODY, "idempotency-key": "k-1" };
+    expect((await send(url, "POST", headers)).status).toBe(201);
+    expect(api.calls.map((c) => c.headers["idempotency-key"])).toEqual(["k-1"]);
   });
 
   test("works without company details and for HEAD", async () => {

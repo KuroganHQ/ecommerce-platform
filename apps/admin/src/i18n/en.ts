@@ -3041,8 +3041,7 @@ export const en = {
     sku_taken: "This SKU is already used by another product.",
     slug_taken: "This URL slug is already used.",
     already_exists: "It already exists.",
-    shop_closed:
-      "Your shop is closed for customers, so it takes no new orders and sends no newsletters.",
+    shop_closed: "Your shop is closed for customers, so it takes no new orders.",
     variant_options_taken: "Two variants have the same option values.",
     idempotency_conflict:
       "This action was already submitted with different data. Reload and retry.",

@@ -12,11 +12,12 @@ export interface ClosedShop {
     street: string;
     city: string;
     postal_code: string;
+    country: string;
     email: string;
     phone: string;
     registry: string;
   };
-  legal_pages: { locale: string; slug: string; title: string }[];
+  legal_pages: { legal_type: string; locale: string; slug: string; title: string }[];
 }
 
 const OPEN = [
@@ -27,7 +28,7 @@ const OPEN = [
   /^\/_p\/(orders|fake-pay|withdraw|unsubscribe)(\/|$)/,
   /^\/_p\/(consent|reviews|e|tokens\.css)$/,
   /^\/_p\/newsletter\/(confirm|unsubscribe|resubscribe|click)$/,
-  /^\/_p\/(watch\/confirm|flows\/unsubscribe)$/,
+  /^\/_p\/(watch\/confirm|flows\/unsubscribe|checkout\/place-order)$/,
   /^\/(_astro|_checkout|media)\//,
   /^\/robots\.txt$/,
   /^\/(?!_p\/).+\.(css|m?js|svg|png|jpe?g|gif|webp|avif|ico|woff2?|webmanifest)$/i,
@@ -113,17 +114,20 @@ function page(site: Site, closed: ClosedShop, locale: string): string {
     escapeHtml(s.company_name),
     escapeHtml(s.street),
     escapeHtml(`${s.postal_code} ${s.city}`.trim()),
+    s.country && new Intl.DisplayNames([language], { type: "region" }).of(s.country),
     s.company_id && `${t.id}: ${escapeHtml(s.company_id)}`,
     escapeHtml(s.registry),
     s.email && `<a href="mailto:${escapeHtml(s.email)}">${escapeHtml(s.email)}</a>`,
     s.phone && `<a href="tel:${escapeHtml(s.phone.replace(/\s/g, ""))}">${escapeHtml(s.phone)}</a>`,
   ].filter(Boolean);
-  const inLocale = (l: string) => closed.legal_pages.filter((p) => p.locale === l);
-  const own = inLocale(locale);
-  const legal = (own.length ? own : inLocale(site.locale)).map((p) => {
-    const prefix = p.locale === site.locale ? "" : `/${p.locale}`;
-    const href = `${site.shopOrigin ?? ""}${prefix}/pages/${encodeURIComponent(p.slug)}`;
-    return `<li><a href="${escapeHtml(href)}">${escapeHtml(p.title)}</a></li>`;
+  const prefix = locale === site.locale ? "" : `/${locale}`;
+  const legal = [...new Set(closed.legal_pages.map((p) => p.legal_type))].flatMap((type) => {
+    const versions = closed.legal_pages.filter((p) => p.legal_type === type);
+    const inLocale = (l: string) => versions.find((p) => p.locale === l);
+    const shown = inLocale(locale) ?? inLocale(site.locale) ?? versions[0];
+    if (!shown) return [];
+    const href = `${site.shopOrigin ?? ""}${prefix}/pages/${encodeURIComponent(shown.slug)}`;
+    return `<li><a href="${escapeHtml(href)}">${escapeHtml(shown.title)}</a></li>`;
   });
   return `<!doctype html><html lang="${language}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -166,6 +170,7 @@ export function closedResponse(
     );
   }
   for (const [k, v] of Object.entries(securityHeaders("checkout", CSP))) headers.set(k, v);
+  headers.set("referrer-policy", "no-referrer");
   headers.set("content-type", "text/html; charset=utf-8");
   return new Response(req.method === "HEAD" ? null : page(site, closed, locale), {
     status: 503,

@@ -1401,3 +1401,55 @@ async fn a_closed_shop_sends_nothing_by_itself_and_nothing_late(db: PgPool) {
         .unwrap();
     assert_eq!(fired, 1, "the watch itself was kept");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn automatic_mail_that_waits_in_the_queue_is_not_delivered_after_the_closing(db: PgPool) {
+    commerce::plans::set_billing_on(true);
+    let rt = testkit::runtime_pool(&db, 4).await;
+    let s = shop(&rt, "flowqueued").await;
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    cart_with_consent(&mut tx, s.cz, s.variants[0], "buyer@example.com", None).await;
+    consent::record_server(
+        &mut tx,
+        &Subject::Email("buyer@example.com".into()),
+        ConsentPurpose::EmailMarketing,
+        true,
+        consent::TEXT_VERSION,
+        "checkout",
+        None,
+    )
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO flow_watches(tenant_id,market_id,variant_id,kind,email,locale,status,unsubscribe_hash) VALUES($1,$2,$3,'back_in_stock','watch@example.com','cs','confirmed',$4)")
+        .bind(s.tenant).bind(s.cz).bind(s.variants[0]).bind(vec![7_u8; 32])
+        .execute(&mut *tx).await.unwrap();
+    let urls = PublicUrls::default();
+    let in_stock =
+        json!({"variant_id":s.variants[0],"before":{"available":0},"after":{"available":10}});
+    flows::enroll_due(&mut tx, Utc::now()).await.unwrap();
+    flows::execute_due(&mut tx, &urls, Utc::now())
+        .await
+        .unwrap();
+    flows::watch_event(&mut tx, &urls, "inventory.changed", &in_stock, Utc::now())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    let queued: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM email_messages ORDER BY template")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(queued.len(), 2);
+    for message in &queued {
+        let refusal = flows::delivery_refusal(&mut tx, *message).await.unwrap();
+        assert_eq!(refusal, None);
+    }
+    tx.commit().await.unwrap();
+    testkit::closed(&rt, s.tenant).await;
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    for message in &queued {
+        let refusal = flows::delivery_refusal(&mut tx, *message).await.unwrap();
+        assert_eq!(refusal, Some("shop_closed"));
+    }
+}

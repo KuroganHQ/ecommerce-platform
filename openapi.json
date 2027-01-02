@@ -43206,11 +43206,15 @@
       "ClosedLegalPage": {
         "type": "object",
         "required": [
+          "legal_type",
           "locale",
           "slug",
           "title"
         ],
         "properties": {
+          "legal_type": {
+            "$ref": "#/components/schemas/LegalType"
+          },
           "locale": {
             "type": "string"
           },

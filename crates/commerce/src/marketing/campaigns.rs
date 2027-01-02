@@ -607,7 +607,6 @@ pub async fn schedule(
             detail: "only draft or scheduled campaigns can be scheduled".into(),
         });
     }
-    plans::ensure_open(tx).await?;
     let at = at.filter(|a| *a > now).unwrap_or(now);
     let audience = segments::audience(tx, &c.segment.unwrap_or_default(), now).await?;
     plans::emails_fit(tx, id, audience, at).await??;
@@ -1556,6 +1555,9 @@ pub async fn delivery_refusal(
     };
     if r.status == "cancelled" {
         return Ok(Some("campaign_cancelled"));
+    }
+    if plans::is_closed(tx).await? {
+        return Ok(Some("shop_closed"));
     }
     if r.personalized {
         let granted = match r.customer_id {

@@ -9682,6 +9682,7 @@ export interface components {
             url: string;
         };
         ClosedLegalPage: {
+            legal_type: components["schemas"]["LegalType"];
             locale: string;
             /** @description The page is `/pages/<slug>`. */
             slug: string;

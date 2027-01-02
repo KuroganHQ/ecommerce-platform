@@ -11,6 +11,7 @@ use crate::content::legal::{self, LegalEntity};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ClosedLegalPage {
+    pub legal_type: LegalType,
     pub locale: String,
     /// The page is `/pages/<slug>`.
     pub slug: String,
@@ -30,7 +31,7 @@ pub(crate) async fn closed_shop(
     name: String,
     now: DateTime<Utc>,
 ) -> Result<ClosedShop, Error> {
-    let mut pages = sqlx::query!(
+    let rows = sqlx::query!(
         r#"SELECT p.legal_type AS "legal_type!", t.locale, t.slug, t.title
            FROM pages p JOIN page_translations t ON t.page_id = p.id
            WHERE p.kind = 'legal' AND p.status = 'published' AND p.published_at <= $1
@@ -39,19 +40,21 @@ pub(crate) async fn closed_shop(
     )
     .fetch_all(&mut **tx)
     .await?;
-    pages.sort_by_key(|p| {
-        LegalType::parse(&p.legal_type).and_then(|t| LegalType::ALL.iter().position(|l| *l == t))
-    });
-    Ok(ClosedShop {
-        name,
-        seller: legal::entity(tx).await?.entity,
-        legal_pages: pages
-            .into_iter()
-            .map(|p| ClosedLegalPage {
+    let mut legal_pages: Vec<_> = rows
+        .into_iter()
+        .filter_map(|p| {
+            Some(ClosedLegalPage {
+                legal_type: LegalType::parse(&p.legal_type)?,
                 locale: p.locale,
                 slug: p.slug,
                 title: p.title,
             })
-            .collect(),
+        })
+        .collect();
+    legal_pages.sort_by_key(|p| LegalType::ALL.iter().position(|t| *t == p.legal_type));
+    Ok(ClosedShop {
+        name,
+        seller: legal::entity(tx).await?.entity,
+        legal_pages,
     })
 }
