@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE campaigns SET stopped_by_closing = true, updated_at = now(),\n                     finished_at = CASE WHEN status = 'sending' THEN $2 ELSE finished_at END,\n                     scheduled_at = CASE WHEN status = 'sending' THEN scheduled_at END,\n                     status = CASE WHEN status = 'sending' THEN 'cancelled' ELSE 'draft' END\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c83c1b53515b2de0c039531ac1d7e2ce8854141c09459c1e315d082f143644cd"
+}

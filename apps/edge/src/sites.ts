@@ -1,3 +1,5 @@
+import type { ClosedShop } from "./closed-shop.ts";
+
 /**
  * What the edge needs to know about a storefront host, mapped from the API's
  * `GET /internal/v1/resolve?host=` (spec §8.4) by `ApiResolver`.
@@ -51,6 +53,8 @@ export interface Site {
   };
   experiment?: RunningExperiment | null;
   assistant_access?: boolean | undefined;
+  closes_at?: number | undefined;
+  closed?: ClosedShop | undefined;
 }
 
 /** `commerce::experiments::ExperimentRef`. */
@@ -169,6 +173,8 @@ interface Resolved {
   checkout_origins: CheckoutPolicy[];
   experiment?: RunningExperiment | null;
   assistant_access?: boolean;
+  closes_at?: string | null;
+  closed?: ClosedShop | null;
 }
 
 /**
@@ -215,6 +221,8 @@ function toSite(r: Resolved): Site {
     checkout_origins: r.checkout_origins,
     experiment: r.experiment ?? null,
     assistant_access: r.assistant_access,
+    closes_at: r.closes_at ? Date.parse(r.closes_at) : undefined,
+    closed: r.closed ?? undefined,
   };
 }
 
@@ -293,7 +301,9 @@ export class CachedResolver implements SiteResolver {
   }
   async resolve(shopHost: string, now = Date.now()) {
     const hit = this.#cache.get(shopHost);
-    if (hit && now - hit.at < this.#ttlMs) return hit.site;
+    const closing = hit?.site?.closes_at;
+    if (hit && now - hit.at < this.#ttlMs && (closing === undefined || now < closing))
+      return hit.site;
     const site = await this.#inner.resolve(shopHost);
     this.#cache.delete(shopHost);
     // Bounded: unknown hosts are cached too (negative caching), so random Host floods must not grow it.

@@ -216,6 +216,7 @@
   "checkout.delivery_on": "Delivery: {from}",
   "checkout.ready_between": "Ready to collect between {from} and {to}",
   "checkout.ready_on": "Ready to collect: {from}",
+  "checkout.shop_closed": "The shop is closed now and takes no new orders.",
   "checkout.too_many_tries": "That was too many tries; try again in a minute.",
   "common.no": "No",
   "common.yes": "Yes",

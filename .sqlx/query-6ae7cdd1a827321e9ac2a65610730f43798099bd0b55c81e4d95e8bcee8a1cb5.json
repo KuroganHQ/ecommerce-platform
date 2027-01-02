@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.legal_type AS \"legal_type!\", t.locale, t.slug, t.title\n           FROM pages p JOIN page_translations t ON t.page_id = p.id\n           WHERE p.kind = 'legal' AND p.status = 'published' AND p.published_at <= $1\n           ORDER BY t.locale",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "legal_type!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "legal_type"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "locale",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_translations",
+            "name": "locale"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "slug",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_translations",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "page_translations",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6ae7cdd1a827321e9ac2a65610730f43798099bd0b55c81e4d95e8bcee8a1cb5"
+}

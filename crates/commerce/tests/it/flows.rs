@@ -1343,3 +1343,61 @@ async fn restore_cart_targets_the_snapshot(db: PgPool) {
         (t.snapshot, Some("buyer@example.com"))
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_closed_shop_sends_nothing_by_itself_and_nothing_late(db: PgPool) {
+    commerce::plans::set_billing_on(true);
+    let rt = testkit::runtime_pool(&db, 4).await;
+    let s = shop(&rt, "flowclosed").await;
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    cart_with_consent(&mut tx, s.cz, s.variants[0], "buyer@example.com", None).await;
+    consent::record_server(
+        &mut tx,
+        &Subject::Email("buyer@example.com".into()),
+        ConsentPurpose::EmailMarketing,
+        true,
+        consent::TEXT_VERSION,
+        "checkout",
+        None,
+    )
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO flow_watches(tenant_id,market_id,variant_id,kind,email,locale,status,unsubscribe_hash) VALUES($1,$2,$3,'back_in_stock','watch@example.com','cs','confirmed',$4)")
+        .bind(s.tenant).bind(s.cz).bind(s.variants[0]).bind(vec![7_u8; 32])
+        .execute(&mut *tx).await.unwrap();
+    flows::enroll_due(&mut tx, Utc::now()).await.unwrap();
+    tx.commit().await.unwrap();
+
+    testkit::closed(&rt, s.tenant).await;
+    let urls = PublicUrls::default();
+    let in_stock =
+        json!({"variant_id":s.variants[0],"before":{"available":0},"after":{"available":10}});
+    let mails = "SELECT count(*) FROM email_messages";
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    flows::execute_due(&mut tx, &urls, Utc::now())
+        .await
+        .unwrap();
+    let fired = flows::watch_event(&mut tx, &urls, "inventory.changed", &in_stock, Utc::now())
+        .await
+        .unwrap();
+    let sent: i64 = sqlx::query_scalar(mails).fetch_one(&mut *tx).await.unwrap();
+    assert_eq!((fired, sent), (0, 0));
+    let run: (String, String) = sqlx::query_as("SELECT status, exit_reason FROM flow_runs")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(run, ("cancelled".into(), "shop_closed".into()));
+    tx.commit().await.unwrap();
+
+    testkit::subscribed(&rt, s.tenant, "launch").await;
+    let mut tx = tenant_tx(&rt, s.tenant).await.unwrap();
+    flows::execute_due(&mut tx, &urls, Utc::now())
+        .await
+        .unwrap();
+    let sent: i64 = sqlx::query_scalar(mails).fetch_one(&mut *tx).await.unwrap();
+    assert_eq!(sent, 0, "an old reminder does not follow the reopening");
+    let fired = flows::watch_event(&mut tx, &urls, "inventory.changed", &in_stock, Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(fired, 1, "the watch itself was kept");
+}

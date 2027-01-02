@@ -3,12 +3,17 @@ import { call } from "../lib/client";
 import { Button, errorClass } from "../ui.tsx";
 import HydratedControls from "./HydratedControls";
 
-export default function OrderAgain(props: { id: string; label: string; error: string }) {
+export default function OrderAgain(props: {
+  id: string;
+  label: string;
+  error: string;
+  closed: string;
+}) {
   const [busy, setBusy] = createSignal(false);
-  const [failed, setFailed] = createSignal(false);
+  const [failed, setFailed] = createSignal<string>();
   const open = async () => {
     setBusy(true);
-    setFailed(false);
+    setFailed(undefined);
     const res = await call<{ url: string }>(
       "POST",
       `/_p/account/orders/${props.id}/order-again`,
@@ -17,7 +22,7 @@ export default function OrderAgain(props: { id: string; label: string; error: st
     if (res.data) return window.location.assign(res.data.url);
     if (res.status === 401) return window.location.reload();
     setBusy(false);
-    setFailed(true);
+    setFailed(res.code === "shop_closed" ? props.closed : props.error);
   };
   return (
     <HydratedControls class="grid justify-items-start gap-2">
@@ -26,7 +31,7 @@ export default function OrderAgain(props: { id: string; label: string; error: st
       </Button>
       <Show when={failed()}>
         <p role="alert" class={errorClass}>
-          {props.error}
+          {failed()}
         </p>
       </Show>
     </HydratedControls>

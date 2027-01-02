@@ -19,6 +19,7 @@ import { PickupMap } from "../components/order/PickupMap.tsx";
 import { PickupPoints } from "../components/order/PickupPoints.tsx";
 import { viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { PlanWay } from "../components/Plan.tsx";
 import { errorMessage, languageInText, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -169,7 +170,11 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
   const [shown, setShown] = createSignal<Preview>();
   const [dropped, setDropped] = createSignal("");
   const [tried, setTried] = createSignal(false);
-  const [notice, setNotice] = createSignal<{ tone: "warning" | "error"; text: string }>();
+  const [notice, setNotice] = createSignal<{
+    tone: "warning" | "error";
+    text: string;
+    error?: unknown;
+  }>();
   const [creating, setCreating] = createSignal(false);
   const [loading, setLoading] = createSignal<Person>();
   const [mapOpen, setMapOpen] = createSignal(false);
@@ -273,8 +278,8 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     return gap && t("newOrder.onlyInStock", { count: gap.available });
   };
 
-  const stop = (tone: "warning" | "error", text: string) => {
-    setNotice({ tone, text });
+  const stop = (tone: "warning" | "error", text: string, error?: unknown) => {
+    setNotice({ tone, text, error });
     queueMicrotask(() => alertBox?.focus());
   };
 
@@ -387,7 +392,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     } catch (e) {
       answered = e instanceof ApiError && e.status < 500;
       if (!alive) return;
-      stop("error", posted && !answered ? t("newOrder.unanswered") : problemText(e));
+      stop("error", posted && !answered ? t("newOrder.unanswered") : problemText(e), e);
       if (answered) void preview.refetch();
     } finally {
       askAgain = answered;
@@ -490,101 +495,103 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
           }}
         />
 
-        <Card title={t("orders.shipping")}>
-          <Show
-            when={methods().length}
-            fallback={
-              <p class="text-sm text-muted-foreground">
-                {checkout() ? t("newOrder.noShipping") : t("common.loading")}
-              </p>
-            }
-          >
-            <fieldset class="flex min-w-0 flex-col gap-3">
-              <legend class="sr-only">{t("orders.shipping")}</legend>
-              <For each={methods().map((m) => m.id)}>
-                {(id) => {
-                  const method = () => methods().find((m) => m.id === id);
-                  return (
-                    <Radio
-                      name="shipping"
-                      value={id}
-                      checked={draft.method_id === id}
-                      label={choiceLabel(method()?.name, method()?.price)}
-                      description={method()?.description ?? undefined}
-                      onChange={() => {
-                        setDropped("");
-                        choose({
-                          method_id: id,
-                          needs_point: method()?.needs_pickup_point ?? false,
-                          point: null,
-                        });
-                      }}
-                    />
-                  );
-                }}
-              </For>
-              <Show when={pickup()}>
-                <div
-                  ref={pointChoice}
-                  class="flex flex-wrap items-center gap-3 rounded-md bg-subtle p-3 text-sm"
-                >
-                  <p class="min-w-0 flex-1" role="status">
-                    <Show when={draft.point} fallback={t("newOrder.noPoint")}>
-                      {(p) => <span>{`${p().name}, ${p().street}, ${p().zip} ${p().city}`}</span>}
-                    </Show>
-                  </p>
-                  <Show
-                    when={pointList() ?? pointMap()}
-                    fallback={<p>{t("newOrder.mapUnavailable")}</p>}
+        <Show when={checkout() || !preview.isError}>
+          <Card title={t("orders.shipping")}>
+            <Show
+              when={methods().length}
+              fallback={
+                <p class="text-sm text-muted-foreground">
+                  {checkout() ? t("newOrder.noShipping") : t("common.loading")}
+                </p>
+              }
+            >
+              <fieldset class="flex min-w-0 flex-col gap-3">
+                <legend class="sr-only">{t("orders.shipping")}</legend>
+                <For each={methods().map((m) => m.id)}>
+                  {(id) => {
+                    const method = () => methods().find((m) => m.id === id);
+                    return (
+                      <Radio
+                        name="shipping"
+                        value={id}
+                        checked={draft.method_id === id}
+                        label={choiceLabel(method()?.name, method()?.price)}
+                        description={method()?.description ?? undefined}
+                        onChange={() => {
+                          setDropped("");
+                          choose({
+                            method_id: id,
+                            needs_point: method()?.needs_pickup_point ?? false,
+                            point: null,
+                          });
+                        }}
+                      />
+                    );
+                  }}
+                </For>
+                <Show when={pickup()}>
+                  <div
+                    ref={pointChoice}
+                    class="flex flex-wrap items-center gap-3 rounded-md bg-subtle p-3 text-sm"
                   >
-                    <Button onClick={() => setMapOpen(true)}>
-                      {t(draft.point ? "newOrder.changePoint" : "newOrder.choosePoint")}
-                    </Button>
-                  </Show>
-                </div>
-              </Show>
-            </fieldset>
-          </Show>
-        </Card>
+                    <p class="min-w-0 flex-1" role="status">
+                      <Show when={draft.point} fallback={t("newOrder.noPoint")}>
+                        {(p) => <span>{`${p().name}, ${p().street}, ${p().zip} ${p().city}`}</span>}
+                      </Show>
+                    </p>
+                    <Show
+                      when={pointList() ?? pointMap()}
+                      fallback={<p>{t("newOrder.mapUnavailable")}</p>}
+                    >
+                      <Button onClick={() => setMapOpen(true)}>
+                        {t(draft.point ? "newOrder.changePoint" : "newOrder.choosePoint")}
+                      </Button>
+                    </Show>
+                  </div>
+                </Show>
+              </fieldset>
+            </Show>
+          </Card>
 
-        <Card title={t("orders.payment")}>
-          <Show
-            when={payments().length}
-            fallback={
-              <p class="text-sm text-muted-foreground">
-                {checkout() ? t("newOrder.noPayment") : t("common.loading")}
-              </p>
-            }
-          >
-            <fieldset class="flex min-w-0 flex-col gap-3">
-              <legend class="sr-only">{t("orders.payment")}</legend>
-              <For each={payments().map((p) => p.kind)}>
-                {(kind) => {
-                  const option = () => payments().find((p) => p.kind === kind);
-                  return (
-                    <Radio
-                      name="payment"
-                      value={kind}
-                      checked={draft.payment === kind}
-                      label={choiceLabel(
-                        option()?.name,
-                        option()?.fee.amount_minor ? option()?.fee : null,
-                      )}
-                      description={paymentHint(kind)}
-                      onChange={() => {
-                        setDropped("");
-                        choose({ payment: kind });
-                      }}
-                    />
-                  );
-                }}
-              </For>
-            </fieldset>
-          </Show>
-          <Show when={(checkout()?.payment_methods ?? []).some((p) => !p.selectable)}>
-            <p class="mt-3 text-sm text-muted-foreground">{t("newOrder.codLater")}</p>
-          </Show>
-        </Card>
+          <Card title={t("orders.payment")}>
+            <Show
+              when={payments().length}
+              fallback={
+                <p class="text-sm text-muted-foreground">
+                  {checkout() ? t("newOrder.noPayment") : t("common.loading")}
+                </p>
+              }
+            >
+              <fieldset class="flex min-w-0 flex-col gap-3">
+                <legend class="sr-only">{t("orders.payment")}</legend>
+                <For each={payments().map((p) => p.kind)}>
+                  {(kind) => {
+                    const option = () => payments().find((p) => p.kind === kind);
+                    return (
+                      <Radio
+                        name="payment"
+                        value={kind}
+                        checked={draft.payment === kind}
+                        label={choiceLabel(
+                          option()?.name,
+                          option()?.fee.amount_minor ? option()?.fee : null,
+                        )}
+                        description={paymentHint(kind)}
+                        onChange={() => {
+                          setDropped("");
+                          choose({ payment: kind });
+                        }}
+                      />
+                    );
+                  }}
+                </For>
+              </fieldset>
+            </Show>
+            <Show when={(checkout()?.payment_methods ?? []).some((p) => !p.selectable)}>
+              <p class="mt-3 text-sm text-muted-foreground">{t("newOrder.codLater")}</p>
+            </Show>
+          </Card>
+        </Show>
       </fieldset>
 
       <div class="min-w-0 @4xl:sticky @4xl:top-4">
@@ -662,13 +669,13 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                     )
                   }
                 >
-                  {problemText(preview.error)}
+                  {problemText(preview.error)} <PlanWay error={preview.error} />
                 </Alert>
               </Show>
               <Show when={notice()}>
                 {(n) => (
                   <Alert tone={n().tone} live>
-                    {n().text}
+                    {n().text} <PlanWay error={n().error} />
                   </Alert>
                 )}
               </Show>

@@ -21,6 +21,7 @@ mod brand;
 mod carrier_modules;
 mod catalog;
 mod checkout;
+mod closed_shop;
 mod company;
 mod components;
 mod content;

@@ -20,6 +20,9 @@ export const planError = (refusal: PlanRefusal) =>
 
 export const refusalOf = (error: unknown) => (error instanceof ApiError ? error.plan : undefined);
 
+export const needsPlan = (error: unknown) =>
+  refusalOf(error) !== undefined || (error instanceof ApiError && error.code === "shop_closed");
+
 const DAY = 86_400_000;
 const SOON_DAYS = 7;
 
