@@ -63,7 +63,7 @@ api-native: ## Run the API on the host, port API_PORT, database APP_DB (needs `m
 	INTERNAL_API_TOKEN="$(INTERNAL_API_TOKEN)" SECRETS_KEY="$(SECRETS_KEY)" \
 	THEME_SECRET="$(THEME_SECRET)" THEME_BUILDER_TOKEN="$(THEME_BUILDER_TOKEN)" MAIL_EVENTS_SECRET="$(MAIL_EVENTS_SECRET)" \
 	EXPERIMENTS_SECRET="$(EXPERIMENTS_SECRET)" ACCOUNT_DOMAIN="$(ACCOUNT_DOMAIN)" \
-	DOMAIN_CNAME_TARGET="$(DOMAIN_CNAME_TARGET)" DOMAIN_APEX_ADDRESSES="$(DOMAIN_APEX_ADDRESSES)" \
+	SHOP_DOMAIN="$(SHOP_DOMAIN)" DOMAIN_CNAME_TARGET="$(DOMAIN_CNAME_TARGET)" DOMAIN_APEX_ADDRESSES="$(DOMAIN_APEX_ADDRESSES)" \
 	STRIPE_MOCK_URL=http://localhost:$(STRIPE_MOCK_PORT) STRIPE_WEBHOOK_SECRET=whsec_local_simulator_0123456789 \
 	SELF_SIGNUP="$(SELF_SIGNUP)" STRIPE_BILLING_WEBHOOK_SECRET="$(STRIPE_BILLING_WEBHOOK_SECRET)" \
 	STRIPE_BILLING_MOCK_URL=http://mocks.localhost:$(HTTP_PORT)/stripe-billing \
@@ -117,7 +117,7 @@ admin: ## Superadmin CLI in the api container, e.g. make admin args="create-tena
 
 seed: ## Create the demo shop and publish its theme and checkout; idempotent
 	$(COMPOSE_FULL) exec api /usr/local/bin/api admin seed-demo
-	$(COMPOSE_FULL) exec api /usr/local/bin/api admin sync-plans
+	$(COMPOSE_FULL) exec api /usr/local/bin/api admin sync-plans --stand-in-only
 	$(MAKE) theme-build
 
 logs: ## Follow logs (`make logs s=api` for one service)

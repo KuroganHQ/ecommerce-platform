@@ -22213,6 +22213,100 @@
             }
           },
           "422": {
+            "description": "invalid_slug | reserved_slug | invalid_name | unsupported_country",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/stores/address": {
+      "get": {
+        "tags": [
+          "signup"
+        ],
+        "summary": "Whether a new shop can take an address. Only for a signed-in user without a shop\n(`409 store_limit_reached`), rate-limited per user (`429 rate_limited`). `404` unless\n`SELF_SIGNUP=1`.",
+        "operationId": "store_address",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "description": "The subdomain the shop would get.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreAddress"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "store_limit_reached",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_slug | reserved_slug",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -39360,6 +39454,17 @@
             "type": "integer",
             "format": "int64"
           },
+          "refusal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanRefusal",
+                "description": "Some of the skipped products did not fit into the shop's plan."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skipped": {
             "type": "integer",
             "format": "int64",
@@ -40912,6 +41017,7 @@
         "required": [
           "configured",
           "shop",
+          "has_account",
           "checkout_open",
           "usage",
           "plans",
@@ -40948,6 +41054,10 @@
                 "type": "null"
               }
             ]
+          },
+          "has_account": {
+            "type": "boolean",
+            "description": "The shop has an account at Stripe, so its invoices are in the portal."
           },
           "limits": {
             "oneOf": [
@@ -48039,6 +48149,17 @@
               }
             ]
           },
+          "moving_from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MovingFrom",
+                "description": "`bring_products`: where the shop is now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "need": {
             "$ref": "#/components/schemas/StepNeed"
           },
@@ -49442,6 +49563,33 @@
           }
         },
         "additionalProperties": false
+      },
+      "HomeMarket": {
+        "type": "object",
+        "description": "What a new shop starts with in the country of its business.",
+        "required": [
+          "country",
+          "name",
+          "currency",
+          "locale"
+        ],
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2."
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "locale": {
+            "type": "string",
+            "description": "The language of the shop's texts: the country's own where we have templates in it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The market's name, as the country calls itself."
+          }
+        }
       },
       "HomePage": {
         "type": "object",
@@ -53389,6 +53537,16 @@
           }
         }
       },
+      "MovingFrom": {
+        "type": "string",
+        "description": "Where a merchant with a running shop comes from.",
+        "enum": [
+          "shopify",
+          "shoptet",
+          "woocommerce",
+          "other"
+        ]
+      },
       "MyApp": {
         "type": "object",
         "description": "An app of this shop, for its developer.",
@@ -54043,9 +54201,26 @@
         "type": "object",
         "required": [
           "name",
-          "slug"
+          "slug",
+          "country"
         ],
         "properties": {
+          "country": {
+            "type": "string",
+            "description": "The country of the business, one of `countries` in `GET /signup`. Its market, currency,\nprice list and language are the ones the shop starts with.",
+            "example": "CZ"
+          },
+          "moving_from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MovingFrom",
+                "description": "The merchant already has a shop there; its first step is then to bring the products over."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -62928,10 +63103,19 @@
         "type": "object",
         "required": [
           "enabled",
+          "shop_domain",
+          "countries",
           "trial_days",
           "plans"
         ],
         "properties": {
+          "countries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeMarket"
+            },
+            "description": "Where a shop can start, and the currency and language it gets there."
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -62941,6 +63125,10 @@
               "$ref": "#/components/schemas/PlanOffer"
             },
             "description": "What it can pay for afterwards, smallest first; empty while nothing is sold here."
+          },
+          "shop_domain": {
+            "type": "string",
+            "description": "A new shop lives at `<slug>.<shop_domain>`."
           },
           "trial_days": {
             "type": "integer",
@@ -63462,6 +63650,7 @@
         "enum": [
           "price_list",
           "product",
+          "bring_products",
           "product_draft",
           "product_not_for_sale",
           "manufacturer",
@@ -63547,6 +63736,17 @@
           "harm",
           "max_duration"
         ]
+      },
+      "StoreAddress": {
+        "type": "object",
+        "required": [
+          "free"
+        ],
+        "properties": {
+          "free": {
+            "type": "boolean"
+          }
+        }
       },
       "StoredDraft": {
         "type": "object",

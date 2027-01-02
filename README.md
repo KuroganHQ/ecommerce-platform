@@ -202,8 +202,10 @@ pnpm worktree:tidy       # this worktree: drop target/ once HEAD is a merged PR'
 
 ## Tenants and staff sign-in
 
-Staff accounts are invite-only (no public sign-up). A superadmin creates a tenant with its
-default CZ market, the `<slug>.localhost` domain and an owner, who gets a magic link by email:
+With `SELF_SIGNUP=1` (local default) a merchant signs up in the admin (`/signup`), names the country,
+and the shop starts with its market, currency, price list and language at `<slug>.<SHOP_DOMAIN>`.
+A superadmin can also create a tenant, always with a CZ market, and an owner, who gets a magic link
+by email:
 
 ```bash
 make admin args="create-tenant --slug demo --name 'Demo shop' --owner-email owner@example.com"

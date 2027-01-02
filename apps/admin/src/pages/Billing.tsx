@@ -128,10 +128,14 @@ function State(props: { overview: Overview; busy: boolean; onPortal: () => void 
     </Button>
   );
   const unpaid = () => open() !== undefined && shop().state !== "subscribed";
+  const invoices = () =>
+    props.overview.has_account ? portal("default", t("billing.invoices")) : undefined;
   return (
     <Switch>
       <Match when={shop().state === "managed"}>
-        <Alert title={t("billing.managedTitle")}>{t("billing.managedDesc")}</Alert>
+        <Alert title={t("billing.managedTitle")} actions={invoices()}>
+          {t("billing.managedDesc")}
+        </Alert>
       </Match>
       <Match when={shop().state === "subscribed" && open()}>
         {(s) => (
@@ -156,7 +160,7 @@ function State(props: { overview: Overview; busy: boolean; onPortal: () => void 
           <Alert
             tone={w().tone}
             title={w().title}
-            actions={unpaid() ? portal("confirm", t("billing.payNow")) : undefined}
+            actions={unpaid() ? portal("confirm", t("billing.payNow")) : invoices()}
           >
             {unpaid() ? t("billing.unpaid") : w().text}
           </Alert>
@@ -253,7 +257,7 @@ function Usage(props: { overview: Overview }) {
 function Plans(props: {
   overview: Overview;
   busy: Choice | null | undefined;
-  onChoose: (choice: Choice | null) => void;
+  onChoose: (choice: Choice) => void;
 }) {
   const subscription = () => props.overview.subscription;
   const open = () => subscription()?.open === true;
@@ -266,19 +270,16 @@ function Plans(props: {
   const current = () => (open() ? subscription()?.plan : undefined);
   const action = (plan: Plan) => {
     const choice = () => ({ plan: plan.plan, interval: interval(), currency: currency() });
-    const name = planName(plan.plan);
     return (
-      <Show when={current() !== plan.plan}>
-        <Button
-          block
-          variant={!open() && props.overview.fits === plan.plan ? "confirm" : "default"}
-          loading={props.busy?.plan === plan.plan}
-          disabled={props.busy !== undefined}
-          onClick={() => props.onChoose(open() ? null : choice())}
-        >
-          {t(open() ? "billing.change" : "billing.choose", { plan: name })}
-        </Button>
-      </Show>
+      <Button
+        block
+        variant={props.overview.fits === plan.plan ? "confirm" : "default"}
+        loading={props.busy?.plan === plan.plan}
+        disabled={props.busy !== undefined}
+        onClick={() => props.onChoose(choice())}
+      >
+        {t("billing.choose", { plan: planName(plan.plan) })}
+      </Button>
     );
   };
   return (
@@ -305,7 +306,7 @@ function Plans(props: {
         usage={props.overview.usage}
         current={current()}
         fits={props.overview.fits}
-        action={action}
+        action={open() ? undefined : action}
       />
       <p class="max-w-prose text-sm text-muted-foreground">{t("billing.always")}</p>
     </section>

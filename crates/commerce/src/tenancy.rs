@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use platform::Error;
-use platform::config::DomainConfig;
+use platform::config::{DomainConfig, is_local};
 use platform::db::{TenantTx, tenant_tx};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::checkout_access::ShopOrigin;
 use crate::closing::{self, ClosedShop};
 use crate::domain_checks::{self, DnsCheck, DomainRecord};
+use crate::markets::HomeMarket;
 use crate::{audit, capability, id, plans, pricing, storefront, themes, unique_violation};
 
 /// Staff roles, weakest first (spec §5.3). `staff` has no settings, payment config, staff
@@ -36,8 +37,6 @@ impl Role {
     }
 }
 
-/// Subdomains the platform itself uses under `*.localhost` (spec §3.2); a tenant slug must not
-/// shadow them.
 const RESERVED_SLUGS: &[&str] = &[
     "admin",
     "api",
@@ -51,6 +50,27 @@ const RESERVED_SLUGS: &[&str] = &[
     "static",
     "accounts",
     "developers",
+    "app",
+    "apps",
+    "assets",
+    "autoconfig",
+    "autodiscover",
+    "billing",
+    "cdn",
+    "dev",
+    "docs",
+    "ftp",
+    "help",
+    "login",
+    "media",
+    "mocks",
+    "ns1",
+    "ns2",
+    "shops",
+    "signup",
+    "smtp",
+    "status",
+    "support",
 ];
 
 pub fn validate_slug(slug: &str) -> Result<(), Error> {
@@ -105,9 +125,14 @@ fn invalid(code: &'static str, detail: &str) -> Error {
     }
 }
 
-/// Local development hostnames resolve to loopback, so there is nothing to verify.
-pub(crate) fn is_local(host: &str) -> bool {
-    host.ends_with(".localhost")
+/// Where a merchant with a running shop comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MovingFrom {
+    Shopify,
+    Shoptet,
+    Woocommerce,
+    Other,
 }
 
 pub struct NewTenant<'a> {
@@ -116,6 +141,9 @@ pub struct NewTenant<'a> {
     pub owner_user_id: &'a str,
     pub owner_email: &'a str,
     pub signup_user_id: Option<&'a str>,
+    pub home: &'a HomeMarket,
+    pub shop_domain: &'a str,
+    pub moving_from: Option<MovingFrom>,
     pub trial: bool,
 }
 
@@ -126,8 +154,23 @@ pub struct CreatedTenant {
     pub hostname: String,
 }
 
-/// Creates a tenant with its default CZ market and its price list, the `<slug>.localhost` domain and the owner's
-/// staff membership, in one transaction. The CLI, and self-signup (`signup_user_id`).
+fn shop_hostname(slug: &str, shop_domain: &str) -> String {
+    format!("{slug}.{shop_domain}")
+}
+
+pub async fn address_is_free(db: &PgPool, slug: &str, shop_domain: &str) -> Result<bool, Error> {
+    validate_slug(slug)?;
+    Ok(sqlx::query_scalar!(
+        r#"SELECT NOT EXISTS (SELECT 1 FROM platform.tenants WHERE slug = $1)
+              AND NOT EXISTS (SELECT 1 FROM platform.hostname_claims WHERE hostname = $2)
+                  AS "free!""#,
+        slug,
+        shop_hostname(slug, shop_domain)
+    )
+    .fetch_one(db)
+    .await?)
+}
+
 pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTenant, Error> {
     validate_slug(t.slug)?;
     let name = t.name.trim();
@@ -135,16 +178,20 @@ pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTena
         return Err(invalid("invalid_name", "name must be 1-200 characters"));
     }
     let tenant_id = id::new_id();
-    let hostname = format!("{}.localhost", t.slug);
+    let hostname = shop_hostname(t.slug, t.shop_domain);
+    let settings = t
+        .moving_from
+        .map_or_else(|| json!({}), |from| json!({ "moving_from": from }));
 
     let mut tx = tenant_tx(db, tenant_id).await?;
     sqlx::query!(
-        "INSERT INTO platform.tenants (id, slug, name, signup_user_id, plan, trial_ends_at)
-         VALUES ($1, $2, $3, $4, CASE WHEN $5::timestamptz IS NULL THEN 'standard' ELSE 'trial' END, $5)",
+        "INSERT INTO platform.tenants (id, slug, name, signup_user_id, settings, plan, trial_ends_at)
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::timestamptz IS NULL THEN 'standard' ELSE 'trial' END, $6)",
         tenant_id,
         t.slug,
         name,
         t.signup_user_id,
+        settings,
         t.trial.then(|| Utc::now() + chrono::Duration::days(crate::plans::TRIAL_DAYS))
     )
     .execute(&mut *tx)
@@ -167,9 +214,14 @@ pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTena
     })?;
     let market_id = sqlx::query_scalar!(
         "INSERT INTO markets (tenant_id, code, name, country_codes, currency, default_locale, locales, is_default)
-         VALUES ($1, 'cz', 'Česko', '{CZ}', 'CZK', 'cs', '{cs}', true)
+         VALUES ($1, $2, $3, ARRAY[$4::text], $5, $6, ARRAY[$6], true)
          RETURNING id",
-        tenant_id
+        tenant_id,
+        t.home.country.to_ascii_lowercase(),
+        t.home.name,
+        t.home.country,
+        t.home.currency.code(),
+        t.home.locale
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -213,14 +265,21 @@ pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTena
     .execute(&mut *tx)
     .await?;
     themes::assign_default(&mut tx, audit::PLATFORM_ACTOR).await?;
-    pricing::start_price_list(&mut tx, audit::PLATFORM_ACTOR, market_id, "CZK", "cs").await?;
+    pricing::start_price_list(
+        &mut tx,
+        audit::PLATFORM_ACTOR,
+        market_id,
+        t.home.currency.code(),
+        t.home.locale,
+    )
+    .await?;
     audit::record(
         &mut tx,
         audit::PLATFORM_ACTOR,
         "tenant.created",
         "tenant",
         Some(&tenant_id.to_string()),
-        &json!({ "slug": t.slug, "name": name, "owner": t.owner_user_id }),
+        &json!({ "slug": t.slug, "name": name, "owner": t.owner_user_id, "country": t.home.country }),
     )
     .await?;
     platform::queue::publish(
@@ -235,6 +294,19 @@ pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTena
         market_id,
         hostname,
     })
+}
+
+pub async fn moving_from(tx: &mut TenantTx) -> Result<Option<MovingFrom>, Error> {
+    let stored = sqlx::query_scalar!(
+        "SELECT settings -> 'moving_from' FROM platform.tenants WHERE id = $1",
+        tx.tenant_id()
+    )
+    .fetch_one(&mut **tx)
+    .await?;
+    stored
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|e| Error::Internal(format!("moving_from: {e}")))
 }
 
 #[derive(Debug, Clone, Serialize)]

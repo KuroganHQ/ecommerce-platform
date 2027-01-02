@@ -630,6 +630,53 @@ async fn a_shop_of_the_platform_buys_no_plan(db: PgPool) {
     assert!(f.stripe.lock().await.sessions.is_empty());
 }
 
+#[test]
+fn a_real_key_is_never_taken_for_the_stand_in() {
+    let stripe = |mode| {
+        let config = StripeConfig {
+            mode,
+            api_url: "http://127.0.0.1:1".parse().unwrap(),
+            secret_key: "sk_test_x".into(),
+            publishable_key: None,
+            webhook_secret: SECRET.into(),
+        };
+        Stripe::new(&config, reqwest::Client::new())
+    };
+    let stand_in = |mode, mock_url: Option<&str>| {
+        let config = BillingConfig {
+            webhook_secret: Some(SECRET.into()),
+            mock_url: mock_url.map(|url| url.parse().unwrap()),
+            automatic_tax: false,
+        };
+        Billing::new(Some(&stripe(mode)), &config)
+            .unwrap()
+            .is_stand_in()
+    };
+    let mock = Some("http://mocks.test/stripe-billing");
+    assert!(stand_in(StripeMode::Simulator, mock));
+    assert!(!stand_in(StripeMode::Simulator, None));
+    assert!(!stand_in(StripeMode::Test, mock));
+    assert!(!stand_in(StripeMode::Live, mock));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn old_invoices_stay_in_reach_after_the_end(db: PgPool) {
+    let f = fixture(&db).await;
+    let has_account =
+        async || serde_json::to_value(f.overview().await).unwrap()["has_account"].clone();
+    assert_eq!(has_account().await, false, "nobody at Stripe yet");
+    f.checkout().await.unwrap();
+    f.pay("sub_1", "active").await;
+    f.sweep().await;
+    f.set("sub_1", "canceled", "grow").await;
+    f.sweep().await;
+    assert!(!f.overview().await.subscription.unwrap().open);
+    assert_eq!(has_account().await, true);
+    assert!(f.portal().await.is_ok());
+    let switched_off = billing::overview(&f.db, None, f.tenant).await.unwrap();
+    assert!(!switched_off.has_account, "the portal answers 503");
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_portal_offers_the_prices_of_the_currency(db: PgPool) {
     let f = fixture(&db).await;

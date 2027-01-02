@@ -39,6 +39,7 @@ const overview = (more: Json = {}) => ({
   configured: true,
   shop: { state: "trial", ends_at: inDays(21) },
   subscription: null,
+  has_account: false,
   checkout_open: false,
   first_payment_at: inDays(21),
   limits: trial,
@@ -146,6 +147,35 @@ test("the page says what a shop has, what it costs and what comes next", async (
   await main.getByText("€", { exact: true }).click();
   await expect(cards.nth(1)).toContainText("€490");
   await expectAccessible(page, "your plan");
+});
+
+test("a paying shop has one way to change its plan and sees which one would do", async ({
+  page,
+}) => {
+  const shop = { state: "subscribed", plan: "scale" };
+  const subscription = paid("active", { plan: "scale", amount_minor: 239_000 });
+  await shopWith(page, overview({ shop, subscription, has_account: true }));
+  await page.goto("/billing");
+  const cards = page.getByRole("region", { name: "Plans" }).getByRole("listitem");
+  await expect(cards.nth(1)).toContainText("Fits your shop");
+  await expect(cards.nth(2)).toContainText("Your plan");
+  await expect(cards.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Change plan, card or cancel" })).toHaveCount(1);
+  await expectAccessible(page, "a paying shop");
+});
+
+test("the invoices stay in reach after a plan has ended", async ({ page }) => {
+  const shop = { state: "grace", closes_at: inDays(9) };
+  const subscription = paid("canceled", { open: false, current_period_end: null });
+  await shopWith(page, overview({ shop, subscription, limits: launch, has_account: true }), {
+    answer: async (path) =>
+      path === "POST /admin/v1/billing/portal"
+        ? { status: 200, json: { url: "/billing?portal=done" } }
+        : undefined,
+  });
+  await page.goto("/billing");
+  await page.getByRole("button", { name: "Invoices and card" }).click();
+  await expect(page).toHaveURL(/portal=done/);
 });
 
 const STATES: [string, Json, RegExp][] = [

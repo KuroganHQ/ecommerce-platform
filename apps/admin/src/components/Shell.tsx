@@ -33,7 +33,7 @@ import { useMembership } from "../lib/me.ts";
 import { locate, settingsOverview, visibleSections } from "../lib/nav.ts";
 import { useMarkets, useTodo } from "../lib/queries.ts";
 import { claims, signOut } from "../lib/session.ts";
-import { signupEnabled } from "../lib/signup.ts";
+import { signupStatus } from "../lib/signup.ts";
 import { setTheme, theme } from "../lib/theme.ts";
 import { todoRows, waitingCounts } from "../lib/todo.ts";
 import { AuthLayout } from "../pages/Login.tsx";
@@ -294,7 +294,7 @@ export function Shell(props: { children: JSX.Element }) {
   const { me, current } = useMembership();
   const [signupOn] = createResource(
     () => me.data?.memberships.length === 0 || undefined,
-    () => signupEnabled().catch(() => false),
+    () => signupStatus().catch(() => undefined),
   );
   const navigate = useNavigate();
   const location = useLocation();
@@ -344,12 +344,14 @@ export function Shell(props: { children: JSX.Element }) {
         {(data) => (
           <Switch>
             <Match when={data().memberships.length === 0 && signupOn()}>
-              <AuthLayout title={t("signup.storeTitle")} lead={t("signup.storeLead")}>
-                <CreateStore />
-                <Button category="tertiary" onClick={logout}>
-                  {t("auth.signOut")}
-                </Button>
-              </AuthLayout>
+              {(signup) => (
+                <AuthLayout title={t("signup.storeTitle")} lead={t("signup.storeLead")}>
+                  <CreateStore signup={signup()} />
+                  <Button category="tertiary" onClick={logout}>
+                    {t("auth.signOut")}
+                  </Button>
+                </AuthLayout>
+              )}
             </Match>
             <Match when={data().memberships.length === 0 && signupOn.state === "ready"}>
               <main class="mx-auto max-w-md p-8">

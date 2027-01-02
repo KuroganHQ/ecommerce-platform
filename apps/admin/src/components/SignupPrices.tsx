@@ -1,16 +1,11 @@
-import { createQuery } from "@tanstack/solid-query";
-import { For, Show } from "solid-js";
+import { createResource, For, Show } from "solid-js";
 import { locale, planName, t } from "../i18n/index.ts";
 import { signupStatus } from "../lib/signup.ts";
 import { amount, planMoney, priceOf } from "./PlanCards.tsx";
 
 export function SignupPrices() {
-  const status = createQuery(() => ({
-    queryKey: ["signup"],
-    queryFn: signupStatus,
-    staleTime: Number.POSITIVE_INFINITY,
-  }));
-  const offered = () => (status.data?.plans.length ? status.data : undefined);
+  const [status] = createResource(() => signupStatus().catch(() => undefined));
+  const offered = () => (status()?.plans.length ? status() : undefined);
   const currency = () => (locale() === "cs" ? "CZK" : "EUR");
   return (
     <Show when={offered()}>

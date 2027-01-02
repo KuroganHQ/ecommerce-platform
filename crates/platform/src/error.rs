@@ -5,7 +5,7 @@
 
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub const PROBLEM_CONTENT_TYPE: &str = "application/problem+json";
@@ -50,10 +50,10 @@ pub enum Error {
     PaymentRequired { code: &'static str, detail: String },
     /// One more does not fit into the shop's plan: 402 `plan_limit_reached`.
     #[error("the plan of this shop allows no more {}", .0.what)]
-    PlanLimit(PlanRefusal),
+    PlanLimit(Box<PlanRefusal>),
     /// The shop's plan does not have this: 402 `plan_feature_missing`.
     #[error("the plan of this shop does not include {}", .0.what)]
-    PlanFeature(PlanRefusal),
+    PlanFeature(Box<PlanRefusal>),
     /// A rate limit was hit (`too_many_attempts`, ...).
     #[error("too many requests: {code}")]
     TooManyRequests { code: &'static str },
@@ -140,7 +140,7 @@ impl Error {
             problem.field = Some(field.clone());
         }
         if let Self::PlanLimit(refusal) | Self::PlanFeature(refusal) = self {
-            problem.plan = Some(refusal.clone());
+            problem.plan = Some(PlanRefusal::clone(refusal));
         }
         problem
     }
@@ -168,11 +168,11 @@ impl Error {
 }
 
 /// What the plan of the shop refused, and the plan that would allow it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PlanRefusal {
     /// `products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or
     /// `theme_code`.
-    pub what: &'static str,
+    pub what: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub used: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -182,7 +182,7 @@ pub struct PlanRefusal {
     pub needed: Option<i64>,
     /// The smallest plan that allows it: `launch`, `grow` or `scale`. Absent when none does.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub plan: Option<&'static str>,
+    pub plan: Option<String>,
 }
 
 /// RFC 9457 problem details body.

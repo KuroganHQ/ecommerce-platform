@@ -100,6 +100,9 @@ impl Shop {
                 owner_user_id: OWNER,
                 owner_email: "owner@example.test",
                 signup_user_id: None,
+                home: &commerce::markets::CZECHIA,
+                shop_domain: "localhost",
+                moving_from: None,
                 trial: false,
             },
         )
@@ -115,6 +118,7 @@ impl Shop {
             .with_state(net.clone());
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let cfg = DomainConfig {
+            shop_domain: "localhost".into(),
             cname_target: Some(TARGET.into()),
             apex_addresses: vec![],
             dns_query_url: format!("{base}/dns").parse().unwrap(),

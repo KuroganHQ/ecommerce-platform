@@ -249,8 +249,11 @@ A shop without a real order starts Home with its first steps. The server decides
 (`crates/commerce/src/first_steps.rs`, inside `GET /admin/v1/todo`): each step has a `need` (checkout, law or
 recommended) and its first `gap`, computed from the rules the checkout and the legal check use, never from a stored
 tick. `lib/first-steps.ts` holds who may do a step and where each gap is closed; `firstSteps.why` and `firstSteps.do`
-hold its sentence and its button. Above them owners and admins find the way to `/start`, where AI proposes the look, the
-home page and the first products (`pages/ShopStart.tsx`), until the shop can sell. A new gap is one variant, one place and two texts. The steps are yellow while a
+hold its sentence and its button. Below them owners and admins find the way to `/start`, where AI proposes the look, the
+home page and the first products (`pages/ShopStart.tsx`), until the shop can sell; it is left out without AI and for a
+merchant who brings a shop from elsewhere. Who answered at sign-up that they have a shop already gets the gap
+`bring_products` until the first product exists; `MOVE_PAGE` (`lib/signup.ts`) says where it leads. Home has one `confirm`
+button in every state with something to do. A new gap is one variant, one place and two texts. The steps are yellow while a
 required one waits for this person; the recommended ones never are.
 
 The guide is about the first order, so one public market is enough: it follows the one with the least left to do and says

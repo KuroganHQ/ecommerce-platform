@@ -51,11 +51,13 @@ async function home(page: Page, state: State) {
       answer: async (path) => {
         const json = path.endsWith("/v1/todo")
           ? todo()
-          : path.endsWith("/analytics/dashboard")
-            ? report
-            : path === "GET /admin/v1/markets"
-              ? { items: [market], shop_url: SHOP }
-              : undefined;
+          : path.endsWith("/v1/ai/usage")
+            ? { provider: "fake", tokens_used: 0, tokens_quota: 1000 }
+            : path.endsWith("/analytics/dashboard")
+              ? report
+              : path === "GET /admin/v1/markets"
+                ? { items: [market], shop_url: SHOP }
+                : undefined;
         return json && { status: 200, json };
       },
     },
@@ -186,7 +188,7 @@ test("staff see only their steps, and who does the rest", async ({ page }) => {
   await page.unrouteAll();
   await home(page, { steps: without("product"), role: "staff" });
   await expect(steps(page)).toContainText("The owner or an admin is getting the shop ready.");
-  await expect(steps(page).getByRole("link")).toHaveCount(0);
+  await expect(steps(page).getByRole("link")).toHaveText(["Look at the products"]);
   await expect(current(page)).toHaveCount(0);
   await expectAccessible(page, "home of a new shop for staff");
 });
@@ -195,8 +197,8 @@ test("waiting work stays below the first steps", async ({ page }) => {
   await home(page, { steps: GAPS, waiting: { products_to_restock: 1 } });
   await expect(page.getByText("Let's get your shop ready")).toBeVisible();
   await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
-    "A shop from a short description",
     "Before your first order",
+    "A shop from a short description",
     "Recommended",
     "Waiting for you",
     "Last 30 days",
