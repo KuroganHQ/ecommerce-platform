@@ -1288,7 +1288,7 @@ fn page_id(gid: &str) -> SourceId {
     format!("{kind}/{}", number(gid))
 }
 
-fn items(items_: Vec<Item>, locale: &str) -> Vec<MenuItem> {
+fn items(list: Vec<Item>, locale: &str) -> Vec<MenuItem> {
     let item = |i: Item| {
         let url = i.url.unwrap_or_else(|| "/".into());
         let target = match (i.r#type.as_str(), &i.resource_id) {
@@ -1304,7 +1304,7 @@ fn items(items_: Vec<Item>, locale: &str) -> Vec<MenuItem> {
             children: items(i.items, locale),
         }
     };
-    items_.into_iter().map(item).collect()
+    list.into_iter().map(item).collect()
 }
 
 fn product(

@@ -242,6 +242,7 @@ fn unreachable(e: FetchError) -> ReadError {
 fn check_status(answer: &Answer) -> Result<(), ReadError> {
     Err(match answer.status {
         200 => return Ok(()),
+        300..=399 => ReadError::Blocked("shop_renamed".into()),
         401 => ReadError::Credentials,
         402 => ReadError::Blocked("shop_frozen".into()),
         404 => ReadError::Blocked("no_such_shop".into()),

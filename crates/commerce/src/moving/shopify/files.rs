@@ -390,7 +390,6 @@ fn order(rows: &[&Row]) -> Result<Record, &'static str> {
                 sku: row.text("lineitem sku"),
                 name,
                 quantity,
-                // The file does not say how a discount of the whole order falls on its lines.
                 total: unit_price
                     .filter(|_| discount.is_none())
                     .and_then(|unit| unit.times(quantity)?.minus(off.unwrap_or_default())),

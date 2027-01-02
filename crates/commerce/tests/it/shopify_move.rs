@@ -70,8 +70,6 @@ fn noted(record: &Record) -> Vec<&str> {
     record.notes.iter().map(|n| n.code.as_str()).collect()
 }
 
-// --- Files ----------------------------------------------------------------------------------
-
 fn usd() -> Settings {
     Settings {
         locale: "en".into(),
@@ -264,8 +262,6 @@ async fn files_are_known_by_their_header_and_joined() {
         ]
     );
 }
-
-// --- Connection -----------------------------------------------------------------------------
 
 type Canned = (u16, Vec<(&'static str, String)>, Value);
 
@@ -812,7 +808,7 @@ async fn other_answers_never_look_like_an_empty_shop() {
     for (canned, expected) in [
         ((402, vec![], json!({})), "blocked shop_frozen"),
         ((404, vec![], json!({})), "blocked no_such_shop"),
-        ((301, moved, json!({})), "blocked status_301"),
+        ((301, moved, json!({})), "blocked shop_renamed"),
         ((200, vec![], json!("<html>")), "blocked not_shopify"),
         ((429, wait, json!({})), "retry"),
         ((503, vec![], json!({})), "retry"),
