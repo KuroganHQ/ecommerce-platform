@@ -534,6 +534,7 @@ impl Files {
             skipped: if after.is_none() { skipped } else { vec![] },
             total: Some(total),
             next,
+            ..Batch::default()
         })
     }
 }

@@ -169,13 +169,26 @@ test("brings what is new a week later and keeps the work done here", async () =>
   await page.goto("/move");
   await expect(card("Before you switch over")).toContainText("give us the key once more");
   await page.getByRole("button", { name: "Bring what is new", exact: true }).click();
+  await giveKey("local-shopify-secret", "other.myshopify.com");
+  await expect(card("Give us a key that can only read").getByRole("alert")).toContainText(
+    "You moved another shop from this address before",
+  );
   await giveKey("local-shopify-secret");
-  await expect(card("Your old shop")).toContainText("The key can read everything we need.");
+  const again = card("Your old shop");
+  await expect(again).toContainText("The key can read everything we need.");
+  await expect(again.getByRole("checkbox", { name: "Sklad" })).toBeChecked();
+  await expect(again.getByRole("checkbox", { name: "Prodejna" })).not.toBeChecked();
   await read();
   await finish();
   const names = `SELECT string_agg(name, ',' ORDER BY name) FROM product_translations
     WHERE slug IN ('tricko-basic', 'ponozky') AND locale = 'cs' AND tenant_id = '${tenant}'`;
   expect(sql(names)).toBe("Our own name,Ponožky");
+  expect(
+    sql(
+      `SELECT l.on_hand FROM inventory_levels l JOIN variants v ON v.id = l.variant_id
+       WHERE v.sku = '0006-B' AND v.tenant_id = '${tenant}'`,
+    ),
+  ).toBe("6");
   const jana = `SELECT status FROM subscribers WHERE email = 'jana@example.com'`;
   expect(sql(`${jana} AND tenant_id = '${tenant}'`)).toBe("unsubscribed");
 });

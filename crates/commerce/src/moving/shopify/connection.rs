@@ -15,7 +15,7 @@ use crate::moving::decimal::Decimal;
 use crate::moving::reader::{Batch, Cursor, Part, ReadError, Reader};
 use crate::moving::record::{
     Address, At, Benefit, Category, CategoryRef, Charge, Coupon, Customer, Data, Decision, Line,
-    Marketing, Menu, MenuItem, Note, Order, Page, PageKind, Picture, Place, Price, Product, Record,
+    Marketing, Menu, MenuItem, Order, Page, PageKind, Picture, Place, Price, Product, Record,
     Redirect, Refund, SourceId, Stock, Target, Text, Tracking, Variant, Vat, Visibility,
 };
 use crate::moving::redirects;
@@ -1536,8 +1536,13 @@ impl Reader for Connection {
             && read.records.len() <= FULL
             && started.elapsed() < TURN
         {
-            let Ok(more) = self.part(cursor.part, Some(&after)).await else {
-                break;
+            let more = match self.part(cursor.part, Some(&after)).await {
+                Ok(more) => more,
+                Err(ReadError::RetryAt(at)) => {
+                    read.wait_until = Some(at);
+                    break;
+                }
+                Err(_) => break,
             };
             read.records.extend(more.records);
             read.skipped.extend(more.skipped);

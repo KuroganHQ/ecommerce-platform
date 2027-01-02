@@ -1014,6 +1014,7 @@ async fn a_wait_asked_for_in_the_middle_of_a_turn_is_kept(owner: sqlx::PgPool) {
         storage: testkit::memory_storage(),
         fetch: SafeClient::new(["localhost".to_owned()]).unwrap(),
         secrets: Some(SecretBox::new(&[7; 32])),
+        shopify_url: commerce::moving::shopify::ADMIN_URL.into(),
     };
     let tx = async || tenant_tx(&db, shop.tenant).await.unwrap();
     let mut t = tx().await;

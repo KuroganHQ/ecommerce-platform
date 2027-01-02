@@ -924,6 +924,24 @@ async fn an_empty_bucket_is_waited_for_and_a_dry_one_handed_back() {
 }
 
 #[tokio::test]
+async fn a_wait_asked_for_on_a_later_page_is_kept() {
+    let server = Server::start().await;
+    let mut first = recorded("Customers", &json!({ "range": null, "first": true }));
+    first["page"]["pageInfo"]["hasNextPage"] = true.into();
+    server.first("Customers", (200, vec![], json!({ "data": first })));
+    let busy = vec![("retry-after", "120".to_owned())];
+    server.first("Customers", (429, busy, json!({})));
+    let shop = server.open();
+    let batch = shop.read(&at(Part::Customers, None)).await.unwrap();
+    assert_eq!(
+        (batch.records.len(), batch.next.as_deref()),
+        (5, Some("507"))
+    );
+    let wait = batch.wait_until.unwrap() - chrono::Utc::now();
+    assert!((100..=120).contains(&wait.num_seconds()), "{wait}");
+}
+
+#[tokio::test]
 async fn other_answers_never_look_like_an_empty_shop() {
     let wait = vec![("retry-after", "120".to_owned())];
     let moved = vec![("location", "https://evil.example/".to_owned())];
