@@ -15,7 +15,9 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use chrono::{DateTime, TimeDelta, Utc};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::header::HeaderMap;
 use reqwest::{Url, redirect};
 
 pub const MAX_REDIRECTS: usize = 3;
@@ -49,6 +51,103 @@ pub enum FetchError {
     Request(String),
     #[error("only https addresses are allowed")]
     NotHttps,
+    #[error("the address is outside the shop the key belongs to")]
+    OtherOrigin,
+}
+
+/// Any answer to a [`KeyedClient`], whatever its status.
+pub struct Answer {
+    pub status: u16,
+    pub body: Vec<u8>,
+    headers: HeaderMap,
+}
+
+impl Answer {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name)?.to_str().ok()
+    }
+
+    /// `Retry-After`, in seconds or as a date.
+    pub fn retry_at(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let value = self.header("retry-after")?.trim();
+        match value.parse::<u32>() {
+            Ok(seconds) => now.checked_add_signed(TimeDelta::seconds(seconds.into())),
+            Err(_) => Some(DateTime::parse_from_rfc2822(value).ok()?.to_utc()),
+        }
+    }
+}
+
+/// Requests with a key to somebody else's API ([`SafeClient::keyed`]). The key goes only to
+/// addresses below `base`, and no redirect is followed.
+#[derive(Clone)]
+pub struct KeyedClient {
+    http: reqwest::Client,
+    base: Url,
+    headers: HeaderMap,
+}
+
+impl KeyedClient {
+    /// The address all others are resolved against; it ends with a slash.
+    pub fn base(&self) -> &Url {
+        &self.base
+    }
+
+    pub async fn get(&self, path: &str, limits: Limits) -> Result<Answer, FetchError> {
+        self.send(self.http.get(self.url(path)?), limits).await
+    }
+
+    pub async fn post(
+        &self,
+        path: &str,
+        content_type: &'static str,
+        body: Vec<u8>,
+        limits: Limits,
+    ) -> Result<Answer, FetchError> {
+        let request = self
+            .http
+            .post(self.url(path)?)
+            .header(reqwest::header::CONTENT_TYPE, content_type)
+            .body(body);
+        self.send(request, limits).await
+    }
+
+    fn url(&self, path: &str) -> Result<Url, FetchError> {
+        let url = self.base.join(path).map_err(|_| FetchError::InvalidUrl)?;
+        if url.origin() == self.base.origin() && url.path().starts_with(self.base.path()) {
+            Ok(url)
+        } else {
+            Err(FetchError::OtherOrigin)
+        }
+    }
+
+    async fn send(
+        &self,
+        request: reqwest::RequestBuilder,
+        limits: Limits,
+    ) -> Result<Answer, FetchError> {
+        let mut res = request
+            .headers(self.headers.clone())
+            .timeout(limits.timeout)
+            .send()
+            .await
+            .map_err(request_error)?;
+        Ok(Answer {
+            status: res.status().as_u16(),
+            headers: std::mem::take(res.headers_mut()),
+            body: read_capped(&mut res, limits.max_bytes).await?,
+        })
+    }
+}
+
+async fn read_capped(res: &mut reqwest::Response, max_bytes: u64) -> Result<Vec<u8>, FetchError> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = res.chunk().await.map_err(request_error)? {
+        if (bytes.len() + chunk.len()) as u64 > max_bytes {
+            return Err(FetchError::TooLarge(max_bytes));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 /// A downloaded body with its declared content type.
@@ -213,13 +312,31 @@ impl SafeClient {
         }
     }
 
+    /// A client for the API below `base`, sending `headers` (the key) with every request.
+    pub fn keyed(&self, base: &str, mut headers: HeaderMap) -> Result<KeyedClient, FetchError> {
+        let mut base = self.check_https(base)?;
+        base.set_query(None);
+        base.set_fragment(None);
+        if !base.path().ends_with('/') {
+            base.set_path(&format!("{}/", base.path()));
+        }
+        for value in headers.values_mut() {
+            value.set_sensitive(true);
+        }
+        Ok(KeyedClient {
+            http: self.http_no_redirect.clone(),
+            base,
+            headers,
+        })
+    }
+
     /// POSTs `body` with `headers` (webhooks, §8.5) within `limits`. Any HTTP status is an
     /// answer, not an error (a redirect included: it is not followed, so a signed payload is
     /// never re-sent elsewhere); the response body is read up to the cap and dropped.
     pub async fn post(
         &self,
         url: &str,
-        headers: reqwest::header::HeaderMap,
+        headers: HeaderMap,
         body: Vec<u8>,
         limits: Limits,
     ) -> Result<u16, FetchError> {
@@ -232,7 +349,7 @@ impl SafeClient {
     pub async fn post_read(
         &self,
         url: &str,
-        headers: reqwest::header::HeaderMap,
+        headers: HeaderMap,
         body: Vec<u8>,
         limits: Limits,
     ) -> Result<(u16, Vec<u8>), FetchError> {
@@ -246,13 +363,7 @@ impl SafeClient {
             .send()
             .await
             .map_err(request_error)?;
-        let mut bytes = Vec::new();
-        while let Some(chunk) = res.chunk().await.map_err(request_error)? {
-            if (bytes.len() + chunk.len()) as u64 > limits.max_bytes {
-                return Err(FetchError::TooLarge(limits.max_bytes));
-            }
-            bytes.extend_from_slice(&chunk);
-        }
+        let bytes = read_capped(&mut res, limits.max_bytes).await?;
         Ok((res.status().as_u16(), bytes))
     }
 
@@ -291,13 +402,7 @@ impl SafeClient {
             .and_then(|v| v.to_str().ok())
             .map(str::to_owned);
         let final_url = res.url().clone();
-        let mut bytes = Vec::new();
-        while let Some(chunk) = res.chunk().await.map_err(request_error)? {
-            if (bytes.len() + chunk.len()) as u64 > limits.max_bytes {
-                return Err(FetchError::TooLarge(limits.max_bytes));
-            }
-            bytes.extend_from_slice(&chunk);
-        }
+        let bytes = read_capped(&mut res, limits.max_bytes).await?;
         Ok(Fetched {
             bytes,
             content_type,
