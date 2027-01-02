@@ -1162,7 +1162,9 @@ async fn read_turn(
         }
         None => {
             seen.complete = seen.error.is_none();
-            if seen.complete {
+            // An order or a customer missing from a file says nothing: exports of them are partial.
+            let whole = matches!(part, Part::Products | Part::Categories | Part::Pages);
+            if seen.complete && whole {
                 let gone = writer::gone(&mut tx, (id, r.source_id), part).await?;
                 seen.notes("gone_there", gone, "");
             }

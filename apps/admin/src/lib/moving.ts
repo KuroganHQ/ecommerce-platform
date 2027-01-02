@@ -259,3 +259,25 @@ export function written(m: Move): { done: number; total: number } {
   const sum = (parts: readonly PartReport[]) => parts.reduce((n, p) => n + p.read, 0);
   return { done: sum(m.result.parts), total: sum(m.report.parts) };
 }
+
+/** What writing did, with what reading had already said about each part. */
+export function resultOf(m: Pick<Move, "report" | "result">): PartReport[] {
+  return m.report.parts.map((read) => {
+    const did = m.result.parts.find((p) => p.part === read.part);
+    if (!did) return read;
+    // Lines the reader could not hand over at all never reached the writer.
+    const foreseen = read.read - read.created - read.adopted - read.updated - read.known;
+    const added = did.notes.filter((n) => !read.notes.some((x) => x.code === n.code));
+    return {
+      ...read,
+      created: did.created,
+      adopted: did.adopted,
+      known: did.known,
+      updated: did.updated,
+      active: did.active,
+      pictures: did.pictures,
+      left_out: read.left_out - foreseen + did.left_out,
+      notes: [...read.notes, ...added],
+    };
+  });
+}

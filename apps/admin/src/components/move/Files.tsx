@@ -5,7 +5,6 @@ import {
   Card,
   Collapse,
   FileInput,
-  FormGroup,
   Icon,
   labelClass,
   ProgressBar,
@@ -257,11 +256,13 @@ function Columns(props: {
         }}
       >
         <Show when={props.file.missing.length}>
-          <FormGroup label={t("move.matchTitle")} description={t("move.matchText")}>
+          <fieldset class="flex min-w-0 flex-col gap-3">
+            <legend class="text-sm font-semibold text-heading">{t("move.matchTitle")}</legend>
+            <p class="text-sm">{t("move.matchText")}</p>
             <div class="grid gap-3 @2xl:grid-cols-3">
               <For each={props.file.missing}>{(name) => field(name, true)}</For>
             </div>
-          </FormGroup>
+          </fieldset>
         </Show>
         <Show when={unknown().length}>
           <Collapse summary={t("move.matchMore")}>

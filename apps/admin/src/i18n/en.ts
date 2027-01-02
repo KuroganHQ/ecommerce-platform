@@ -2401,6 +2401,15 @@ export const en = {
     noFile: "No file chosen",
   },
   data: {
+    old: {
+      shipping: "Shipping",
+      payment: "Payment",
+      discount: "Discount",
+      refunds: "Refunded",
+      billing: "Billing address",
+      delivery: "Delivery address",
+      note: "Note",
+    },
     imports: "CSV import",
     archive: "Order archive",
     privacy: "Export and privacy",

@@ -9,7 +9,13 @@ import { formatDateTime, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useMembership } from "../lib/me.ts";
 import { archivedOrderFilter } from "../lib/money-filter.ts";
-import { archivedLines, archivedStatus, isErased } from "../lib/orders.ts";
+import {
+  archivedAddress,
+  archivedDetails,
+  archivedLines,
+  archivedStatus,
+  isErased,
+} from "../lib/orders.ts";
 
 /** Imported historical orders (WP13b, A28): a read-only archive. */
 export default function ArchivedOrders() {
@@ -84,7 +90,9 @@ export default function ArchivedOrders() {
               {(o) => (
                 <tr>
                   <td class={`${tdClass} align-top`}>
-                    <span class="wrap-anywhere font-semibold text-heading">{o.number}</span>
+                    <span class="wrap-anywhere font-semibold text-heading">
+                      {archivedDetails(o.details).number ?? o.number}
+                    </span>
                     <p class="figures text-xs text-muted-foreground">
                       {formatDateTime(o.placed_at)}
                     </p>
@@ -145,6 +153,41 @@ function Customer(props: { order: Schemas["ArchivedOrder"] }) {
   );
 }
 
+/** Shipping, payment, discount, refunds and addresses of an order that came with a move. */
+function Details(props: { order: Schemas["ArchivedOrder"] }) {
+  const d = () => archivedDetails(props.order.details);
+  const money = (minor: number | undefined) =>
+    minor === undefined ? undefined : adminMoney(minor, props.order.currency);
+  const charge = (c: { name: string; amount_minor?: number } | undefined) =>
+    c && [c.name, money(c.amount_minor)].filter(Boolean).join(", ");
+  const rows = () => {
+    const { billing, delivery, refunds } = d();
+    const back = refunds?.map((r) => [money(r.amount_minor), r.reason].filter(Boolean).join(", "));
+    const same = billing && delivery && archivedAddress(billing) === archivedAddress(delivery);
+    return [
+      [t("data.old.shipping"), charge(d().shipping)],
+      [t("data.old.payment"), charge(d().payment)],
+      [t("data.old.discount"), money(d().discount_minor)],
+      [t("data.old.refunds"), back?.join("; ")],
+      [t("data.old.billing"), billing && archivedAddress(billing)],
+      [t("data.old.delivery"), delivery && !same ? archivedAddress(delivery) : undefined],
+      [t("data.old.note"), d().note],
+    ].filter((row): row is [string, string] => Boolean(row[1]));
+  };
+  return (
+    <dl class="flex flex-col gap-0.5 pb-1 text-muted-foreground">
+      <For each={rows()}>
+        {([term, value]) => (
+          <div class="flex flex-wrap gap-x-1.5">
+            <dt>{term}:</dt>
+            <dd class="min-w-0 wrap-anywhere text-foreground">{value}</dd>
+          </div>
+        )}
+      </For>
+    </dl>
+  );
+}
+
 function Goods(props: { order: Schemas["ArchivedOrder"] }) {
   const lines = () => archivedLines(props.order.lines);
   return (
@@ -166,6 +209,7 @@ function Goods(props: { order: Schemas["ArchivedOrder"] }) {
             )}
           </For>
         </ul>
+        <Details order={props.order} />
       </Collapse>
     </Show>
   );

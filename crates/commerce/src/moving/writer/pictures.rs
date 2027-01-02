@@ -74,15 +74,17 @@ pub async fn turn(
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
-        let got = copy(db, storage, fetch, (tenant, move_id), &waiting).await?;
-        place(
-            db,
-            (tenant, move_id),
-            (&next.kind, next.entity_id),
-            &waiting,
-            &got,
-        )
-        .await?;
+        let me = (tenant, move_id);
+        let mut got = copy(db, storage, fetch, me, &waiting).await?;
+        let entity = (next.kind.as_str(), next.entity_id);
+        match place(db, me, entity, &waiting, &got).await {
+            // The entity refuses them (edited meanwhile): they are named, the others go on.
+            Err(e @ (Error::Validation { .. } | Error::Conflict { .. } | Error::NotFound)) => {
+                got.values_mut().for_each(|g| *g = Err(e.code().into()));
+                place(db, me, entity, &waiting, &got).await?;
+            }
+            placed => placed?,
+        }
     }
     finish_texts(db, tenant, move_id).await?;
     let mut tx = tenant_tx(db, tenant).await?;

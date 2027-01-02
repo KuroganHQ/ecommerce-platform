@@ -2378,6 +2378,15 @@ export const cs: Dictionary = {
     noFile: "Žádný soubor nevybrán",
   },
   data: {
+    old: {
+      shipping: "Doprava",
+      payment: "Platba",
+      discount: "Sleva",
+      refunds: "Vráceno",
+      billing: "Fakturační adresa",
+      delivery: "Doručovací adresa",
+      note: "Poznámka",
+    },
     imports: "Import CSV",
     archive: "Archiv objednávek",
     privacy: "Export a osobní údaje",

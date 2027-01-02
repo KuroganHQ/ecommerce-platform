@@ -9,9 +9,17 @@ import { moveError, runError, useMoves } from "../components/move/shared.ts";
 import { PageHeader, QueryState } from "../components/Page.tsx";
 import { formatDateTime, locale, t } from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
-import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
+import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
-import { isBusy, type Move, platformOf, shownMove, stepOf, written } from "../lib/moving.ts";
+import {
+  isBusy,
+  type Move,
+  platformOf,
+  resultOf,
+  shownMove,
+  stepOf,
+  written,
+} from "../lib/moving.ts";
 import { useTodo } from "../lib/queries.ts";
 
 const STEPS = ["shop", "files", "check", "move"] as const;
@@ -147,7 +155,7 @@ function Open(props: {
     mutationFn: () =>
       unwrap(
         api.POST("/admin/v1/moves", {
-          params: { header: { ...tenantHeader(), "Idempotency-Key": `again-${m().id}` } },
+          params: { header: idempotencyKey() },
           body: {
             platform: m().platform,
             way: m().way,
@@ -259,7 +267,7 @@ function Open(props: {
             retrying={pending("pictures")}
             onRetry={() => act.mutate("pictures")}
           />
-          <Report parts={doneParts(m())} title={t("move.came")} />
+          <Report parts={resultOf(m())} title={t("move.came")} />
           <div>
             <Button category="tertiary" onClick={props.onAnother}>
               {t("move.another")}
@@ -280,27 +288,6 @@ function Open(props: {
     </>
   );
 }
-
-/** What writing did, with what reading had already said about it. */
-const doneParts = (m: Move) =>
-  m.report.parts.map((read) => {
-    const did = m.result.parts.find((p) => p.part === read.part);
-    const notes = [...read.notes];
-    for (const n of did?.notes ?? []) if (!notes.some((x) => x.code === n.code)) notes.push(n);
-    return {
-      ...read,
-      ...(did && {
-        created: did.created,
-        adopted: did.adopted,
-        known: did.known,
-        updated: did.updated,
-        active: did.active,
-        pictures: did.pictures,
-      }),
-      left_out: Math.max(read.left_out, did?.left_out ?? 0),
-      notes,
-    };
-  });
 
 function Heading(props: { title: string; text: string; children?: JSX.Element }) {
   return (

@@ -6,14 +6,15 @@ use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::extract::State;
-use axum::http::{StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::response::{IntoResponse, Redirect, Response};
 use chrono::{Duration, Utc};
 use commerce::catalog::products::{self, ProductStatus};
 use commerce::moving::reader::{Part, Platform};
 use commerce::moving::record::{
     Benefit, Coupon, Data, Decision, Marketing, Menu, MenuItem, Page, PageKind, Place, Price,
-    Product, Record, Redirect, Review, Stock, Target, Text, Tracking, Variant, Vat, Visibility,
+    Product, Record, Redirect as OldRedirect, Review, Stock, Target, Text, Tracking, Variant, Vat,
+    Visibility,
 };
 use commerce::moving::report::{PartReport, Report};
 use commerce::moving::run::{
@@ -49,9 +50,17 @@ fn jpeg(shade: u8) -> Vec<u8> {
 #[derive(Clone, Default)]
 struct Web {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    referers: Arc<Mutex<Vec<String>>>,
 }
 
-async fn serve(State(web): State<Web>, uri: Uri) -> Response {
+async fn serve(State(web): State<Web>, uri: Uri, headers: HeaderMap) -> Response {
+    if let Some(from) = headers.get("referer") {
+        let from = from.to_str().unwrap().to_owned();
+        web.referers.lock().unwrap().push(from);
+    }
+    if uri.path() == "/export/moved" {
+        return Redirect::temporary("/export/products.xml").into_response();
+    }
     match web.files.lock().unwrap().get(uri.path()) {
         Some(bytes) => bytes.clone().into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
@@ -877,7 +886,7 @@ async fn content_of_any_platform_finds_its_place(owner: PgPool) {
     let lead = |from: &str, to: &str| {
         record(
             from,
-            Data::Redirect(Redirect {
+            Data::Redirect(OldRedirect {
                 from: from.into(),
                 to: to.into(),
             }),
@@ -1229,7 +1238,7 @@ async fn a_permanent_link_is_sealed_and_read(owner: PgPool) {
             "{bad}"
         );
     }
-    let secret = format!("{}/export/products.xml?hash=tajne123", w.base);
+    let secret = format!("{}/export/moved?hash=tajne123", w.base);
     let set = link("products", secret).await.unwrap();
     assert_eq!(set.access, ["products"]);
     let everywhere: String = sqlx::query_scalar(
@@ -1243,6 +1252,8 @@ async fn a_permanent_link_is_sealed_and_read(owner: PgPool) {
 
     let read = w.read(m.id).await;
     assert_eq!(read.status, MoveStatus::Ready, "{read:?}");
+    let told = w.web.referers.lock().unwrap().clone();
+    assert_eq!(told, [""; 0], "a redirect does not learn the link");
     assert_eq!(
         part(&read.report, Part::Products).examples,
         ["Glazovaný hrnek"]
