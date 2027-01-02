@@ -65,8 +65,8 @@ export default function MovePage() {
             />
           </div>
           <Show
-            when={shown()}
-            keyed={false}
+            when={shown()?.id}
+            keyed
             fallback={
               <Start
                 from={typeof params.from === "string" ? params.from : undefined}
@@ -78,14 +78,18 @@ export default function MovePage() {
               />
             }
           >
-            {(m) => (
-              <Open
-                move={m()}
-                editing={editing()}
-                setEditing={setEditing}
-                onChange={put}
-                onAnother={() => setFresh(true)}
-              />
+            {(id) => (
+              <Show when={shown()?.id === id ? shown() : undefined}>
+                {(m) => (
+                  <Open
+                    move={m()}
+                    editing={editing()}
+                    setEditing={setEditing}
+                    onChange={put}
+                    onAnother={() => setFresh(true)}
+                  />
+                )}
+              </Show>
             )}
           </Show>
         </div>
