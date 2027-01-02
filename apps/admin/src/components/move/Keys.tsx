@@ -65,7 +65,7 @@ export function Keys(props: { move: Move; platform: PlatformEntry; onChange: (m:
       }
     >
       <Show
-        when={!stored() || other()}
+        when={!props.platform.rights || !stored() || other()}
         fallback={<Button onClick={() => setOther(true)}>{t("move.keysChange")}</Button>}
       >
         <form
