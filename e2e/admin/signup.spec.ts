@@ -8,11 +8,14 @@ const COUNTRIES = [
   { country: "PL", name: "Polska", currency: "PLN", locale: "en" },
   { country: "SK", name: "Slovensko", currency: "EUR", locale: "sk" },
 ];
+const price = { month: 59_000, year: 590_000 };
 const SIGNUP = {
   enabled: true,
   accepted: true,
   shop_domain: "shops.example",
   countries: COUNTRIES,
+  trial_days: 30,
+  plans: [{ plan: "launch", czk: price, eur: price, limits: { products: 500 } }],
 };
 const NEW_SHOP = "0193d1f0-0000-7000-8000-000000000009";
 const STEPS = ["product", "payment", "delivery", "company", "legal_pages"].map((kind) => ({
@@ -95,6 +98,7 @@ test("a visitor asks for a link from the sign-in page", async ({ page }) => {
   await signedOut(page);
   await page.goto("/login");
   await page.getByRole("link", { name: "New here? Create a shop" }).click();
+  await expect(page.getByText("30 days free, no card needed")).toBeVisible();
   await page.getByLabel("Email").fill("new@example.test");
   await expectAccessible(page, "signup");
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
@@ -180,7 +184,7 @@ async function createShop(page: Page, answer: string) {
 for (const [answer, from, leads] of [
   ["Shopify", "shopify", "/move?from=shopify"],
   ["Shoptet", "shoptet", "/move?from=shoptet"],
-  ["WooCommerce", "woocommerce", "/imports"],
+  ["WooCommerce", "woocommerce", "/move?from=woocommerce"],
   ["Yes, somewhere else", "other", "/imports"],
 ] as const)
   test(`a shop from elsewhere is brought over first (${answer})`, async ({ page }) => {

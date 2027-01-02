@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO move_sources (id, tenant_id, platform, address, typed_address)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (tenant_id, platform, address)\n         DO UPDATE SET typed_address = EXCLUDED.typed_address\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "move_sources",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "48957cd445bee3dd59ba8765c4d8580767041c096dc612a6a37d29d84d8221c3"
+}

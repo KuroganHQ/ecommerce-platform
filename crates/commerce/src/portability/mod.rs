@@ -13,4 +13,4 @@ pub mod product_file;
 pub mod products;
 pub(crate) mod shopify;
 pub mod table;
-mod woocommerce;
+pub(crate) mod woocommerce;

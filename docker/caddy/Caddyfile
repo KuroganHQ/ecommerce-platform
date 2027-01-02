@@ -95,6 +95,9 @@ http://mocks.localhost {
 	handle /google/o/* {
 		reverse_proxy mocks:4010
 	}
+	handle /stripe-billing/* {
+		reverse_proxy mocks:4010
+	}
 	handle /github/* {
 		reverse_proxy mocks:4010
 	}

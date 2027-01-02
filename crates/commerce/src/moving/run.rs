@@ -143,7 +143,7 @@ pub struct Move {
     pub id: Uuid,
     pub platform: Platform,
     pub way: Way,
-    /// The old shop, as it is known from the first run on.
+    /// The old shop, as it was typed last.
     pub address: String,
     pub market_id: Uuid,
     pub status: MoveStatus,
@@ -279,7 +279,7 @@ macro_rules! rows {
     ($tail:literal $(, $arg:expr)*) => {
         sqlx::query_as!(
             Row,
-            "SELECT m.id, m.source_id, s.platform, s.address, m.market_id, m.way, m.status,
+            "SELECT m.id, m.source_id, s.platform, s.typed_address AS address, m.market_id, m.way, m.status,
                     m.failed_step, m.parts, m.files, m.access, m.access_names, m.turn, m.position,
                     m.report, m.result, m.waiting_until, m.error, m.error_detail, m.created_by,
                     m.created_at, m.updated_at, m.read_at, m.finished_at
@@ -372,13 +372,16 @@ pub async fn create(tx: &mut TenantTx, actor: &str, input: &NewMove) -> Result<M
         .ok_or_else(|| invalid("invalid_address", "the address of the old shop is not one"))?;
     let tenant = tx.tenant_id();
     let source = sqlx::query_scalar!(
-        "INSERT INTO move_sources (id, tenant_id, platform, address) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (tenant_id, platform, address) DO UPDATE SET address = EXCLUDED.address
+        "INSERT INTO move_sources (id, tenant_id, platform, address, typed_address)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (tenant_id, platform, address)
+         DO UPDATE SET typed_address = EXCLUDED.typed_address
          RETURNING id",
         crate::id::new_id(),
         tenant,
         input.platform.as_str(),
-        old.address()
+        old.address(),
+        old.typed()
     )
     .fetch_one(&mut **tx)
     .await?;
@@ -1226,7 +1229,7 @@ async fn read_turn(
         None => {
             seen.complete = seen.error.is_none();
             let whole = matches!(part, Part::Products | Part::Categories | Part::Pages);
-            if seen.complete && whole {
+            if seen.complete && whole && source.sees_all(part) {
                 let gone = writer::gone(&mut tx, (id, r.source_id), part).await?;
                 seen.notes("gone_there", gone, "");
             }

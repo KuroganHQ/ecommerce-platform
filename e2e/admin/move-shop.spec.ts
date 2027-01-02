@@ -83,7 +83,7 @@ test("starts from the old shop's address and says what nobody can move", async (
   await page.getByRole("radio", { name: "Shoptet" }).check();
   await page.getByRole("textbox", { name: "Address of your shop" }).fill("www.old-mugs.example/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByText("Moving from old-mugs.example", { exact: true })).toBeVisible();
+  await expect(page.getByText("Moving from www.old-mugs.example", { exact: true })).toBeVisible();
 });
 
 test("leads to the files and asks for columns it does not know", async () => {
@@ -114,7 +114,7 @@ test("leads to the files and asks for columns it does not know", async () => {
 
 test("keeps the open move first on Home", async () => {
   await page.goto("/");
-  await expect(card("Your shop is moving")).toContainText("You started moving old-mugs.example.");
+  await expect(card("Your shop is moving")).toContainText("You started moving www.old-mugs.example.");
   await card("Your shop is moving").getByRole("link", { name: "Go on with the move" }).click();
   await expect(card("Products").getByText("productsComplete.xml")).toBeVisible();
 });
@@ -170,7 +170,7 @@ test("opens the next run from the same shop and says what it will change", async
   test.setTimeout(240_000);
   await page.goto("/move");
   await page.getByRole("button", { name: "Bring what is new", exact: true }).click();
-  await expect(page.getByText("Moving from old-mugs.example", { exact: true })).toBeVisible();
+  await expect(page.getByText("Moving from www.old-mugs.example", { exact: true })).toBeVisible();
 
   const check = page.getByRole("button", { name: "Check what will be moved" });
   const products = card("Products").getByLabel(/^Upload the file/);

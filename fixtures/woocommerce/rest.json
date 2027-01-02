@@ -1,0 +1,1910 @@
+{
+  "/wc/v3/settings/general": [
+    {
+      "id": "woocommerce_currency",
+      "value": "CZK"
+    },
+    {
+      "id": "woocommerce_default_country",
+      "value": "CZ"
+    },
+    {
+      "id": "woocommerce_calc_taxes",
+      "value": "yes"
+    }
+  ],
+  "/wc/v3/settings/products": [
+    {
+      "id": "woocommerce_shop_page_id",
+      "value": "729"
+    },
+    {
+      "id": "woocommerce_weight_unit",
+      "value": "kg"
+    }
+  ],
+  "/wc/v3/settings/tax": [
+    {
+      "id": "woocommerce_prices_include_tax",
+      "value": "no"
+    }
+  ],
+  "/wc/v3/settings/advanced": [
+    {
+      "id": "woocommerce_cart_page_id",
+      "value": "730"
+    },
+    {
+      "id": "woocommerce_checkout_page_id",
+      "value": "734"
+    },
+    {
+      "id": "woocommerce_myaccount_page_id",
+      "value": "735"
+    }
+  ],
+  "/wc/v3/taxes": [
+    {
+      "id": 1,
+      "country": "CZ",
+      "state": "",
+      "rate": "21.0000",
+      "name": "DPH",
+      "priority": 1,
+      "class": "standard"
+    },
+    {
+      "id": 2,
+      "country": "CZ",
+      "state": "",
+      "rate": "12.0000",
+      "name": "DPH",
+      "priority": 1,
+      "class": "snizena-sazba"
+    },
+    {
+      "id": 3,
+      "country": "SK",
+      "state": "",
+      "rate": "23.0000",
+      "name": "DPH",
+      "priority": 1,
+      "class": "standard"
+    }
+  ],
+  "/wc/v3/products/categories": [
+    {
+      "id": 11,
+      "name": "Trička &amp; mikiny",
+      "slug": "tricka-mikiny",
+      "parent": 20,
+      "description": "Vše z bavlny",
+      "image": {
+        "id": 701,
+        "name": "tee-ink",
+        "src": "https://obchod.example/wp-content/uploads/2026/12/tee-ink.jpg",
+        "alt": "Tmavé tričko"
+      },
+      "menu_order": 1,
+      "count": 2
+    },
+    {
+      "id": 12,
+      "name": "Doplňky",
+      "slug": "doplnky",
+      "parent": 0,
+      "description": "",
+      "image": null,
+      "menu_order": 2,
+      "count": 4
+    },
+    {
+      "id": 20,
+      "name": "Oblečení",
+      "slug": "obleceni",
+      "parent": 0,
+      "description": "",
+      "image": null,
+      "menu_order": 0,
+      "count": 0
+    }
+  ],
+  "/wc/v3/products": [
+    {
+      "id": 101,
+      "name": "Tričko Basic",
+      "slug": "tricko-basic",
+      "permalink": "https://obchod.example/obchod/obleceni/tricka-mikiny/tricko-basic/",
+      "type": "variable",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Měkké tričko z <strong>bio bavlny</strong>.</p>",
+      "short_description": "<p>Každodenní tričko.</p>",
+      "sku": "TRICKO",
+      "global_unique_id": "",
+      "price": "200.00",
+      "regular_price": "",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 11,
+          "name": "Trička &amp; mikiny",
+          "slug": "tricka-mikiny"
+        }
+      ],
+      "brands": [
+        {
+          "id": 13,
+          "name": "Nitka",
+          "slug": "nitka"
+        }
+      ],
+      "attributes": [
+        {
+          "id": 6,
+          "name": "Materiál",
+          "slug": "pa_materiál",
+          "position": 1,
+          "visible": true,
+          "variation": false,
+          "options": ["bavlna", "elastan"]
+        },
+        {
+          "id": 5,
+          "name": "Barva",
+          "slug": "pa_barva",
+          "position": 0,
+          "visible": true,
+          "variation": true,
+          "options": ["Inkoust", "Písek", "Les"]
+        },
+        {
+          "id": 0,
+          "name": "Interní kód",
+          "slug": "Interní kód",
+          "position": 2,
+          "visible": false,
+          "variation": false,
+          "options": ["X1"]
+        }
+      ],
+      "images": [
+        {
+          "id": 701,
+          "name": "tee-ink",
+          "src": "https://obchod.example/wp-content/uploads/2026/12/tee-ink.jpg",
+          "alt": "Tmavé tričko"
+        },
+        {
+          "id": 702,
+          "name": "tee-sand",
+          "src": "https://obchod.example/wp-content/uploads/2026/12/tee-sand.jpg",
+          "alt": "Pískové tričko"
+        }
+      ],
+      "variations": [102, 103, 104],
+      "meta_data": []
+    },
+    {
+      "id": 110,
+      "name": "Mikina",
+      "slug": "mikina",
+      "permalink": "https://obchod.example/obchod/mikina/",
+      "type": "variable",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Mikina.</p>",
+      "short_description": "",
+      "sku": "MIKINA",
+      "global_unique_id": "",
+      "price": "700.00",
+      "regular_price": "",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 11,
+          "name": "Trička &amp; mikiny",
+          "slug": "tricka-mikiny"
+        }
+      ],
+      "brands": [],
+      "attributes": [
+        {
+          "id": 5,
+          "name": "Barva",
+          "slug": "pa_barva",
+          "position": 0,
+          "visible": true,
+          "variation": true,
+          "options": ["Popel", "Jíl"]
+        },
+        {
+          "id": 0,
+          "name": "Velikost",
+          "slug": "Velikost",
+          "position": 1,
+          "visible": true,
+          "variation": true,
+          "options": ["S", "M", "L"]
+        }
+      ],
+      "images": [
+        {
+          "id": 703,
+          "name": "hoodie-ash",
+          "src": "https://obchod.example/wp-content/uploads/2026/12/hoodie-ash.jpg",
+          "alt": "Šedá mikina"
+        }
+      ],
+      "variations": [111, 112],
+      "meta_data": []
+    },
+    {
+      "id": 120,
+      "name": "Kšiltovka",
+      "slug": "ksiltovka",
+      "permalink": "https://obchod.example/obchod/ksiltovka/",
+      "type": "variable",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Kšiltovka.</p>",
+      "short_description": "",
+      "sku": "KSILT",
+      "global_unique_id": "",
+      "price": "300.00",
+      "regular_price": "",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": true,
+      "stock_quantity": 8,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [
+        {
+          "id": 0,
+          "name": "Velikost",
+          "slug": "Velikost",
+          "position": 0,
+          "visible": true,
+          "variation": true,
+          "options": ["dětská", "dospělá"]
+        }
+      ],
+      "images": [
+        {
+          "id": 705,
+          "name": "cap-olive",
+          "src": "https://obchod.example/wp-content/uploads/2026/12/cap-olive.jpg",
+          "alt": "Olivová kšiltovka"
+        }
+      ],
+      "variations": [121, 122],
+      "meta_data": []
+    },
+    {
+      "id": 130,
+      "name": "Kniha o střizích",
+      "slug": "kniha-o-strizich",
+      "permalink": "https://obchod.example/?product=kniha-o-strizich",
+      "type": "simple",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Kniha o střizích.</p>",
+      "short_description": "",
+      "sku": "KNIHA",
+      "global_unique_id": "9788024281681",
+      "price": "100.00",
+      "regular_price": "100.00",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "snizena-sazba",
+      "manage_stock": true,
+      "stock_quantity": -2,
+      "stock_status": "instock",
+      "backorders": "notify",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 131,
+      "name": "Taška",
+      "slug": "taska",
+      "permalink": "https://obchod.example/obchod/taska/",
+      "type": "simple",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Taška.</p>",
+      "short_description": "",
+      "sku": "00123",
+      "global_unique_id": "",
+      "price": "150.50",
+      "regular_price": "150.50",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "0.2",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [
+        {
+          "id": 6,
+          "name": "Materiál",
+          "slug": "pa_materiál",
+          "position": 0,
+          "visible": true,
+          "variation": false,
+          "options": ["plátno"]
+        }
+      ],
+      "images": [
+        {
+          "id": 706,
+          "name": "bag-natural",
+          "src": "https://obchod.example/wp-content/uploads/2026/12/bag-natural.jpg",
+          "alt": "Plátěná taška"
+        },
+        {
+          "id": 706,
+          "name": "bag-natural",
+          "src": "https://obchod.example/wp-content/uploads/2026/12/bag-natural.jpg",
+          "alt": "Plátěná taška"
+        }
+      ],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 132,
+      "name": "Dobrovolný příspěvek",
+      "slug": "prispevek",
+      "permalink": "https://obchod.example/obchod/prispevek/",
+      "type": "simple",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Dobrovolný příspěvek.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "50",
+      "regular_price": "50",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "none",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": true,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 140,
+      "name": "Letní sada",
+      "slug": "letni-sada",
+      "permalink": "https://obchod.example/obchod/letni-sada/",
+      "type": "grouped",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Letní sada.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "",
+      "regular_price": "",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 141,
+      "name": "Kniha jinde",
+      "slug": "kniha-jinde",
+      "permalink": "https://obchod.example/obchod/kniha-jinde/",
+      "type": "external",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Kniha jinde.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "99",
+      "regular_price": "",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 142,
+      "name": "Klub",
+      "slug": "klub",
+      "permalink": "https://obchod.example/obchod/klub/",
+      "type": "subscription",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Klub.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "99",
+      "regular_price": "",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 150,
+      "name": "Nová mikina",
+      "slug": "",
+      "permalink": "https://obchod.example/?post_type=product&p=150",
+      "type": "simple",
+      "status": "draft",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Nová mikina.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "500",
+      "regular_price": "500",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 151,
+      "name": "Pro rodinu",
+      "slug": "pro-rodinu",
+      "permalink": "https://obchod.example/obchod/pro-rodinu/",
+      "type": "simple",
+      "status": "private",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Pro rodinu.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "500",
+      "regular_price": "500",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 152,
+      "name": "Pro velkoobchod",
+      "slug": "pro-velkoobchod",
+      "permalink": "https://obchod.example/obchod/pro-velkoobchod/",
+      "type": "simple",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "heslo",
+      "description": "<p>Pro velkoobchod.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "500",
+      "regular_price": "500",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 153,
+      "name": "Skrytá taška",
+      "slug": "skryta-taska",
+      "permalink": "https://obchod.example/obchod/skryta-taska/",
+      "type": "simple",
+      "status": "publish",
+      "catalog_visibility": "hidden",
+      "post_password": "",
+      "description": "<p>Skrytá taška.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "500",
+      "regular_price": "500",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 161,
+      "name": "Ponožky",
+      "slug": "ponozky",
+      "permalink": "https://obchod.example/obchod/ponozky/",
+      "type": "simple",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Ponožky.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "80",
+      "regular_price": "80",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "outofstock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    },
+    {
+      "id": 162,
+      "name": "Prázdné tričko",
+      "slug": "prazdne-tricko",
+      "permalink": "https://obchod.example/obchod/prazdne-tricko/",
+      "type": "variable",
+      "status": "publish",
+      "catalog_visibility": "visible",
+      "post_password": "",
+      "description": "<p>Prázdné tričko.</p>",
+      "short_description": "",
+      "sku": "",
+      "global_unique_id": "",
+      "price": "",
+      "regular_price": "",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "downloadable": false,
+      "categories": [
+        {
+          "id": 12,
+          "name": "Doplňky",
+          "slug": "doplnky"
+        }
+      ],
+      "brands": [],
+      "attributes": [
+        {
+          "id": 5,
+          "name": "Barva",
+          "slug": "pa_barva",
+          "position": 0,
+          "visible": true,
+          "variation": true,
+          "options": ["Les"]
+        }
+      ],
+      "images": [],
+      "variations": [],
+      "meta_data": []
+    }
+  ],
+  "/wc/v3/products/101/variations": [
+    {
+      "id": 103,
+      "status": "publish",
+      "sku": "0006-P",
+      "global_unique_id": "",
+      "price": "200.00",
+      "regular_price": "200.00",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": true,
+      "stock_quantity": 2,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "image": {
+        "id": 702,
+        "name": "tee-sand",
+        "src": "https://obchod.example/wp-content/uploads/2026/12/tee-sand.jpg",
+        "alt": "Pískové tričko"
+      },
+      "menu_order": 2,
+      "attributes": [
+        {
+          "id": 5,
+          "name": "Barva",
+          "option": "Písek"
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "status": "publish",
+      "sku": "0006-I",
+      "global_unique_id": "0850012345677",
+      "price": "180.00",
+      "regular_price": "200.00",
+      "sale_price": "180.00",
+      "date_on_sale_from_gmt": "2027-01-01T23:00:00",
+      "date_on_sale_to_gmt": "2027-01-20T22:59:59",
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": true,
+      "stock_quantity": 6,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "0.18",
+      "image": {
+        "id": 701,
+        "name": "tee-ink",
+        "src": "https://obchod.example/wp-content/uploads/2026/12/tee-ink.jpg",
+        "alt": "Tmavé tričko"
+      },
+      "menu_order": 1,
+      "attributes": [
+        {
+          "id": 5,
+          "name": "Barva",
+          "option": "Inkoust"
+        }
+      ]
+    },
+    {
+      "id": 104,
+      "status": "private",
+      "sku": "0006-L",
+      "global_unique_id": "",
+      "price": "200.00",
+      "regular_price": "200.00",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "image": null,
+      "menu_order": 3,
+      "attributes": [
+        {
+          "id": 5,
+          "name": "Barva",
+          "option": "Les"
+        }
+      ]
+    }
+  ],
+  "/wc/v3/products/110/variations": [
+    {
+      "id": 111,
+      "status": "publish",
+      "sku": "MIKINA",
+      "global_unique_id": "",
+      "price": "700.00",
+      "regular_price": "700.00",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": true,
+      "stock_quantity": 4,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "image": null,
+      "menu_order": 0,
+      "attributes": [
+        {
+          "id": 5,
+          "name": "Barva",
+          "option": "Popel"
+        }
+      ]
+    },
+    {
+      "id": 112,
+      "status": "publish",
+      "sku": "MIKINA-JIL-M",
+      "global_unique_id": "",
+      "price": "750.00",
+      "regular_price": "750.00",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": false,
+      "stock_quantity": null,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "image": {
+        "id": 704,
+        "name": "hoodie-clay",
+        "src": "https://obchod.example/wp-content/uploads/2026/12/hoodie-clay.jpg",
+        "alt": "Hnědá mikina"
+      },
+      "menu_order": 0,
+      "attributes": [
+        {
+          "id": 5,
+          "name": "Barva",
+          "option": "Jíl"
+        },
+        {
+          "id": 0,
+          "name": "Velikost",
+          "option": "M"
+        }
+      ]
+    }
+  ],
+  "/wc/v3/products/120/variations": [
+    {
+      "id": 121,
+      "status": "publish",
+      "sku": "KSILT",
+      "global_unique_id": "",
+      "price": "300.00",
+      "regular_price": "300.00",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": "parent",
+      "stock_quantity": 8,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "image": null,
+      "menu_order": 0,
+      "attributes": [
+        {
+          "id": 0,
+          "name": "Velikost",
+          "option": "dětská"
+        }
+      ]
+    },
+    {
+      "id": 122,
+      "status": "publish",
+      "sku": "KSILT",
+      "global_unique_id": "",
+      "price": "300.00",
+      "regular_price": "300.00",
+      "sale_price": "",
+      "date_on_sale_from_gmt": null,
+      "date_on_sale_to_gmt": null,
+      "tax_status": "taxable",
+      "tax_class": "",
+      "manage_stock": "parent",
+      "stock_quantity": 8,
+      "stock_status": "instock",
+      "backorders": "no",
+      "weight": "",
+      "image": null,
+      "menu_order": 0,
+      "attributes": [
+        {
+          "id": 0,
+          "name": "Velikost",
+          "option": "dospělá"
+        }
+      ]
+    }
+  ],
+  "/wc/v3/products/162/variations": [],
+  "/wc/v3/customers": [
+    {
+      "id": 501,
+      "email": "jana@example.com",
+      "first_name": "Jana",
+      "last_name": "Nováková",
+      "username": "jana",
+      "role": "customer",
+      "billing": {
+        "first_name": "Jana",
+        "last_name": "Nováková",
+        "company": "",
+        "address_1": "Dlouhá 12",
+        "address_2": "",
+        "city": "Brno",
+        "state": "",
+        "postcode": "602 00",
+        "country": "CZ",
+        "email": "jana@example.com",
+        "phone": "+420 777 123 456"
+      },
+      "shipping": {
+        "first_name": "Jana",
+        "last_name": "Nováková",
+        "company": "Novák s.r.o.",
+        "address_1": "Krátká 3",
+        "address_2": "2. patro",
+        "city": "Praha",
+        "state": "",
+        "postcode": "110 00",
+        "country": "CZ"
+      }
+    },
+    {
+      "id": 502,
+      "email": "petr@example.com",
+      "first_name": "",
+      "last_name": "",
+      "username": "petr",
+      "role": "customer",
+      "billing": {
+        "first_name": "",
+        "last_name": "",
+        "company": "",
+        "address_1": "",
+        "address_2": "",
+        "city": "",
+        "state": "",
+        "postcode": "",
+        "country": "",
+        "email": "",
+        "phone": ""
+      },
+      "shipping": {
+        "first_name": "",
+        "last_name": "",
+        "company": "",
+        "address_1": "",
+        "address_2": "",
+        "city": "",
+        "state": "",
+        "postcode": "",
+        "country": ""
+      }
+    }
+  ],
+  "/wc/v3/orders": [
+    {
+      "id": 1042,
+      "number": "1042",
+      "status": "completed",
+      "currency": "CZK",
+      "date_created_gmt": "2026-12-10T17:14:11",
+      "prices_include_tax": false,
+      "discount_total": "36.00",
+      "discount_tax": "7.56",
+      "shipping_total": "82.64",
+      "shipping_tax": "17.36",
+      "cart_tax": "0.00",
+      "total": "492.04",
+      "total_tax": "85.40",
+      "customer_id": 501,
+      "customer_note": "Zvonek nefunguje",
+      "billing": {
+        "first_name": "Jana",
+        "last_name": "Nováková",
+        "company": "",
+        "address_1": "Dlouhá 12",
+        "address_2": "",
+        "city": "Brno",
+        "state": "",
+        "postcode": "602 00",
+        "country": "CZ",
+        "email": "jana@example.com",
+        "phone": "+420 777 123 456"
+      },
+      "shipping": {
+        "first_name": "Jana",
+        "last_name": "Nováková",
+        "company": "",
+        "address_1": "Dlouhá 12",
+        "address_2": "",
+        "city": "Brno",
+        "state": "",
+        "postcode": "602 00",
+        "country": "CZ"
+      },
+      "payment_method": "bacs",
+      "payment_method_title": "Bankovní převod",
+      "line_items": [
+        {
+          "id": 1101,
+          "name": "Tričko Basic - Inkoust",
+          "product_id": 101,
+          "variation_id": 102,
+          "quantity": 2,
+          "subtotal": "324.00",
+          "subtotal_tax": "68.04",
+          "total": "324.00",
+          "total_tax": "68.04",
+          "taxes": [],
+          "meta_data": [],
+          "sku": "0006-I"
+        }
+      ],
+      "shipping_lines": [
+        {
+          "id": 1102,
+          "method_id": "flat_rate",
+          "method_title": "Zásilkovna",
+          "total": "82.64",
+          "total_tax": "17.36"
+        }
+      ],
+      "fee_lines": [],
+      "coupon_lines": [
+        {
+          "id": 1103,
+          "code": "leto10",
+          "discount": "36.00",
+          "discount_tax": "7.56"
+        }
+      ],
+      "refunds": [
+        {
+          "id": 1043,
+          "reason": "Vrácený jeden kus",
+          "total": "-196.02"
+        }
+      ],
+      "meta_data": []
+    },
+    {
+      "id": 1050,
+      "number": "1050",
+      "status": "processing",
+      "currency": "CZK",
+      "date_created_gmt": "2026-12-10T17:14:11",
+      "prices_include_tax": false,
+      "discount_total": "0.00",
+      "discount_tax": "0.00",
+      "shipping_total": "0.00",
+      "shipping_tax": "0.00",
+      "cart_tax": "0.00",
+      "total": "242.00",
+      "total_tax": "0.00",
+      "customer_id": 0,
+      "customer_note": "",
+      "billing": {
+        "first_name": "Jana",
+        "last_name": "Nováková",
+        "company": "",
+        "address_1": "Dlouhá 12",
+        "address_2": "",
+        "city": "Brno",
+        "state": "",
+        "postcode": "602 00",
+        "country": "CZ",
+        "email": "jana@example.com",
+        "phone": "+420 777 123 456"
+      },
+      "shipping": {
+        "first_name": "Jana",
+        "last_name": "Nováková",
+        "company": "",
+        "address_1": "Dlouhá 12",
+        "address_2": "",
+        "city": "Brno",
+        "state": "",
+        "postcode": "602 00",
+        "country": "CZ"
+      },
+      "payment_method": "bacs",
+      "payment_method_title": "Bankovní převod",
+      "line_items": [],
+      "shipping_lines": [],
+      "fee_lines": [],
+      "coupon_lines": [],
+      "refunds": [],
+      "meta_data": []
+    },
+    {
+      "id": 1051,
+      "number": "1051",
+      "status": "checkout-draft",
+      "currency": "CZK",
+      "date_created_gmt": "2026-12-10T17:14:11",
+      "prices_include_tax": false,
+      "discount_total": "0.00",
+      "discount_tax": "0.00",
+      "shipping_total": "0.00",
+      "shipping_tax": "0.00",
+      "cart_tax": "0.00",
+      "total": "0.00",
+      "total_tax": "0.00",
+      "customer_id": 0,
+      "customer_note": "",
+      "billing": {
+        "first_name": "Jana",
+        "last_name": "Nováková",
+        "company": "",
+        "address_1": "Dlouhá 12",
+        "address_2": "",
+        "city": "Brno",
+        "state": "",
+        "postcode": "602 00",
+        "country": "CZ",
+        "email": "jana@example.com",
+        "phone": "+420 777 123 456"
+      },
+      "shipping": {
+        "first_name": "Jana",
+        "last_name": "Nováková",
+        "company": "",
+        "address_1": "Dlouhá 12",
+        "address_2": "",
+        "city": "Brno",
+        "state": "",
+        "postcode": "602 00",
+        "country": "CZ"
+      },
+      "payment_method": "bacs",
+      "payment_method_title": "Bankovní převod",
+      "line_items": [],
+      "shipping_lines": [],
+      "fee_lines": [],
+      "coupon_lines": [],
+      "refunds": [],
+      "meta_data": []
+    },
+    {
+      "id": 1052,
+      "number": "2026-0052",
+      "status": "completed",
+      "currency": "CZK",
+      "date_created_gmt": "2026-12-10T17:14:11",
+      "prices_include_tax": false,
+      "discount_total": "0.00",
+      "discount_tax": "0.00",
+      "shipping_total": "0.00",
+      "shipping_tax": "0.00",
+      "cart_tax": "0.00",
+      "total": "222.11",
+      "total_tax": "38.55",
+      "customer_id": 0,
+      "customer_note": "",
+      "billing": {
+        "first_name": "Jana",
+        "last_name": "Nováková",
+        "company": "",
+        "address_1": "Dlouhá 12",
+        "address_2": "",
+        "city": "Brno",
+        "state": "",
+        "postcode": "602 00",
+        "country": "CZ",
+        "email": "jana@example.com",
+        "phone": "+420 777 123 456"
+      },
+      "shipping": {
+        "first_name": "",
+        "last_name": "",
+        "company": "",
+        "address_1": "",
+        "address_2": "",
+        "city": "",
+        "state": "",
+        "postcode": "",
+        "country": ""
+      },
+      "payment_method": "cod",
+      "payment_method_title": "Dobírka",
+      "line_items": [
+        {
+          "id": 1111,
+          "name": "Taška",
+          "product_id": 131,
+          "variation_id": 0,
+          "quantity": 1,
+          "subtotal": "150.50",
+          "subtotal_tax": "31.61",
+          "total": "150.50",
+          "total_tax": "31.61",
+          "taxes": [],
+          "meta_data": [],
+          "sku": "00123"
+        }
+      ],
+      "shipping_lines": [],
+      "fee_lines": [
+        {
+          "id": 1112,
+          "name": "Příplatek za dobírku",
+          "total": "33.06",
+          "total_tax": "6.94"
+        }
+      ],
+      "coupon_lines": [],
+      "refunds": [],
+      "meta_data": []
+    }
+  ],
+  "/wc/v3/orders/1042/refunds": [
+    {
+      "id": 1043,
+      "date_created_gmt": "2026-12-15T18:05:01",
+      "amount": "196.02",
+      "reason": "Vrácený jeden kus",
+      "line_items": []
+    }
+  ],
+  "/wc/v3/coupons": [
+    {
+      "id": 780,
+      "code": "leto10",
+      "discount_type": "percent",
+      "amount": "10.00",
+      "status": "publish",
+      "date_expires_gmt": "2027-08-31T22:00:00",
+      "usage_count": 3,
+      "usage_limit": 100,
+      "usage_limit_per_user": null,
+      "limit_usage_to_x_items": null,
+      "minimum_amount": "0.00",
+      "maximum_amount": "0.00",
+      "individual_use": true,
+      "free_shipping": false,
+      "product_ids": [],
+      "excluded_product_ids": [],
+      "product_categories": [],
+      "excluded_product_categories": [],
+      "exclude_sale_items": false,
+      "email_restrictions": [],
+      "used_by": []
+    },
+    {
+      "id": 781,
+      "code": "doprava",
+      "discount_type": "fixed_cart",
+      "amount": "0.00",
+      "status": "publish",
+      "date_expires_gmt": null,
+      "usage_count": 0,
+      "usage_limit": null,
+      "usage_limit_per_user": null,
+      "limit_usage_to_x_items": null,
+      "minimum_amount": "0.00",
+      "maximum_amount": "0.00",
+      "individual_use": false,
+      "free_shipping": true,
+      "product_ids": [],
+      "excluded_product_ids": [],
+      "product_categories": [],
+      "excluded_product_categories": [],
+      "exclude_sale_items": false,
+      "email_restrictions": [],
+      "used_by": []
+    },
+    {
+      "id": 782,
+      "code": "sto",
+      "discount_type": "fixed_cart",
+      "amount": "100.00",
+      "status": "publish",
+      "date_expires_gmt": null,
+      "usage_count": 0,
+      "usage_limit": null,
+      "usage_limit_per_user": null,
+      "limit_usage_to_x_items": null,
+      "minimum_amount": "500.00",
+      "maximum_amount": "0.00",
+      "individual_use": false,
+      "free_shipping": false,
+      "product_ids": [],
+      "excluded_product_ids": [],
+      "product_categories": [],
+      "excluded_product_categories": [],
+      "exclude_sale_items": false,
+      "email_restrictions": [],
+      "used_by": []
+    },
+    {
+      "id": 783,
+      "code": "trika",
+      "discount_type": "percent",
+      "amount": "15.00",
+      "status": "publish",
+      "date_expires_gmt": null,
+      "usage_count": 0,
+      "usage_limit": null,
+      "usage_limit_per_user": null,
+      "limit_usage_to_x_items": null,
+      "minimum_amount": "0.00",
+      "maximum_amount": "0.00",
+      "individual_use": false,
+      "free_shipping": false,
+      "product_ids": [],
+      "excluded_product_ids": [],
+      "product_categories": [11],
+      "excluded_product_categories": [],
+      "exclude_sale_items": false,
+      "email_restrictions": [],
+      "used_by": []
+    },
+    {
+      "id": 784,
+      "code": "loni",
+      "discount_type": "percent",
+      "amount": "15.00",
+      "status": "publish",
+      "date_expires_gmt": "2026-01-01T00:00:00",
+      "usage_count": 0,
+      "usage_limit": null,
+      "usage_limit_per_user": null,
+      "limit_usage_to_x_items": null,
+      "minimum_amount": "0.00",
+      "maximum_amount": "0.00",
+      "individual_use": false,
+      "free_shipping": false,
+      "product_ids": [],
+      "excluded_product_ids": [],
+      "product_categories": [],
+      "excluded_product_categories": [],
+      "exclude_sale_items": false,
+      "email_restrictions": [],
+      "used_by": []
+    },
+    {
+      "id": 785,
+      "code": "prvnich5",
+      "discount_type": "percent",
+      "amount": "15.00",
+      "status": "publish",
+      "date_expires_gmt": null,
+      "usage_count": 5,
+      "usage_limit": 5,
+      "usage_limit_per_user": null,
+      "limit_usage_to_x_items": null,
+      "minimum_amount": "0.00",
+      "maximum_amount": "0.00",
+      "individual_use": false,
+      "free_shipping": false,
+      "product_ids": [],
+      "excluded_product_ids": [],
+      "product_categories": [],
+      "excluded_product_categories": [],
+      "exclude_sale_items": false,
+      "email_restrictions": [],
+      "used_by": []
+    },
+    {
+      "id": 786,
+      "code": "jednou",
+      "discount_type": "percent",
+      "amount": "15.00",
+      "status": "publish",
+      "date_expires_gmt": null,
+      "usage_count": 0,
+      "usage_limit": null,
+      "usage_limit_per_user": 1,
+      "limit_usage_to_x_items": null,
+      "minimum_amount": "0.00",
+      "maximum_amount": "0.00",
+      "individual_use": false,
+      "free_shipping": false,
+      "product_ids": [],
+      "excluded_product_ids": [],
+      "product_categories": [],
+      "excluded_product_categories": [],
+      "exclude_sale_items": false,
+      "email_restrictions": [],
+      "used_by": []
+    }
+  ],
+  "/wc/v3/products/reviews": [
+    {
+      "id": 801,
+      "date_created_gmt": "2026-12-13T18:00:00",
+      "product_id": 101,
+      "status": "approved",
+      "reviewer": "Jana N.",
+      "reviewer_email": "jana@example.com",
+      "review": "<p>Drží tvar i po vyprání.</p>\n",
+      "rating": 5,
+      "verified": true
+    },
+    {
+      "id": 802,
+      "date_created_gmt": "2026-12-14T18:00:00",
+      "product_id": 101,
+      "status": "approved",
+      "reviewer": "Petr",
+      "reviewer_email": "petr@example.com",
+      "review": "<p>Bez hvězdiček.</p>",
+      "rating": 0,
+      "verified": false
+    }
+  ],
+  "/wp/v2/product_cat": [
+    {
+      "id": 11,
+      "link": "https://obchod.example/kategorie-produktu/obleceni/tricka-mikiny/"
+    },
+    {
+      "id": 12,
+      "link": "https://obchod.example/kategorie-produktu/doplnky/"
+    },
+    {
+      "id": 20,
+      "link": "https://obchod.example/kategorie-produktu/obleceni/"
+    }
+  ],
+  "/wp/v2/pages": [
+    {
+      "id": 720,
+      "slug": "domu",
+      "status": "publish",
+      "link": "https://obchod.example/",
+      "date_gmt": "2026-12-01T17:00:00",
+      "title": {
+        "rendered": "Domů"
+      },
+      "content": {
+        "rendered": "<p>Vítejte</p>",
+        "protected": false
+      },
+      "excerpt": {
+        "rendered": "",
+        "protected": false
+      },
+      "featured_media": 0,
+      "password": ""
+    },
+    {
+      "id": 721,
+      "slug": "pece-o-obleceni",
+      "status": "publish",
+      "link": "https://obchod.example/o-nas/pece-o-obleceni/",
+      "date_gmt": "2026-12-01T17:00:00",
+      "title": {
+        "rendered": "Péče o oblečení &#8211; rady"
+      },
+      "content": {
+        "rendered": "<p>Perte na 30 °C.</p><p><img src=\"https://obchod.example/wp-content/uploads/2026/12/tee-sand.jpg\" alt=\"\"></p><p><a href=\"https://obchod.example/obchod/taska/\">Taška</a></p>",
+        "protected": false
+      },
+      "excerpt": {
+        "rendered": "",
+        "protected": false
+      },
+      "featured_media": 702,
+      "password": ""
+    },
+    {
+      "id": 729,
+      "slug": "obchod",
+      "status": "publish",
+      "link": "https://obchod.example/obchod/",
+      "date_gmt": "2026-12-01T17:00:00",
+      "title": {
+        "rendered": "Obchod"
+      },
+      "content": {
+        "rendered": "",
+        "protected": false
+      },
+      "excerpt": {
+        "rendered": "",
+        "protected": false
+      },
+      "featured_media": 0,
+      "password": ""
+    },
+    {
+      "id": 730,
+      "slug": "kosik",
+      "status": "publish",
+      "link": "https://obchod.example/kosik/",
+      "date_gmt": "2026-12-01T17:00:00",
+      "title": {
+        "rendered": "Košík"
+      },
+      "content": {
+        "rendered": "<div class=\"woocommerce\"></div>",
+        "protected": false
+      },
+      "excerpt": {
+        "rendered": "",
+        "protected": false
+      },
+      "featured_media": 0,
+      "password": ""
+    },
+    {
+      "id": 731,
+      "slug": "cenik",
+      "status": "publish",
+      "link": "https://obchod.example/cenik/",
+      "date_gmt": "2026-12-01T17:00:00",
+      "title": {
+        "rendered": "Ceník pro partnery"
+      },
+      "content": {
+        "rendered": "<p>Sleva 20 %.</p>",
+        "protected": true
+      },
+      "excerpt": {
+        "rendered": "",
+        "protected": false
+      },
+      "featured_media": 0,
+      "password": "heslo"
+    },
+    {
+      "id": 732,
+      "slug": "pripravujeme",
+      "status": "draft",
+      "link": "https://obchod.example/?page_id=732",
+      "date_gmt": "2026-12-01T17:00:00",
+      "title": {
+        "rendered": "Připravujeme"
+      },
+      "content": {
+        "rendered": "<p>Brzy.</p>",
+        "protected": false
+      },
+      "excerpt": {
+        "rendered": "",
+        "protected": false
+      },
+      "featured_media": 0,
+      "password": ""
+    },
+    {
+      "id": 733,
+      "slug": "kontakt",
+      "status": "publish",
+      "link": "https://obchod.example/kontakt/",
+      "date_gmt": "2026-12-01T17:00:00",
+      "title": {
+        "rendered": "Kontakt"
+      },
+      "content": {
+        "rendered": "<p>Brno, Dlouhá 12</p><p>[contact-form-7 id=\"5\"]</p>",
+        "protected": false
+      },
+      "excerpt": {
+        "rendered": "",
+        "protected": false
+      },
+      "featured_media": 0,
+      "password": ""
+    },
+    {
+      "id": 736,
+      "slug": "interni",
+      "status": "private",
+      "link": "https://obchod.example/interni/",
+      "date_gmt": "2026-12-01T17:00:00",
+      "title": {
+        "rendered": "Interní"
+      },
+      "content": {
+        "rendered": "<p>Jen pro nás.</p>",
+        "protected": false
+      },
+      "excerpt": {
+        "rendered": "",
+        "protected": false
+      },
+      "featured_media": 0,
+      "password": ""
+    }
+  ],
+  "/wp/v2/posts": [
+    {
+      "id": 723,
+      "slug": "zimni-kolekce",
+      "status": "publish",
+      "link": "https://obchod.example/2026/12/zimni-kolekce/",
+      "date_gmt": "2026-12-01T17:00:00",
+      "title": {
+        "rendered": "Zimní kolekce"
+      },
+      "content": {
+        "rendered": "<p>Nové barvy.</p>",
+        "protected": false
+      },
+      "excerpt": {
+        "rendered": "<p>Co je nového.</p>\n",
+        "protected": false
+      },
+      "featured_media": 703,
+      "password": ""
+    }
+  ],
+  "/wp/v2/media": [
+    {
+      "id": 701,
+      "source_url": "https://obchod.example/wp-content/uploads/2026/12/tee-ink.jpg",
+      "alt_text": "Tmavé tričko"
+    },
+    {
+      "id": 702,
+      "source_url": "https://obchod.example/wp-content/uploads/2026/12/tee-sand.jpg",
+      "alt_text": "Pískové tričko"
+    },
+    {
+      "id": 703,
+      "source_url": "https://obchod.example/wp-content/uploads/2026/12/hoodie-ash.jpg",
+      "alt_text": "Šedá mikina"
+    },
+    {
+      "id": 704,
+      "source_url": "https://obchod.example/wp-content/uploads/2026/12/hoodie-clay.jpg",
+      "alt_text": "Hnědá mikina"
+    },
+    {
+      "id": 705,
+      "source_url": "https://obchod.example/wp-content/uploads/2026/12/cap-olive.jpg",
+      "alt_text": "Olivová kšiltovka"
+    },
+    {
+      "id": 706,
+      "source_url": "https://obchod.example/wp-content/uploads/2026/12/bag-natural.jpg",
+      "alt_text": "Plátěná taška"
+    }
+  ],
+  "/wp/v2/menu-locations": {
+    "primary": {
+      "name": "primary",
+      "description": "Hlavní menu",
+      "menu": 41
+    },
+    "mobile": {
+      "name": "mobile",
+      "description": "Mobil",
+      "menu": 0
+    },
+    "footer": {
+      "name": "footer",
+      "description": "Patička",
+      "menu": 42
+    }
+  },
+  "/wp/v2/menu-items": [
+    {
+      "id": 751,
+      "title": {
+        "rendered": "Oblečení"
+      },
+      "type": "taxonomy",
+      "object": "product_cat",
+      "object_id": 20,
+      "parent": 0,
+      "menu_order": 2,
+      "url": "https://obchod.example/kategorie-produktu/obleceni/",
+      "target": "",
+      "menus": 41,
+      "status": "publish"
+    },
+    {
+      "id": 750,
+      "title": {
+        "rendered": "Domů"
+      },
+      "type": "custom",
+      "object": "custom",
+      "object_id": 750,
+      "parent": 0,
+      "menu_order": 1,
+      "url": "https://obchod.example",
+      "target": "",
+      "menus": 41,
+      "status": "publish"
+    },
+    {
+      "id": 752,
+      "title": {
+        "rendered": "Trička &#038; mikiny"
+      },
+      "type": "taxonomy",
+      "object": "product_cat",
+      "object_id": 11,
+      "parent": 751,
+      "menu_order": 3,
+      "url": "https://obchod.example/kategorie-produktu/obleceni/tricka-mikiny/",
+      "target": "",
+      "menus": 41,
+      "status": "publish"
+    },
+    {
+      "id": 753,
+      "title": {
+        "rendered": "Taška"
+      },
+      "type": "post_type",
+      "object": "product",
+      "object_id": 131,
+      "parent": 0,
+      "menu_order": 4,
+      "url": "https://obchod.example/obchod/taska/",
+      "target": "",
+      "menus": 41,
+      "status": "publish"
+    },
+    {
+      "id": 754,
+      "title": {
+        "rendered": "Obchod"
+      },
+      "type": "post_type",
+      "object": "page",
+      "object_id": 729,
+      "parent": 0,
+      "menu_order": 5,
+      "url": "https://obchod.example/obchod/",
+      "target": "",
+      "menus": 41,
+      "status": "publish"
+    },
+    {
+      "id": 755,
+      "title": {
+        "rendered": "Instagram"
+      },
+      "type": "custom",
+      "object": "custom",
+      "object_id": 755,
+      "parent": 0,
+      "menu_order": 6,
+      "url": "https://instagram.example/obchod",
+      "target": "",
+      "menus": 41,
+      "status": "publish"
+    },
+    {
+      "id": 756,
+      "title": {
+        "rendered": "Kontakt"
+      },
+      "type": "post_type",
+      "object": "page",
+      "object_id": 733,
+      "parent": 0,
+      "menu_order": 1,
+      "url": "https://obchod.example/kontakt/",
+      "target": "",
+      "menus": 42,
+      "status": "publish"
+    }
+  ]
+}

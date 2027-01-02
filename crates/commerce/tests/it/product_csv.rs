@@ -967,3 +967,60 @@ async fn guides_at_one_address_in_two_languages_stay_apart_in_the_file(db: PgPoo
         ]
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn what_does_not_fit_the_plan_is_imported_as_a_draft(db: PgPool) {
+    let c = setup(db).await;
+    testkit::subscribed(&c.runtime, c.shop.tenant, "launch").await;
+    testkit::catalog::fill(&c.runtime, c.shop.tenant, 498).await;
+    let csv = "title\tsku\tprice_cz\tstatus\nA\tA-1\t10\tactive\nB\tB-1\t10\tactive\nC\tC-1\t10\tactive\n";
+    let run = c.analyzed(csv).await;
+    let run = c.step(run.id, "apply").await;
+    assert_eq!(run.status, DataImportStatus::Applied, "{:?}", run.error);
+    assert_eq!(run.progress.created, 3, "nothing is lost");
+    assert_eq!(run.progress.outcomes["over_plan"], 2);
+    let status = async |sku| c.product_with(sku).await.status;
+    assert_eq!(status("A-1").await, ProductStatus::Active);
+    assert_eq!(status("B-1").await, ProductStatus::Draft);
+
+    testkit::subscribed(&c.runtime, c.shop.tenant, "grow").await;
+    let run = c.import(csv).await;
+    assert_eq!(run.progress.outcomes.get("over_plan"), None);
+    assert_eq!(
+        status("B-1").await,
+        ProductStatus::Active,
+        "the same file publishes them"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_import_and_deleting_its_category_do_not_block_each_other(db: PgPool) {
+    let c = setup(db).await;
+    let csv = "title\tsku\tcategories\tprice_cz\nMug\tM-1\ttrika\t10\n";
+    let run = c.analyzed(csv).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    imports::apply(&mut tx, "boss", run.id).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let mut prices = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    pricing::refresh_category_sales(&mut prices).await.unwrap();
+    let delete = async {
+        let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await?;
+        commerce::catalog::categories::delete(&mut tx, "boss", c.shop.category).await?;
+        tx.commit().await.map_err(platform::Error::from)
+    };
+    let import = async {
+        testkit::until_waiting(&c.owner, 1).await;
+        let (db, tenant) = (&c.runtime, c.shop.tenant);
+        imports::run_step(db, &c.storage, &c.fetch, tenant, run.id, "apply").await
+    };
+    let release = async {
+        testkit::until_waiting(&c.owner, 2).await;
+        prices.commit().await.unwrap();
+    };
+    let (deleted, imported, ()) = tokio::join!(delete, import, release);
+    assert!(
+        deleted.is_ok() && imported.is_ok(),
+        "{deleted:?} {imported:?}"
+    );
+}

@@ -14017,6 +14017,48 @@
           }
         }
       },
+      "PlanRefusal": {
+        "type": "object",
+        "description": "What the plan of the shop refused, and the plan that would allow it.",
+        "required": [
+          "what"
+        ],
+        "properties": {
+          "allowed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "needed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many more were asked for: 1, or all recipients of a newsletter."
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The smallest plan that allows it: `launch`, `grow` or `scale`. Absent when none does."
+          },
+          "used": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "what": {
+            "type": "string",
+            "description": "`products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or\n`theme_code`."
+          }
+        }
+      },
       "PointKind": {
         "type": "string",
         "enum": [
@@ -14124,6 +14166,17 @@
               "null"
             ],
             "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`; for\n`label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for\n`payu_open_payments` the time until which a payment may still arrive; for `theme_too_large`\nthe size in bytes."
+          },
+          "plan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanRefusal",
+                "description": "With `plan_limit_reached` and `plan_feature_missing`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "type": "integer",

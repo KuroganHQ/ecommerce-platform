@@ -835,3 +835,55 @@ async fn bulk_text_is_labelled_and_apply_waits_for_held_items(db: PgPool) {
     assert_eq!(labels.items.len(), 1);
     assert_eq!(labels.items[0].feature, "bulk_plan");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_bulk_plan_says_that_the_shops_plan_has_no_room(db: PgPool) {
+    let (runtime, shop, _ai) = setup(&db).await;
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    sqlx::query("UPDATE products SET status = 'draft'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let plan_id = Uuid::now_v7();
+    let plan = json!({
+        "explanation": "Publish",
+        "selector": {"categories": [], "brands": [], "statuses": ["draft"], "parameters": [], "price": null},
+        "operations": [{"op": "set_status", "status": "active"}],
+    });
+    sqlx::query(
+        "INSERT INTO ai_bulk_plans (id, tenant_id, prompt, status, plan, refs, target_count, model,
+                                    created_by, applied_by)
+         SELECT $1, $2, 'Publish', 'applying', $3, $4, count(*), 'fake', 'clerk', 'boss' FROM products",
+    )
+    .bind(plan_id)
+    .bind(shop.tenant)
+    .bind(&plan)
+    .bind(json!({"categories": {}, "lists": {}, "parameters": {}, "locales": ["cs", "sk"]}))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO ai_bulk_items (tenant_id, plan_id, product_id)
+         SELECT tenant_id, $1, id FROM products",
+    )
+    .bind(plan_id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    testkit::subscribed(&runtime, shop.tenant, "launch").await;
+    testkit::catalog::fill(&runtime, shop.tenant, 500).await;
+
+    let outcome = plan::run_apply(&runtime, shop.tenant, plan_id, false)
+        .await
+        .unwrap();
+    assert_eq!(outcome, Outcome::Done);
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    let applied = plan::get(&mut tx, plan_id).await.unwrap();
+    assert_eq!(applied.status, PlanStatus::Applied);
+    assert!(applied.progress.skipped > 0);
+    assert_eq!(
+        serde_json::to_value(&applied.progress).unwrap()["refusal"],
+        json!({ "what": "products", "used": 500, "allowed": 500, "needed": 1, "plan": "grow" })
+    );
+}

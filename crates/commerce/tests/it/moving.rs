@@ -1998,3 +1998,32 @@ async fn a_file_is_read_as_the_merchant_matched_it(owner: PgPool) {
         assert_eq!(products.note_count("vat_assumed"), assumed, "{products:?}");
     }
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn products_over_the_plan_arrive_as_drafts(owner: PgPool) {
+    let w = World::new(owner).await;
+    testkit::subscribed(&w.db, w.shop.tenant, "launch").await;
+    let active = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM products WHERE status = 'active'")
+            .fetch_one(&mut *w.tx().await)
+            .await
+            .unwrap()
+    };
+    let before = i32::try_from(active().await).unwrap();
+    testkit::catalog::fill(&w.db, w.shop.tenant, 498 - before).await;
+    let rows: String = ["A", "B", "C", "D", "E"]
+        .map(|sku| format!("{sku};Věc {sku};100;CZK;1;5\n"))
+        .concat();
+    let files = [("products", format!("{HEAD}{rows}"))];
+    let files = files.each_ref().map(|(kind, csv)| (*kind, csv.as_str()));
+    let m = w.files_run("example.com", &files).await;
+    let done = w.write(m.id).await;
+    for report in [&m.report, &done.result] {
+        let p = part(report, Part::Products);
+        assert_eq!((p.created, p.active), (5, 2), "{p:?}");
+        assert_eq!(p.note_count("over_plan_limit"), 3, "{p:?}");
+    }
+    assert_eq!(active().await, 500);
+    assert_eq!(w.product("E").await.status, ProductStatus::Draft);
+    assert_eq!(w.offer("E").await, ([("CZK".into(), 10_000)].into(), 5));
+}

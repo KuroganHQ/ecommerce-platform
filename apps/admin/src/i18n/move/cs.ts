@@ -34,23 +34,12 @@ export const move: Shape<typeof en> = {
   keysStored: "Klíč máme",
   keysSave: "Uložit klíč",
   keysOptional: "I koncepty a menu (nepovinné)",
-  keysChange: "Dát jiný klíč",
   begin: "Pokračovat",
   cancel: "Ukončit stěhování",
   cancelTitle: "Ukončit toto stěhování?",
   cancelText:
     "Soubory a klíče, které jste nám dali, smažeme. Co už je přestěhované, v obchodě zůstane.",
   closeable: "Stránku můžete zavřít. Pokračujeme dál a na Přehledu uvidíte, jak jsme daleko.",
-  oldShop: {
-    title: "Váš starý obchod",
-    asking: "Ptáme se vašeho starého obchodu",
-    found: "Našli jsme {{name}} ({{address}}).",
-    all: "Klíč může číst všechno, co potřebujeme.",
-    retry: "Zeptat se znovu",
-    places: "Odkud prodáváte?",
-    placesHint:
-      "Starý obchod má sklad na více místech. Sečteme kusy, které jdou prodat na těch, která vyberete.",
-  },
   filesTitle: "Dejte nám soubory ze starého obchodu",
   filesLead:
     "Pro začátek stačí produkty. Každý další soubor přinese víc z vašeho obchodu a můžete ho přidat i později.",
@@ -79,8 +68,8 @@ export const move: Shape<typeof en> = {
   readyTitle: "Starý obchod jsme přečetli",
   readyLead: "V obchodě se zatím nic nezměnilo. Projděte si to a pak stěhujte.",
   write: "Přestěhovat do mého obchodu",
-  changeFiles: "Změnit soubory",
   changeKey: "Změnit klíč",
+  changeFiles: "Změnit soubory",
   writing: "Stěhujeme váš obchod",
   writtenOf: "{{done}} z {{total}}",
   doneTitle: "Váš obchod je tady",
@@ -98,8 +87,6 @@ export const move: Shape<typeof en> = {
   came: "Co sem přišlo",
   hand: "Co potřebuje vás",
   handNone: "Nic na vás nečeká.",
-  handUnread:
-    "Některé části se nepodařilo přečíst. Co s tím, je napsané nahoře u nich. Jinak se nepřenesou.",
   stays: "Co se nepřenese",
   know: "Dobré vědět",
   examples: "Například: {{names}}",
@@ -181,9 +168,12 @@ export const move: Shape<typeof en> = {
     image: "Obrázek",
     id: "ID kategorie",
     title: "Název kategorie",
-    handle: "Adresa produktu",
+    type: "Typ produktu",
+    sku: "Kód produktu",
+    categories: "Kategorie",
     fromUrl: "Stará adresa",
     toUrl: "Kam vede",
+    handle: "Adresa produktu",
   },
   error: {
     key_refused: "Starý obchod klíč odmítl. Možná je v něm překlep, vypršel nebo byl zrušen.",
@@ -213,6 +203,26 @@ export const move: Shape<typeof en> = {
     invalid_link: "Odkaz musí začínat https:// a vést do starého obchodu.",
     no_price_fits:
       "Žádná cena není v měně, ve které prodáváte. Nejdřív přidejte trh s touto měnou.",
+    key_of_wrong_user:
+      "Klíč patří uživateli, který nevidí nastavení starého obchodu. Vytvořte ho pro administrátora nebo manažera obchodu.",
+    user_without_right:
+      "Klíč patří uživateli, který tohle nevidí. Vytvořte ho pro administrátora nebo manažera obchodu.",
+    login_refused:
+      "WordPress odmítl jméno nebo heslo aplikace. Zkontrolujte obojí a nechte obchod přečíst znovu.",
+    login_without_right: "Tento uživatel WordPressu to nevidí. Použijte toho s rolí Administrátor.",
+    content_blocked:
+      "Starý obchod své stránky takhle nevydá. Dokončete toto stěhování, pak začněte další ze stejné adresy a nahrajte soubor s exportem z WordPressu.",
+    answer_unclear: "Starý obchod odpověděl něčím, čemu nerozumíme.",
+    shop_keeps_changing:
+      "Starý obchod se při čtení stále měnil. Zkuste ho přečíst znovu za chvíli.",
+    moved_address:
+      "Starý obchod je teď na adrese {{at}}. Ukončete toto stěhování a začněte ho z ní.",
+    not_woocommerce:
+      "Na adrese {{at}} jsme WooCommerce nenašli. Zkontrolujte ji. Pokud je správně, může mít vypnuté API: pak raději nahrajte soubory.",
+    https_required:
+      "Starý obchod nemá zabezpečenou adresu (https). Klíč tam neposíláme, protože by ho cestou mohl přečíst někdo cizí. Nahrajte místo něj soubory.",
+    shop_no_answer: "{{at}} neodpovídá včas. Zkontrolujte adresu a za chvíli pokračujte.",
+    file_not_wordpress: "Tohle není export z WordPressu. Vytvoříte ho v Nástroje → Exportovat.",
     secrets_not_configured: "Odkazy a klíče tu zatím nejde uložit. Nahrajte místo nich soubor.",
     invalid_shop_name:
       "Potřebujeme adresu, která končí na .myshopify.com. V Shopify ji najdete v Settings → Domains.",
@@ -229,9 +239,6 @@ export const move: Shape<typeof en> = {
     not_shopify: "Na této adrese neodpovídá žádný obchod na Shopify.",
     protected_customer_data:
       "Shopify nám nedá jména, e-maily a adresy vašich zákazníků. Změňte klíč a ukážeme vám, jak to povolit.",
-    answer_unclear: "Starý obchod odpověděl něčím, čemu nerozumíme.",
-    shop_keeps_changing:
-      "Starý obchod se při čtení stále měnil. Zkuste ho přečíst znovu za chvíli.",
     shop_asks_to_wait: "Starý obchod má moc práce. Zkuste to za minutu.",
   },
   note: {
@@ -311,17 +318,38 @@ export const move: Shape<typeof en> = {
     category_parent_missing: "Kategorie, kterým chybí nadřazená. Přesunuly se nahoru.",
     address_incomplete: "Zákazníci s neúplnou adresou. Adresu jsme vynechali.",
     consent_refused: "Lidé, kteří newsletter odmítli. Zůstanou odhlášení.",
-    orders_hidden:
-      "Starší objednávky, které Shopify vašemu klíči neukáže. Povolte mu read_all_orders a přečtěte obchod znovu.",
+    product_address_unknown:
+      "Produkty, u kterých soubor neříká starou adresu. Aby fungovaly staré odkazy, přidejte i export z WordPressu.",
     coupon_condition:
       "Slevové kódy s podmínkou, kterou neumíme přesně převést. Vytvořte je tady znovu.",
+    downloadable:
+      "Produkty se souborem ke stažení. Soubor se nepřenáší, posílejte ho zákazníkům sami.",
+    shortcode:
+      "Stránky s prvkem nějakého doplňku, třeba formulářem nebo galerií. Zůstal po něm text v hranatých závorkách.",
+    menu_place_guessed:
+      "Soubor neříká, kde se toto menu ukazovalo. Udělali jsme z něj hlavní. Zkontrolujte ho.",
+    product_kind_unknown:
+      "Sady, předplatné, produkty prodávané jinde a další druhy, které tu prodávat nejde.",
+    variant_never_offered:
+      "Varianty, které už pokryla jiná varianta, takže si je nikdo nemohl vybrat.",
+    category_address_unknown:
+      "Kategorie, u kterých nám starý obchod neřekl adresu. Jejich staré odkazy sem nepovedou.",
+    coupon_over: "Slevové kódy, které skončily, jsou vyčerpané nebo vypnuté.",
+    page_of_the_shop: "Košík, pokladna, účet a výpis produktů. Tento obchod má vlastní.",
+    home_page_there: "Úvodní stránka. Tento obchod má vlastní, upravíte ji v editoru vzhledu.",
+    page_locked: "Stránky na heslo.",
+    menu_not_there: "Nenašli jsme menu, které by WordPress vydal. Poskládejte si ho tady.",
+    any_value:
+      "Produkty s variantou pro jakoukoli hodnotu, třeba velikost. Udělali jsme variantu pro každou z nich.",
+    page_as_draft: "Soukromé stránky a stránky na heslo přijdou jako koncepty.",
+    orders_hidden:
+      "Starší objednávky, které Shopify vašemu klíči neukáže. Povolte mu read_all_orders a přečtěte obchod znovu.",
     automatic_discount: "Slevy, které platí bez kódu. Nastavte je tady znovu.",
     category_rules_lost:
       "Kolekce, které Shopify plní podle pravidel. Jejich produkty jsou tady, nové do nich přidávejte ručně.",
     gift_card: "Dárkové poukazy v prodeji. Jako produkty se nepřenášejí.",
     test_order: "Zkušební objednávky.",
     menu_without_place: "Jiná menu než hlavní a patička.",
-    coupon_over: "Slevové kódy, které skončily, jsou vyčerpané nebo vypnuté.",
     video_left_out: "Videa a 3D modely produktů. Přenášejí se jen obrázky.",
     menu_in_one_language: "Menu přišla v jednom jazyce. Názvy v dalších jazycích doplňte tady.",
     other: "Něco, co jsme nemohli převzít tak, jak to bylo.",
@@ -384,6 +412,52 @@ export const move: Shape<typeof en> = {
       s3: "Stáhněte soubor.",
     },
   },
+  woocommerce: {
+    key: {
+      s1: "Ve WordPressu otevřete WooCommerce → Nastavení → Pokročilé → REST API a zvolte Přidat klíč.",
+      s2: "Jako uživatele vyberte administrátora.",
+      s3: "Oprávnění nastavte na Číst. Víc nikdy nepotřebujeme.",
+      s4: "Zvolte Vygenerovat API klíč a obě hodnoty zkopírujte sem. WooCommerce je ukáže jen jednou.",
+      key: "Klíč uživatele (consumer key)",
+      secret: "Tajný klíč uživatele (consumer secret)",
+      optional:
+        "Ve WordPressu otevřete Uživatelé → Profil a dole přidejte heslo aplikace. Není to heslo, kterým se přihlašujete.",
+      user: "Uživatelské jméno ve WordPressu",
+      userHint: "Jméno, kterým se do WordPressu přihlašujete.",
+      password: "Heslo aplikace",
+      passwordHint: "Bez něj přijdou jen zveřejněné stránky a žádné menu.",
+    },
+    products: {
+      title: "Produkty",
+      text: "S variantami, cenami, skladem, obrázky a texty.",
+      s1: "Ve WordPressu otevřete Produkty → Přehled produktů → Exportovat.",
+      s2: "Sloupce, typy a kategorie nechte tak, jak jsou.",
+      s3: "Zvolte Generovat CSV.",
+    },
+    content: {
+      title: "Stránky, články a menu",
+      text: "Obsahuje i staré adresy produktů, aby odkazy dál fungovaly.",
+      s1: "Ve WordPressu otevřete Nástroje → Exportovat.",
+      s2: "Vyberte Kompletní obsah.",
+      s3: "Zvolte Stáhnout soubor s exportem.",
+    },
+    withoutVat: "Ceny v souboru jsou bez DPH",
+    withoutVatHint:
+      "Ve WooCommerce to najdete v Nastavení → Daň → Ceny vkládány včetně daně. DPH k nim pak připočítáme.",
+  },
+  keysChange: "Dát jiný klíč",
+  oldShop: {
+    title: "Váš starý obchod",
+    asking: "Ptáme se vašeho starého obchodu",
+    found: "Našli jsme {{name}} ({{address}}).",
+    all: "Klíč může číst všechno, co potřebujeme.",
+    retry: "Zeptat se znovu",
+    places: "Odkud prodáváte?",
+    placesHint:
+      "Starý obchod má sklad na více místech. Sečteme kusy, které jdou prodat na těch, která vyberete.",
+  },
+  handUnread:
+    "Některé části se nepodařilo přečíst. Co s tím, je napsané nahoře u nich. Jinak se nepřenesou.",
   shopify: {
     k1: "V Shopify otevřete Settings → Apps → Develop apps a pak Build apps in Dev Dashboard.",
     k2: "Zvolte Create app. V části Start from Dev Dashboard ji pojmenujte, třeba Move, a zvolte Create.",

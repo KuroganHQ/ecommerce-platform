@@ -265,7 +265,8 @@ pub struct DataImportProgress {
     pub created: u32,
     pub updated: u32,
     /// Subscribers: how many were subscribed, left pending, already subscribed or kept.
-    /// Products: `price_changes`, `stock_changes`, `new_products` and `new_pictures` as written.
+    /// Products: `price_changes`, `stock_changes`, `new_products` and `new_pictures` as written,
+    /// and `over_plan`: products left unpublished because the plan has no room for them.
     pub outcomes: BTreeMap<String, u32>,
 }
 

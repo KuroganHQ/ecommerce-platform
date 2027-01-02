@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE platform.tenants\n             SET lapsed_at = CASE WHEN $3 THEN $2 ELSE coalesce(lapsed_at, $2) END WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a8b9eef9c63f15f2c81db7ee16ca03d766ff29bab61408ea4e820ab6dfe40426"
+}

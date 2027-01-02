@@ -1,7 +1,13 @@
 export const move = {
   title: "Move your shop here",
   lead: "We bring over your products, customers, orders and old addresses. You see what will happen before anything changes here.",
-  steps: { shop: "Your shop", files: "Files", key: "Key", check: "Check", move: "Move" },
+  steps: {
+    shop: "Your shop",
+    files: "Files",
+    key: "Key",
+    check: "Check",
+    move: "Move",
+  },
   step: "Step {{n}} of 4: {{name}}",
   from: "Moving from {{address}}",
   platform: "Where is your shop now?",
@@ -24,23 +30,12 @@ export const move = {
   keysStored: "We have the key",
   keysSave: "Save the key",
   keysOptional: "Drafts and the menu too (optional)",
-  keysChange: "Give another key",
   begin: "Continue",
   cancel: "End the move",
   cancelTitle: "End this move?",
   cancelText:
     "The files and keys you gave us are deleted. What is already moved stays in your shop.",
   closeable: "You can close this page. We go on, and Home shows how far we are.",
-  oldShop: {
-    title: "Your old shop",
-    asking: "We are asking your old shop",
-    found: "We reached {{name}} ({{address}}).",
-    all: "The key can read everything we need.",
-    retry: "Ask again",
-    places: "Where do you sell from?",
-    placesHint:
-      "Your old shop keeps stock in several places. We add up the pieces you can sell at the ones you choose.",
-  },
   filesTitle: "Give us the files from your old shop",
   filesLead:
     "Products are enough to begin. Every other file brings more of your shop, and you can add it later.",
@@ -69,8 +64,8 @@ export const move = {
   readyTitle: "We have read your old shop",
   readyLead: "Nothing has changed in your shop yet. Look through it, then move.",
   write: "Move it into my shop",
-  changeFiles: "Change the files",
   changeKey: "Change the key",
+  changeFiles: "Change the files",
   writing: "We are moving your shop",
   writtenOf: "{{done}} of {{total}}",
   doneTitle: "Your shop is here",
@@ -88,8 +83,6 @@ export const move = {
   came: "What came over",
   hand: "What needs your hand",
   handNone: "Nothing needs your hand.",
-  handUnread:
-    "Some parts could not be read. What to do is written beside them above. Otherwise they stay behind.",
   stays: "What stays behind",
   know: "Good to know",
   examples: "For example: {{names}}",
@@ -171,9 +164,12 @@ export const move = {
     image: "Picture",
     id: "Category ID",
     title: "Category name",
-    handle: "Product address",
+    type: "Product type",
+    sku: "Product code",
+    categories: "Categories",
     fromUrl: "Old address",
     toUrl: "Where it leads",
+    handle: "Product address",
   },
   error: {
     key_refused: "The old shop refused the key. It may be mistyped, expired or revoked.",
@@ -203,6 +199,25 @@ export const move = {
     invalid_link: "The link has to start with https:// and lead to the old shop.",
     no_price_fits:
       "No price is in a currency your shop sells in. Add a market with that currency first.",
+    key_of_wrong_user:
+      "The key belongs to a user who may not see the settings of the old shop. Create it for an administrator or a shop manager.",
+    user_without_right:
+      "The key belongs to a user who may not see this. Create it for an administrator or a shop manager.",
+    login_refused:
+      "WordPress refused the user name or the application password. Check both and read the shop again.",
+    login_without_right: "This WordPress user may not see it. Use one with the Administrator role.",
+    content_blocked:
+      "The old shop does not give out its pages this way. Finish this move, then start another one from the same address and upload the WordPress export file.",
+    answer_unclear: "The old shop answered with something we do not understand.",
+    shop_keeps_changing: "The old shop kept changing while we read. Read it again in a while.",
+    moved_address:
+      "The old shop now lives at {{at}}. End this move and start it from that address.",
+    not_woocommerce:
+      "We found no WooCommerce at {{at}}. Check the address. If it is right, its API may be turned off: then upload the files instead.",
+    https_required:
+      "The old shop has no secure address (https). We do not send your key there, because others could read it. Upload the files instead.",
+    shop_no_answer: "{{at}} did not answer in time. Check the address and go on in a while.",
+    file_not_wordpress: "This is not a WordPress export file. Create it in Tools → Export.",
     secrets_not_configured: "Links and keys cannot be stored here yet. Upload a file instead.",
     invalid_shop_name:
       "We need the address that ends with .myshopify.com. In Shopify you find it under Settings → Domains.",
@@ -219,8 +234,6 @@ export const move = {
     not_shopify: "No Shopify shop answers at this address.",
     protected_customer_data:
       "Shopify holds back your customers' names, emails and addresses. Change the key and we show you how to allow them.",
-    answer_unclear: "The old shop answered with something we do not understand.",
-    shop_keeps_changing: "The old shop kept changing while we read. Read it again in a while.",
     shop_asks_to_wait: "The old shop is busy. Try again in a minute.",
   },
   note: {
@@ -300,17 +313,38 @@ export const move = {
     category_parent_missing: "Categories whose parent is missing. They moved to the top.",
     address_incomplete: "Customers with an incomplete address. The address is left out.",
     consent_refused: "People who said no to the newsletter. They stay unsubscribed.",
-    orders_hidden:
-      "Older orders Shopify does not show to your key. Allow it read_all_orders and read the shop again.",
+    product_address_unknown:
+      "Products whose old address is not in the file. Add the WordPress export file, so old links keep working.",
     coupon_condition:
       "Discount codes with a condition we cannot copy exactly. Create them again here.",
+    downloadable:
+      "Products with a file to download. The file does not move, upload it again or send it yourself.",
+    shortcode:
+      "Pages with parts of a plugin, such as a form or a gallery. Text in square brackets is left where they were.",
+    menu_place_guessed:
+      "The file does not say where this menu was shown. We made it the main one. Check it.",
+    product_kind_unknown:
+      "Bundles, subscriptions, products sold elsewhere and other kinds that cannot be sold here.",
+    variant_never_offered:
+      "Variants that another variant already covered, so nobody could choose them.",
+    category_address_unknown:
+      "Categories whose old address the old shop did not give. Their old links will not lead here.",
+    coupon_over: "Discount codes that are over, used up or switched off.",
+    page_of_the_shop: "Cart, checkout, account and the product list. This shop has its own.",
+    home_page_there: "The home page. This shop has its own, edit it in the theme editor.",
+    page_locked: "Pages behind a password.",
+    menu_not_there: "We found no menu that WordPress gives out. Put yours together here.",
+    any_value:
+      "Products with a variant for any value, such as any size. We made one variant for each.",
+    page_as_draft: "Private pages and pages behind a password arrive as drafts.",
+    orders_hidden:
+      "Older orders Shopify does not show to your key. Allow it read_all_orders and read the shop again.",
     automatic_discount: "Discounts that apply without a code. Set them up again here.",
     category_rules_lost:
       "Collections that Shopify fills by rules. Their products came, but add new ones here by hand.",
     gift_card: "Gift cards on sale. They do not move as products.",
     test_order: "Test orders.",
     menu_without_place: "Other menus than the main one and the footer.",
-    coupon_over: "Discount codes that are over, used up or switched off.",
     video_left_out: "Videos and 3D models of products. Only pictures move.",
     menu_in_one_language: "Menus came in one language. Add the other names here.",
     other: "Something we could not take over as it was.",
@@ -373,6 +407,52 @@ export const move = {
       s3: "Download the file.",
     },
   },
+  woocommerce: {
+    key: {
+      s1: "In WordPress open WooCommerce → Settings → Advanced → REST API and choose Add key.",
+      s2: "As the user choose an administrator.",
+      s3: "Set the permissions to Read. We never need more.",
+      s4: "Choose Generate API key and copy both values here. WooCommerce shows them only once.",
+      key: "Consumer key",
+      secret: "Consumer secret",
+      optional:
+        "In WordPress open Users → Profile and add an application password at the bottom. It is not the password you sign in with.",
+      user: "WordPress user name",
+      userHint: "The name you sign in to WordPress with.",
+      password: "Application password",
+      passwordHint: "Without it you get the published pages and no menu.",
+    },
+    products: {
+      title: "Products",
+      text: "With variants, prices, stock, pictures and texts.",
+      s1: "In WordPress open Products → All Products → Export.",
+      s2: "Leave all columns, types and categories as they are.",
+      s3: "Choose Generate CSV.",
+    },
+    content: {
+      title: "Pages, posts and the menu",
+      text: "It also holds the old addresses of products, so links keep working.",
+      s1: "In WordPress open Tools → Export.",
+      s2: "Choose All content.",
+      s3: "Choose Download Export File.",
+    },
+    withoutVat: "The prices in the file are without VAT",
+    withoutVatHint:
+      "In WooCommerce it stands in Settings → Tax → Prices entered with tax. We then add VAT to them.",
+  },
+  keysChange: "Give another key",
+  oldShop: {
+    title: "Your old shop",
+    asking: "We are asking your old shop",
+    found: "We reached {{name}} ({{address}}).",
+    all: "The key can read everything we need.",
+    retry: "Ask again",
+    places: "Where do you sell from?",
+    placesHint:
+      "Your old shop keeps stock in several places. We add up the pieces you can sell at the ones you choose.",
+  },
+  handUnread:
+    "Some parts could not be read. What to do is written beside them above. Otherwise they stay behind.",
   shopify: {
     k1: "In Shopify open Settings → Apps → Develop apps, then Build apps in Dev Dashboard.",
     k2: "Choose Create app. Under Start from Dev Dashboard name it, for example Move, and choose Create.",

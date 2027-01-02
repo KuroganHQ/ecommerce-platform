@@ -25,12 +25,14 @@ import { payuRoutes } from "./payu.ts";
 import { pplRoutes } from "./ppl.ts";
 import { searchConsoleRoutes } from "./search-console.ts";
 import { shopifyRoutes } from "./shopify.ts";
+import { stripeBillingRoutes } from "./stripe-billing.ts";
 import { tatrapayRoutes } from "./tatrapay.ts";
 import { viesRoutes } from "./vies.ts";
 import { webhookRoutes } from "./webhooks.ts";
+import { woocommerceRoutes } from "./woocommerce.ts";
 
 /**
- * Local stand-ins for third-party APIs (Packeta, PPL, GLS, InPost, DPD, Balíkovna, PayU, Tatra banka, PayPal, Besteron, GoPay, Google sign-in, Google Search Console, GitHub, Shopify, Ecomail, ČNB, bank, ad platforms, DNS).
+ * Local stand-ins for third-party APIs (Packeta, PPL, GLS, InPost, DPD, Balíkovna, PayU, Tatra banka, PayPal, Besteron, GoPay, Stripe for the plans, Google sign-in, Google Search Console, GitHub, Shopify, Ecomail, WooCommerce, ČNB, bank, ad platforms, DNS).
  * The real mock endpoints arrive with the work packages that call them.
  */
 export const app = new Hono();
@@ -65,6 +67,8 @@ shopifyRoutes(app);
 webhookRoutes(app);
 adRoutes(app);
 heurekaRoutes(app);
+stripeBillingRoutes(app);
+woocommerceRoutes(app);
 
 const DNS_TYPE_CODES = { A: 1, CNAME: 5, TXT: 16, AAAA: 28 } as const;
 type RecordType = keyof typeof DNS_TYPE_CODES;

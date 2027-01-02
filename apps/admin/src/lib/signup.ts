@@ -21,7 +21,7 @@ export type Answer = MovingFrom | "no";
 export const MOVE_PAGE: Record<MovingFrom, string> = {
   shopify: movePath("shopify"),
   shoptet: movePath("shoptet"),
-  woocommerce: "/imports",
+  woocommerce: movePath("woocommerce"),
   other: "/imports",
 };
 export const MOVES = Object.keys(MOVE_PAGE) as MovingFrom[];

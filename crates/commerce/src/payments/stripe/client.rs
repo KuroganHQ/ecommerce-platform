@@ -119,6 +119,13 @@ impl Stripe {
         }
     }
 
+    pub fn with_api(&self, url: &reqwest::Url) -> Self {
+        Self {
+            api: url.as_str().trim_end_matches('/').to_owned(),
+            ..self.clone()
+        }
+    }
+
     pub(crate) async fn call(
         &self,
         method: reqwest::Method,

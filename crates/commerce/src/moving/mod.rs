@@ -10,6 +10,7 @@ pub mod shoptet;
 pub mod source;
 mod stage;
 pub mod tabular;
+pub mod woocommerce;
 mod writer;
 
 use hmac::{Hmac, KeyInit, Mac};

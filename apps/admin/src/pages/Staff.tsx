@@ -14,6 +14,7 @@ import {
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { ErrorText } from "../components/Plan.tsx";
 import { RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDate, t } from "../i18n/index.ts";
 import { api, type Role, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -35,7 +36,7 @@ export default function Staff() {
   const [role, setRole] = createSignal<Role>("staff");
   const [changing, setChanging] = createSignal<Member | null>(null);
   const [removing, setRemoving] = createSignal<Member | null>(null);
-  const [error, setError] = createSignal<string>();
+  const [error, setError] = createSignal<unknown>();
 
   const staff = createQuery(() => ({
     queryKey: tenantKey("staff"),
@@ -65,7 +66,7 @@ export default function Staff() {
       await refresh();
       showToast({ title: t("staff.invited", { email: m.email }), closeLabel: t("common.close") });
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: (err) => setError(() => err),
   }));
 
   const change = createMutation(() => ({
@@ -81,7 +82,7 @@ export default function Staff() {
       await refresh();
       showToast({ title: t("staff.roleChanged"), closeLabel: t("common.close") });
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: (err) => setError(() => err),
   }));
 
   const remove = createMutation(() => ({
@@ -245,7 +246,9 @@ export default function Staff() {
             onChange={(v) => setRole(v as Role)}
           />
           <Show when={error()}>
-            <Alert tone="error">{error()}</Alert>
+            <Alert tone="error">
+              <ErrorText error={error()} />
+            </Alert>
           </Show>
           <div class="flex justify-end gap-2">
             <Button onClick={() => setInviting(false)}>{t("common.cancel")}</Button>
@@ -283,7 +286,9 @@ export default function Staff() {
             onChange={(v) => setRole(v as Role)}
           />
           <Show when={error()}>
-            <Alert tone="error">{error()}</Alert>
+            <Alert tone="error">
+              <ErrorText error={error()} />
+            </Alert>
           </Show>
           <div class="flex justify-end gap-2">
             <Button onClick={() => setChanging(null)}>{t("common.cancel")}</Button>

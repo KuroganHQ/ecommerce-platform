@@ -24,6 +24,7 @@ pub use sync::{report, sync};
 use super::revisions::{self, GithubCommit, RevisionSummary};
 use crate::audit;
 use crate::markets::invalid;
+use crate::plans::{self, Feature};
 
 pub const SYNC_JOB: &str = "themes.github_sync";
 pub const REPORT_JOB: &str = "themes.github_report";
@@ -281,6 +282,7 @@ pub async fn start(
     staff: &str,
     installing: bool,
 ) -> Result<String, Error> {
+    plans::ensure_feature(tx, Feature::ThemeCode).await?;
     let state = secret();
     let verifier = (!installing).then(secret);
     sqlx::query!(
@@ -400,6 +402,7 @@ pub async fn connect(
         return Err(no_branch());
     }
     let mut tx = tenant_tx(db, tenant).await?;
+    plans::ensure_feature(&mut tx, Feature::ThemeCode).await?;
     let offered = sqlx::query_scalar!(
         r#"SELECT repositories AS "repositories!" FROM theme_github_attempts
            WHERE staff_id = $1 AND repositories IS NOT NULL AND expires_at > now()"#,

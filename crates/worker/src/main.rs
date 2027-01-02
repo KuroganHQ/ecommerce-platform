@@ -258,10 +258,12 @@ fn fulfillment(
 fn billing(
     payments: &commerce::payments::Payments,
 ) -> anyhow::Result<Option<commerce::billing::Billing>> {
-    Ok(commerce::billing::Billing::new(
+    let billing = commerce::billing::Billing::new(
         payments.stripe.as_ref(),
         &platform::config::BillingConfig::from_env()?,
-    ))
+    );
+    commerce::plans::set_billing_on(billing.is_some());
+    Ok(billing)
 }
 
 /// The Fio API poller when `SECRETS_KEY` is set (stored tokens are encrypted with it).

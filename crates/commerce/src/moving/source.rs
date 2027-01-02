@@ -9,9 +9,8 @@ use uuid::Uuid;
 
 use super::html::OldShop;
 use super::reader::{Batch, Cursor, Part, Platform, ReadError, Reader};
-use super::shopify;
-use super::shoptet;
 use super::tabular::{Column, MoveFile};
+use super::{shopify, shoptet, woocommerce};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -57,30 +56,30 @@ pub struct Defaults {
 pub fn files(platform: Platform) -> &'static [FileKind] {
     match platform {
         Platform::Shoptet => shoptet::FILES,
+        Platform::Woocommerce => woocommerce::FILES,
         Platform::Shopify => shopify::FILES,
-        Platform::Woocommerce => &[],
     }
 }
 
 pub fn keys(platform: Platform) -> &'static [&'static str] {
     match platform {
+        Platform::Woocommerce => woocommerce::KEYS,
         Platform::Shopify => shopify::KEYS,
-        Platform::Shoptet | Platform::Woocommerce => &[],
+        Platform::Shoptet => &[],
     }
 }
 
-/// Keys that bring more when they are given.
 pub fn optional_keys(platform: Platform) -> &'static [&'static str] {
     match platform {
+        Platform::Woocommerce => woocommerce::OPTIONAL_KEYS,
         Platform::Shopify => shopify::OPTIONAL_KEYS,
-        Platform::Shoptet | Platform::Woocommerce => &[],
+        Platform::Shoptet => &[],
     }
 }
 
-/// Questions about the files with "yes" for an answer, kept like the links to them.
 pub fn answers(platform: Platform) -> &'static [&'static str] {
     match platform {
-        Platform::Shopify | Platform::Woocommerce => &["prices_without_vat"],
+        Platform::Woocommerce | Platform::Shopify => &["prices_without_vat"],
         Platform::Shoptet => &[],
     }
 }
@@ -157,6 +156,8 @@ pub struct Opening {
 
 pub enum Source {
     Shoptet(shoptet::Files),
+    WooCommerce(woocommerce::Connection),
+    WooCommerceFiles(woocommerce::Files),
     Shopify(Box<shopify::Connection>),
     ShopifyFiles(shopify::Files),
 }
@@ -169,6 +170,22 @@ pub fn open(o: Opening) -> Result<Source, ReadError> {
             id: o.id,
             files: o.files,
             shop: o.shop,
+            defaults: o.defaults,
+        })),
+        (Platform::Woocommerce, Way::Connection) => {
+            Ok(Source::WooCommerce(woocommerce::Connection {
+                fetch: o.fetch,
+                shop: o.shop,
+                access: o.access,
+                defaults: o.defaults,
+            }))
+        }
+        (Platform::Woocommerce, Way::Files) => Ok(Source::WooCommerceFiles(woocommerce::Files {
+            storage: o.storage,
+            tenant: o.tenant,
+            id: o.id,
+            files: o.files,
+            prices_without_vat: o.access.contains_key("prices_without_vat"),
             defaults: o.defaults,
         })),
         (Platform::Shopify, Way::Connection) => {
@@ -191,14 +208,28 @@ impl Reader for Source {
     fn parts(&self) -> Vec<Part> {
         match self {
             Self::Shoptet(r) => r.parts(),
+            Self::WooCommerce(r) => r.parts(),
+            Self::WooCommerceFiles(r) => r.parts(),
             Self::Shopify(r) => r.parts(),
             Self::ShopifyFiles(r) => r.parts(),
+        }
+    }
+
+    fn sees_all(&self, part: Part) -> bool {
+        match self {
+            Self::Shoptet(r) => r.sees_all(part),
+            Self::WooCommerce(r) => r.sees_all(part),
+            Self::WooCommerceFiles(r) => r.sees_all(part),
+            Self::Shopify(r) => r.sees_all(part),
+            Self::ShopifyFiles(r) => r.sees_all(part),
         }
     }
 
     async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
         match self {
             Self::Shoptet(r) => r.read(cursor).await,
+            Self::WooCommerce(r) => r.read(cursor).await,
+            Self::WooCommerceFiles(r) => r.read(cursor).await,
             Self::Shopify(r) => r.read(cursor).await,
             Self::ShopifyFiles(r) => r.read(cursor).await,
         }
