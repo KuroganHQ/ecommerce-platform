@@ -16,6 +16,7 @@ mod checkout_identity;
 mod checkout_mode_switch;
 mod checkout_origins;
 mod checkout_placement_identity;
+mod closed_shop;
 mod link_grants;
 mod marketing_links;
 mod order_again;

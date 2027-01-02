@@ -30,6 +30,7 @@ import {
   PLACE_ORDER_FORM,
   placeOrderBody,
 } from "./checkout-forms.ts";
+import { closedResponse, staysOpen } from "./closed-shop.ts";
 import { type Counters, templateOf } from "./counters.ts";
 import type { Assignment, Enroller } from "./experiments.ts";
 import {
@@ -1230,6 +1231,11 @@ ${
           headers: apiHeaders(site),
         }),
       );
+      if (created.status === 409)
+        return new Response(await created.arrayBuffer(), {
+          status: 409,
+          headers: { "content-type": "application/problem+json", "cache-control": "no-store" },
+        });
       const minted = created.headers.get("x-cart-token");
       if (!created.ok || !minted || !TOKEN_RE.test(minted))
         return problem(502, "cart_unavailable", "could not create a cart");
@@ -2584,6 +2590,13 @@ ${
     const p = url.pathname;
     const legacy = legacyAccountRedirect(site, url);
     if (legacy) return legacy;
+    if (site.closed && !site.preview) {
+      const split = splitLocale(site, p);
+      const path = split?.path ?? p;
+      const asked = isPlatformPagePath(p) ? inCheckoutLanguage(site, req, url) : site;
+      if (!staysOpen(site.closed, path))
+        return closedResponse(site, site.closed, req, path, split?.locale ?? asked.locale);
+    }
     const sameOrigin = sameOriginShop(site);
     if (sameOrigin) {
       const localized = inCheckoutLanguage(site, req, url);
@@ -2754,6 +2767,10 @@ ${
     const p = url.pathname;
     const legacy = legacyAccountRedirect(market, url);
     if (legacy) return legacy;
+    if (market.closed && !staysOpen(market.closed, p)) {
+      const { locale } = inCheckoutLanguage(market, req, url);
+      return closedResponse(market, market.closed, req, p, locale);
+    }
     if (sameOriginShop(market)) return legacyCheckout(market, req, url, host, port);
     const site = inCheckoutLanguage(market, req, url);
     const cartCookie = capabilityCookie(req, CHECKOUT_CART_COOKIE);

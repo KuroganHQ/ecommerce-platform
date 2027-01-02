@@ -23,7 +23,7 @@ pub struct Ctx {
     pub shop: Shop,
     other: Shop,
     pub runtime: PgPool,
-    pickup: Uuid,
+    pub pickup: Uuid,
     _jwks: Jwks,
 }
 
@@ -175,7 +175,7 @@ impl Ctx {
         })
     }
 
-    async fn order(&self, token: &str) -> Value {
+    pub async fn order(&self, token: &str) -> Value {
         let (status, body, _) = self
             .call(Call::get(&format!("/storefront/v1/orders/{token}")))
             .await;
@@ -184,7 +184,7 @@ impl Ctx {
     }
 
     /// The fake provider page's button, from the browser that placed the order.
-    async fn fake_pay(&self, cart: &str, attempt: &str, outcome: &str) -> (StatusCode, Value) {
+    pub async fn fake_pay(&self, cart: &str, attempt: &str, outcome: &str) -> (StatusCode, Value) {
         let (s, b, _) = self
             .checkout(
                 cart,
