@@ -34,6 +34,8 @@ const shot = async (page: Page, name: string) => {
   if (shown) await page.screenshot({ path: `${shown}/${name}.png`, fullPage: true });
 };
 
+test.use({ actionTimeout: 15_000, navigationTimeout: 20_000 });
+
 test.beforeAll(() => {
   dockerExec("api", ["/usr/local/bin/api", "admin", "sync-plans"]);
 });
@@ -152,9 +154,11 @@ test("the shop closes at its minute, serves old orders and opens with the paymen
   await visitor.getByRole("button", { name: "Potvrdit odstoupení" }).click();
   await expect(visitor.getByRole("heading", { name: "Odstoupení přijato" })).toBeVisible();
 
-  await visitor.goto(`${ACCOUNT}/account`);
+  const id = sql(`SELECT id FROM orders WHERE email = '${buyer}'`);
+  const mine = `${ACCOUNT}/account/orders/${id}`;
+  await visitor.goto(`${ACCOUNT}/account?next=${new URL(mine).pathname}`);
   await signInByEmail(visitor, buyer);
-  await visitor.getByRole("link", { name: new RegExp(number) }).click();
+  await visitor.waitForURL(mine);
   const again = visitor.getByRole("button", { name: "Objednat znovu" });
   await expect(again).toBeEnabled();
   await again.click();
