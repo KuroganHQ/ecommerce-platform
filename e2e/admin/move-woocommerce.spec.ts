@@ -126,7 +126,7 @@ test("moves the shop, keeps its links and forgets the key", async () => {
   ).toBe("/p/tricko-basic");
   expect(
     sql(
-      `SELECT access IS NULL AND access_names = '{}' FROM shop_moves WHERE tenant_id = '${tenant}'`,
+      `SELECT bool_and(access IS NULL AND access_names = '{}') FROM shop_moves WHERE tenant_id = '${tenant}'`,
     ),
   ).toBe("t");
 });
