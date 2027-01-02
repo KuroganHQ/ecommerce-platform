@@ -1,0 +1,5 @@
+Title,URL handle,Description,Vendor,Product category,Type,Tags,Published on online store,Status,SKU,Barcodes,Option1 name,Option1 value,Price,Compare-at price,Price / International,Compare-at price / International,Charge tax,Inventory tracker,Inventory quantity,Weight value (grams),Weight unit for display,Product image URL,Image position,Image alt text,Variant image URL,Gift card,SEO title,SEO description
+Glazed Mug,glazed-mug,"<p>Hand-glazed mug, 300 mL.</p>
+<p>Dishwasher safe.</p>",Juniper Kiln,Home & Garden > Kitchen & Dining > Tableware > Drinkware > Mugs,Drinkware,"stoneware, spring",true,active,0006-B,0850012345677,Color,Blue,24.00,28.00,22.00,26.00,true,shopify,,320,g,https://example.com/media/mug-blue.jpg,1,Blue glazed mug,https://example.com/media/mug-blue.jpg,false,Blue stoneware mug,Stoneware mug with a blue glaze.
+,glazed-mug,,,,,,,,0006-W,,,White,24.00,,,,true,shopify,,320,,,,,https://example.com/media/mug-white.jpg,,,
+,glazed-mug,,,,,,,,,,,,,,,,,,,,,https://example.com/media/mug-white.jpg,2,White glazed mug,,,,

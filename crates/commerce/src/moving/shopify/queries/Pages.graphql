@@ -1,0 +1,20 @@
+query Pages($range: String) {
+  page: pages(first: 50, query: $range, sortKey: ID) {
+    nodes {
+      id
+      handle
+      title
+      body
+      publishedAt
+      seoTitle: metafield(namespace: "global", key: "title_tag") {
+        value
+      }
+      seoDescription: metafield(namespace: "global", key: "description_tag") {
+        value
+      }
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+}

@@ -191,7 +191,7 @@ pub(crate) fn guard(v: &str) -> String {
     }
 }
 
-pub(super) fn unguard(v: &str) -> &str {
+pub(crate) fn unguard(v: &str) -> &str {
     match v.strip_prefix('\'') {
         Some(rest) if rewritten(rest) => rest,
         _ => v,

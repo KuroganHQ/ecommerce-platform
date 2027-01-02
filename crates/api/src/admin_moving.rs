@@ -7,6 +7,7 @@ use axum::response::Response;
 use commerce::moving::run::{
     self, Access, FileCheck, FileUpload, Move, MoveList, NewFile, NewMove, Parts,
 };
+use commerce::moving::source::{self, Connected};
 use commerce::tenancy::Role;
 use platform::Error;
 use utoipa_axum::router::OpenApiRouter;
@@ -26,6 +27,7 @@ pub fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(upload_move_file, remove_move_file))
         .routes(routes!(check_move_file))
         .routes(routes!(set_move_access))
+        .routes(routes!(get_old_shop))
         .routes(routes!(read_move))
         .routes(routes!(write_move))
         .routes(routes!(resume_move))
@@ -233,6 +235,38 @@ async fn set_move_access(
         run::set_access(tx, secrets, &s.fetch, actor, id, &input).await
     });
     Ok(Json(done.await?))
+}
+
+/// Asks the connected old shop who it is, what its key may not read and where its stock is.
+#[utoipa::path(
+    get,
+    path = "/admin/v1/moves/{id}/old-shop",
+    tag = "moving",
+    security(("staff_jwt" = [])),
+    params(TenantHeader, IdParam),
+    responses(
+        (status = 200, body = Connected),
+        (status = 409, description = "nothing_to_read, shop_asks_to_wait", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 422, description = "key_refused, shop_blocks_us or the reason the old shop gives", body = platform::Problem, content_type = "application/problem+json"),
+        (status = 503, body = platform::Problem, content_type = "application/problem+json"),
+    )
+)]
+async fn get_old_shop(
+    staff: TenantStaff,
+    State(s): State<AppState>,
+    id: Result<Path<Uuid>, PathRejection>,
+) -> Result<Json<Connected>, Error> {
+    staff.require(Role::Admin)?;
+    let id = path_id(id)?;
+    let secrets = s.secrets.as_ref().ok_or(Error::NotConfigured {
+        code: "secrets_not_configured",
+    })?;
+    let keys = in_tx(&s, staff.tenant_id, async |tx| {
+        run::keys(tx, secrets, id).await
+    });
+    let (platform, access) = keys.await?;
+    let shop = source::connected(platform, s.fetch.clone(), &s.shopify_url, &access);
+    Ok(Json(shop.await.map_err(run::refusal)?))
 }
 
 /// Reads the old shop in the background. Nothing in this shop changes; the report says what

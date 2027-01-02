@@ -53,6 +53,7 @@ mod reviews;
 mod search;
 mod search_console;
 mod shopify_csv;
+mod shopify_move;
 mod staff;
 mod staff_mail;
 mod store_import;

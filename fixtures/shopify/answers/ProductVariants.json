@@ -1,0 +1,54 @@
+[
+  {
+    "variables": {
+      "id": "gid://shopify/Product/101",
+      "after": "NA"
+    },
+    "data": {
+      "node": {
+        "items": {
+          "nodes": [
+            {
+              "id": "gid://shopify/ProductVariant/206",
+              "sku": "TEE-SAND-L",
+              "barcode": null,
+              "price": "490.00",
+              "compareAtPrice": null,
+              "taxable": true,
+              "inventoryPolicy": "DENY",
+              "inventoryQuantity": 2,
+              "selectedOptions": [
+                {
+                  "value": "Písková"
+                },
+                {
+                  "value": "L"
+                }
+              ],
+              "media": {
+                "nodes": [
+                  {
+                    "id": "gid://shopify/MediaImage/303"
+                  }
+                ]
+              },
+              "inventoryItem": {
+                "tracked": true,
+                "measurement": {
+                  "weight": {
+                    "value": 0.18,
+                    "unit": "KILOGRAMS"
+                  }
+                }
+              }
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "NQ"
+          }
+        }
+      }
+    }
+  }
+]

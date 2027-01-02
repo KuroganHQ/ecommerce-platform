@@ -1,0 +1,98 @@
+[
+  {
+    "variables": {
+      "range": null,
+      "first": true
+    },
+    "data": {
+      "count": {
+        "count": 6,
+        "precision": "EXACT"
+      },
+      "page": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Customer/501",
+            "firstName": "Jana",
+            "lastName": "Nováková",
+            "locale": "cs",
+            "defaultPhoneNumber": {
+              "phoneNumber": "+420601000001"
+            },
+            "defaultEmailAddress": {
+              "emailAddress": "jana@example.com",
+              "marketingState": "SUBSCRIBED",
+              "marketingOptInLevel": "CONFIRMED_OPT_IN",
+              "marketingUpdatedAt": "2026-03-01T09:30:00Z"
+            }
+          },
+          {
+            "id": "gid://shopify/Customer/502",
+            "firstName": "Petr",
+            "lastName": null,
+            "locale": "cs",
+            "defaultPhoneNumber": null,
+            "defaultEmailAddress": {
+              "emailAddress": "petr@example.com",
+              "marketingState": "UNSUBSCRIBED",
+              "marketingOptInLevel": null,
+              "marketingUpdatedAt": "2026-08-11T18:00:00Z"
+            }
+          },
+          {
+            "id": "gid://shopify/Customer/503",
+            "firstName": "Eva",
+            "lastName": "Malá",
+            "locale": "en",
+            "defaultPhoneNumber": null,
+            "defaultEmailAddress": {
+              "emailAddress": "eva@example.com",
+              "marketingState": "NOT_SUBSCRIBED",
+              "marketingOptInLevel": null,
+              "marketingUpdatedAt": null
+            }
+          },
+          {
+            "id": "gid://shopify/Customer/504",
+            "firstName": null,
+            "lastName": null,
+            "locale": "cs",
+            "defaultPhoneNumber": null,
+            "defaultEmailAddress": {
+              "emailAddress": "tom@example.com",
+              "marketingState": "PENDING",
+              "marketingOptInLevel": null,
+              "marketingUpdatedAt": "2026-11-20T10:00:00Z"
+            }
+          },
+          {
+            "id": "gid://shopify/Customer/505",
+            "firstName": "Karel",
+            "lastName": "Bezmailu",
+            "locale": "cs",
+            "defaultPhoneNumber": {
+              "phoneNumber": "+420601000005"
+            },
+            "defaultEmailAddress": null
+          },
+          {
+            "id": "gid://shopify/Customer/506",
+            "firstName": "Ida",
+            "lastName": "Stará",
+            "locale": "cs",
+            "defaultPhoneNumber": null,
+            "defaultEmailAddress": {
+              "emailAddress": "ida@example.com",
+              "marketingState": "SUBSCRIBED",
+              "marketingOptInLevel": "CONFIRMED_OPT_IN",
+              "marketingUpdatedAt": null
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false
+        }
+      }
+    }
+  }
+]

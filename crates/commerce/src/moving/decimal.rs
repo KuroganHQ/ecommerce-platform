@@ -8,7 +8,7 @@ const MAX_SCALE: u32 = 12;
 const MAX_DIGITS: usize = 18;
 
 /// An exact decimal as the old shop wrote it: money in major units, weights, quantities, rates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Decimal {
     units: i128,
@@ -99,6 +99,14 @@ impl Decimal {
             .flatten()
     }
 
+    /// The exact difference; `None` when it does not fit.
+    pub fn minus(self, other: Self) -> Option<Self> {
+        self.plus(Self {
+            units: -other.units,
+            ..other
+        })
+    }
+
     pub fn is_zero(self) -> bool {
         self.units == 0
     }
@@ -123,6 +131,15 @@ impl fmt::Display for Decimal {
         let (whole, fraction) = digits.split_at(digits.len() - scale);
         let point = if scale == 0 { "" } else { "." };
         write!(f, "{sign}{whole}{point}{fraction}")
+    }
+}
+
+impl From<i32> for Decimal {
+    fn from(n: i32) -> Self {
+        Self {
+            units: n.into(),
+            scale: 0,
+        }
     }
 }
 
@@ -184,6 +201,13 @@ mod tests {
         assert_eq!(dec("2").times(dec("453.59237")), Some(dec("907.18474")));
         let big = dec("999999999999999999");
         assert_eq!((big.plus(big), big.times(big)), (None, None));
+    }
+
+    #[test]
+    fn subtracts_exactly_and_starts_at_zero() {
+        assert_eq!(dec("48.00").minus(dec("4.5")), Some(dec("43.5")));
+        assert_eq!(Decimal::from(2).minus(Decimal::from(3)), Some(dec("-1")));
+        assert!(Decimal::default().is_zero());
     }
 
     #[test]

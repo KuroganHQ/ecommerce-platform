@@ -1,0 +1,88 @@
+[
+  {
+    "variables": {},
+    "data": {
+      "page": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Menu/901",
+            "handle": "main-menu",
+            "title": "Hlavní menu",
+            "items": [
+              {
+                "title": "Domů",
+                "type": "FRONTPAGE",
+                "url": "/",
+                "resourceId": null,
+                "items": []
+              },
+              {
+                "title": "Oblečení",
+                "type": "COLLECTION",
+                "url": "/collections/obleceni",
+                "resourceId": "gid://shopify/Collection/601",
+                "items": [
+                  {
+                    "title": "Tričko Basic",
+                    "type": "PRODUCT",
+                    "url": "/products/tricko-basic",
+                    "resourceId": "gid://shopify/Product/101",
+                    "items": []
+                  }
+                ]
+              },
+              {
+                "title": "Blog",
+                "type": "BLOG",
+                "url": "/blogs/novinky",
+                "resourceId": "gid://shopify/Blog/720",
+                "items": []
+              },
+              {
+                "title": "Všechny produkty",
+                "type": "CATALOG",
+                "url": "/collections/all",
+                "resourceId": null,
+                "items": []
+              },
+              {
+                "title": "Zimní barvy",
+                "type": "ARTICLE",
+                "url": "/blogs/novinky/zimni-glazury",
+                "resourceId": "gid://shopify/Article/710",
+                "items": []
+              }
+            ]
+          },
+          {
+            "id": "gid://shopify/Menu/902",
+            "handle": "footer",
+            "title": "Patička",
+            "items": [
+              {
+                "title": "Péče o prádlo",
+                "type": "PAGE",
+                "url": "/pages/pece-o-pradlo",
+                "resourceId": "gid://shopify/Page/710",
+                "items": []
+              },
+              {
+                "title": "Instagram",
+                "type": "HTTP",
+                "url": "https://instagram.example/juniper",
+                "resourceId": null,
+                "items": []
+              }
+            ]
+          },
+          {
+            "id": "gid://shopify/Menu/903",
+            "handle": "vanocni-menu",
+            "title": "Vánoční menu",
+            "items": []
+          }
+        ]
+      }
+    }
+  }
+]

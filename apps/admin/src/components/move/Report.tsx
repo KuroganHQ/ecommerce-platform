@@ -100,15 +100,21 @@ function Have(props: { part: PartReport; done: boolean | undefined }) {
 
 function Hand(props: { parts: PartReport[]; done: boolean | undefined }) {
   const rows = () => noteRows(props.parts, "hand");
+  const unread = () => props.parts.some((p) => p.error);
   return (
-    <TurnBlock id="move-hand" title={t("move.hand")} waits={rows().length > 0}>
+    <TurnBlock id="move-hand" title={t("move.hand")} waits={rows().length > 0 || unread()}>
+      <Show when={unread()}>
+        <p class="px-4 py-3 text-sm sm:px-5">{t("move.handUnread")}</p>
+      </Show>
       <Show
         when={rows().length}
         fallback={
-          <p class="flex items-center gap-2.5 px-4 pt-1 pb-4 text-sm sm:px-5">
-            <Icon name="check-circle" class="shrink-0 text-success-600" />
-            {t("move.handNone")}
-          </p>
+          <Show when={!unread()}>
+            <p class="flex items-center gap-2.5 px-4 pt-1 pb-4 text-sm sm:px-5">
+              <Icon name="check-circle" class="shrink-0 text-success-600" />
+              {t("move.handNone")}
+            </p>
+          </Show>
         }
       >
         <NoteList parts={props.parts} group="hand" links={props.done} />

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.source_id, s.platform, s.typed_address AS address, m.market_id, m.way, m.status,\n                    m.failed_step, m.parts, m.files, m.access, m.access_names, m.turn, m.position,\n                    m.report, m.result, m.waiting_until, m.error, m.error_detail, m.created_by,\n                    m.created_at, m.updated_at, m.read_at, m.finished_at\n             FROM shop_moves m JOIN move_sources s ON s.id = m.source_id WHERE m.id = $1 FOR UPDATE OF m",
+  "query": "SELECT m.id, m.source_id, s.platform, s.typed_address AS address, m.market_id, m.way, m.status,\n                    m.failed_step, m.parts, m.files, m.access, m.access_names, s.choices, m.turn, m.position,\n                    m.report, m.result, m.waiting_until, m.error, m.error_detail, m.created_by,\n                    m.created_at, m.updated_at, m.read_at, m.finished_at\n             FROM shop_moves m JOIN move_sources s ON s.id = m.source_id ORDER BY (m.status NOT IN ('done', 'cancelled')) DESC, m.id DESC LIMIT 20",
   "describe": {
     "columns": [
       {
@@ -137,6 +137,17 @@
       },
       {
         "ordinal": 12,
+        "name": "choices",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "move_sources",
+            "name": "choices"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
         "name": "turn",
         "type_info": "Int4",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "position",
         "type_info": "Jsonb",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "report",
         "type_info": "Jsonb",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "result",
         "type_info": "Jsonb",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "waiting_until",
         "type_info": "Timestamptz",
         "origin": {
@@ -191,7 +202,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "error",
         "type_info": "Text",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "error_detail",
         "type_info": "Text",
         "origin": {
@@ -213,7 +224,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "created_by",
         "type_info": "Text",
         "origin": {
@@ -224,7 +235,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -235,7 +246,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -246,7 +257,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "read_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -257,7 +268,7 @@
         }
       },
       {
-        "ordinal": 23,
+        "ordinal": 24,
         "name": "finished_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -269,9 +280,7 @@
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -290,6 +299,7 @@
       false,
       false,
       false,
+      false,
       true,
       true,
       true,
@@ -300,5 +310,5 @@
       true
     ]
   },
-  "hash": "f4a9dd697408f16a2d38a261c8f98f76871c6293c29b2b26961ace776ad3be03"
+  "hash": "b888a7f4c8d4975aacfaa9ae14652e3047a937ffe1bc000dcecc35050e0eb520"
 }

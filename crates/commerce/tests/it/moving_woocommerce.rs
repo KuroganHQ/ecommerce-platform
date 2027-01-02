@@ -1012,6 +1012,7 @@ async fn a_wait_asked_for_in_the_middle_of_a_turn_is_kept(owner: sqlx::PgPool) {
         storage: testkit::memory_storage(),
         fetch: SafeClient::new(["localhost".to_owned()]).unwrap(),
         secrets: Some(SecretBox::new(&[7; 32])),
+        shopify_url: commerce::moving::shopify::ADMIN_URL.into(),
     };
     let tx = async || tenant_tx(&db, shop.tenant).await.unwrap();
     let mut t = tx().await;
@@ -1357,4 +1358,50 @@ async fn a_file_that_is_not_the_right_one_is_refused_by_name() {
         let (products, _) = read_all(&files, Part::Products).await.unwrap();
         assert_eq!(products.len(), 8, "the other file is still good");
     }
+}
+
+fn endless(old: &Old, route: &str, total: &str, id: Value) {
+    let row = json!([{ "id": id, "description": "x".repeat(10 * 1024 * 1024) }]);
+    old.fail(route, 200, &[("x-wp-total", total)], &row.to_string());
+}
+
+fn asked_for(old: &Old, route: &str) -> usize {
+    old.asked().iter().filter(|a| a.contains(route)).count()
+}
+
+#[tokio::test]
+async fn a_list_of_huge_answers_ends_its_part() {
+    let old = Old::start().await;
+    endless(&old, "/wc/v3/products/categories", "1000", Value::Null);
+    let read = read_all(&old.connect(), Part::Categories).await;
+    let Err(ReadError::Invalid(why)) = read else {
+        panic!("{read:?}");
+    };
+    assert_eq!(why.code, "answer_unclear");
+    assert!(asked_for(&old, "/products/categories") <= 6);
+}
+
+#[tokio::test]
+async fn two_lists_of_one_part_share_what_may_be_read() {
+    let old = Old::start().await;
+    endless(&old, "/wc/v3/products/categories", "300", Value::Null);
+    endless(&old, "/wp/v2/product_cat", "1000", Value::Null);
+    read_all(&old.connect(), Part::Categories).await.unwrap();
+    assert!(asked_for(&old, "/product_cat") <= 3);
+}
+
+#[tokio::test]
+async fn looking_back_for_a_lost_entity_ends_too() {
+    let old = Old::start().await;
+    endless(&old, "/wc/v3/orders", "1000", json!(999_999));
+    let lost = Cursor {
+        part: Part::Orders,
+        after: Some("1000:5".into()),
+    };
+    let read = old.connect().read(&lost).await;
+    assert!(
+        matches!(&read, Err(ReadError::Invalid(why)) if why.code == "answer_unclear"),
+        "{read:?}"
+    );
+    assert!(asked_for(&old, "/orders") <= 6);
 }

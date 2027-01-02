@@ -1,0 +1,43 @@
+query Customers($range: String, $first: Boolean!) {
+  count: customersCount(limit: null) @include(if: $first) {
+    count
+    precision
+  }
+  page: customers(first: 30, query: $range, sortKey: ID) {
+    nodes {
+      id
+      firstName
+      lastName
+      locale
+      defaultEmailAddress {
+        emailAddress
+      }
+      defaultPhoneNumber {
+        phoneNumber
+      }
+      defaultAddress {
+        id
+      }
+      addressesV2(first: 20) {
+        nodes {
+          id
+          ...Address
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+}
+
+fragment Address on MailingAddress {
+  name
+  company
+  address1
+  address2
+  city
+  zip
+  countryCodeV2
+  phone
+}

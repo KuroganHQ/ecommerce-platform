@@ -1,0 +1,14 @@
+query ProductCollections($id: ID!, $after: String) {
+  node: product(id: $id) {
+    items: collections(first: 250, after: $after) {
+      nodes {
+        id
+        handle
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}

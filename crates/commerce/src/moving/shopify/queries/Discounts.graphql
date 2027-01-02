@@ -1,0 +1,125 @@
+query Discounts($range: String, $first: Boolean!) {
+  count: discountNodesCount(limit: null) @include(if: $first) {
+    count
+    precision
+  }
+  page: discountNodes(first: 10, query: $range, sortKey: ID) {
+    nodes {
+      id
+      discount {
+        __typename
+        ... on DiscountAutomaticApp {
+          title
+        }
+        ... on DiscountAutomaticBasic {
+          title
+        }
+        ... on DiscountAutomaticBxgy {
+          title
+        }
+        ... on DiscountAutomaticFreeShipping {
+          title
+        }
+        ... on DiscountCodeApp {
+          title
+        }
+        ... on DiscountCodeBxgy {
+          title
+        }
+        ... on DiscountCodeBasic {
+          title
+          status
+          startsAt
+          endsAt
+          usageLimit
+          appliesOncePerCustomer
+          combinesWith {
+            orderDiscounts
+            productDiscounts
+            shippingDiscounts
+          }
+          context {
+            __typename
+          }
+          minimumRequirement {
+            ...Minimum
+          }
+          customerGets {
+            appliesOnOneTimePurchase
+            items {
+              __typename
+            }
+            value {
+              __typename
+              ... on DiscountPercentage {
+                percentage
+              }
+              ... on DiscountAmount {
+                appliesOnEachItem
+                amount {
+                  amount
+                  currencyCode
+                }
+              }
+            }
+          }
+          codes(first: 50) {
+            ...Codes
+          }
+        }
+        ... on DiscountCodeFreeShipping {
+          title
+          status
+          startsAt
+          endsAt
+          usageLimit
+          appliesOncePerCustomer
+          appliesOnOneTimePurchase
+          combinesWith {
+            orderDiscounts
+            productDiscounts
+            shippingDiscounts
+          }
+          context {
+            __typename
+          }
+          minimumRequirement {
+            ...Minimum
+          }
+          destinationSelection {
+            __typename
+          }
+          maximumShippingPrice {
+            amount
+          }
+          codes(first: 50) {
+            ...Codes
+          }
+        }
+      }
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+}
+
+fragment Minimum on DiscountMinimumRequirement {
+  __typename
+  ... on DiscountMinimumSubtotal {
+    greaterThanOrEqualToSubtotal {
+      amount
+      currencyCode
+    }
+  }
+}
+
+fragment Codes on DiscountRedeemCodeConnection {
+  nodes {
+    code
+    asyncUsageCount
+  }
+  pageInfo {
+    hasNextPage
+  }
+}

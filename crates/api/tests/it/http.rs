@@ -96,6 +96,7 @@ fn state(db: PgPool) -> AppState {
         vies: commerce::vies::Vies::new(&"http://127.0.0.1:1".parse().unwrap()).unwrap(),
         experiments: None,
         fetch: platform::http::SafeClient::new(Vec::<String>::new()).unwrap(),
+        shopify_url: commerce::moving::shopify::ADMIN_URL.into(),
         same_origin_ready: false,
         self_signup: None,
         billing: None,

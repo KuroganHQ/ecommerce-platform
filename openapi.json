@@ -13188,6 +13188,81 @@
         ]
       }
     },
+    "/admin/v1/moves/{id}/old-shop": {
+      "get": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Asks the connected old shop who it is, what its key may not read and where its stock is.",
+        "operationId": "get_old_shop",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connected"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "nothing_to_read, shop_asks_to_wait",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "key_refused, shop_blocks_us or the reason the old shop gives",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/moves/{id}/pictures/retry": {
       "post": {
         "tags": [
@@ -45271,6 +45346,40 @@
           }
         }
       },
+      "Connected": {
+        "type": "object",
+        "description": "What a key opens, before anything is read.",
+        "required": [
+          "name",
+          "address",
+          "missing_rights",
+          "places"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Its own domain."
+          },
+          "missing_rights": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the key may not read, in the platform's words. `protected_customer_data`: names,\ne-mails, phones and addresses are held back."
+          },
+          "name": {
+            "type": "string",
+            "description": "The old shop's name."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockPlace"
+            },
+            "description": "Where the old shop keeps its stock, when it knows more than one place or names it."
+          }
+        }
+      },
       "ConsentChoice": {
         "type": "object",
         "description": "A choice on the account origin (`/_p/account/consent`) or at checkout placement.",
@@ -65141,6 +65250,26 @@
           "low",
           "enough"
         ]
+      },
+      "StockPlace": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "chosen"
+        ],
+        "properties": {
+          "chosen": {
+            "type": "boolean",
+            "description": "Its pieces count for the stock here."
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "StockState": {
         "type": "string",

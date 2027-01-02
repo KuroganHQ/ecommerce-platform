@@ -1,0 +1,48 @@
+[
+  {
+    "variables": {
+      "id": "gid://shopify/Order/7004",
+      "after": "Nw"
+    },
+    "data": {
+      "node": {
+        "items": {
+          "nodes": [
+            {
+              "name": "Kšiltovka 9",
+              "sku": "CAP-1",
+              "quantity": 1,
+              "product": {
+                "id": "gid://shopify/Product/102"
+              },
+              "originalUnitPriceSet": {
+                "shopMoney": {
+                  "amount": "350.00"
+                }
+              },
+              "discountAllocations": []
+            },
+            {
+              "name": "Kšiltovka 10",
+              "sku": "CAP-1",
+              "quantity": 1,
+              "product": {
+                "id": "gid://shopify/Product/102"
+              },
+              "originalUnitPriceSet": {
+                "shopMoney": {
+                  "amount": "350.00"
+                }
+              },
+              "discountAllocations": []
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "OQ"
+          }
+        }
+      }
+    }
+  }
+]

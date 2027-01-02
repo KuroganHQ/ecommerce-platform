@@ -1,0 +1,13 @@
+query Access {
+  shop {
+    name
+    primaryDomain {
+      host
+    }
+  }
+  currentAppInstallation {
+    accessScopes {
+      handle
+    }
+  }
+}

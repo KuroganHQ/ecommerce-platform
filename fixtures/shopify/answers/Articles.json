@@ -1,0 +1,33 @@
+[
+  {
+    "variables": {
+      "range": null
+    },
+    "data": {
+      "page": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Article/710",
+            "handle": "zimni-glazury",
+            "title": "Zimní barvy",
+            "body": "<p>Nové barvy jsou tady.</p>",
+            "summary": "<p>Co je nového.</p>",
+            "publishedAt": "2026-12-01T10:00:00Z",
+            "blog": {
+              "handle": "novinky"
+            },
+            "image": {
+              "url": "http://mocks:4010/images/demo/hoodie-clay.jpg",
+              "altText": "Mikina"
+            },
+            "seoTitle": null,
+            "seoDescription": null
+          }
+        ],
+        "pageInfo": {
+          "hasNextPage": false
+        }
+      }
+    }
+  }
+]

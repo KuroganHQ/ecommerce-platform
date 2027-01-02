@@ -1,0 +1,26 @@
+query Marketing($range: String, $first: Boolean!) {
+  count: customersCount(limit: null) @include(if: $first) {
+    count
+    precision
+  }
+  page: customers(first: 250, query: $range, sortKey: ID) {
+    nodes {
+      id
+      firstName
+      lastName
+      locale
+      defaultPhoneNumber {
+        phoneNumber
+      }
+      defaultEmailAddress {
+        emailAddress
+        marketingState
+        marketingOptInLevel
+        marketingUpdatedAt
+      }
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+}

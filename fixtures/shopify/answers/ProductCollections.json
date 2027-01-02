@@ -1,0 +1,24 @@
+[
+  {
+    "variables": {
+      "id": "gid://shopify/Product/101",
+      "after": "MA"
+    },
+    "data": {
+      "node": {
+        "items": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Collection/602",
+              "handle": "novinky"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "MQ"
+          }
+        }
+      }
+    }
+  }
+]

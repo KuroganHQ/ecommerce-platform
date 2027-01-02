@@ -1,0 +1,32 @@
+query OrderLines($id: ID!, $after: String) {
+  node: order(id: $id) {
+    items: lineItems(first: 100, after: $after) {
+      nodes {
+        name
+        sku
+        quantity
+        product {
+          id
+        }
+        originalUnitPriceSet {
+          ...Money
+        }
+        discountAllocations {
+          allocatedAmountSet {
+            ...Money
+          }
+        }
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+}
+
+fragment Money on MoneyBag {
+  shopMoney {
+    amount
+  }
+}

@@ -19,7 +19,7 @@ type MovingFrom = Schemas["MovingFrom"];
 export type Answer = MovingFrom | "no";
 
 export const MOVE_PAGE: Record<MovingFrom, string> = {
-  shopify: "/imports",
+  shopify: movePath("shopify"),
   shoptet: movePath("shoptet"),
   woocommerce: movePath("woocommerce"),
   other: "/imports",

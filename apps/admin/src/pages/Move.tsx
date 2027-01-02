@@ -4,6 +4,7 @@ import { createMutation, useIsMutating, useQueryClient } from "@tanstack/solid-q
 import { createEffect, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { Files, savingAnswer } from "../components/move/Files.tsx";
 import { Keys } from "../components/move/Keys.tsx";
+import { OldShop } from "../components/move/OldShop.tsx";
 import { Pictures, Report } from "../components/move/Report.tsx";
 import { NeverMoves, Start } from "../components/move/Start.tsx";
 import { moveError, runError, useMoves } from "../components/move/shared.ts";
@@ -64,8 +65,8 @@ export default function MovePage() {
             />
           </div>
           <Show
-            when={shown()}
-            keyed={false}
+            when={shown()?.id}
+            keyed
             fallback={
               <Start
                 from={typeof params.from === "string" ? params.from : undefined}
@@ -77,14 +78,18 @@ export default function MovePage() {
               />
             }
           >
-            {(m) => (
-              <Open
-                move={m()}
-                editing={editing()}
-                setEditing={setEditing}
-                onChange={put}
-                onAnother={() => setFresh(true)}
-              />
+            {(id) => (
+              <Show when={shown()?.id === id ? shown() : undefined}>
+                {(m) => (
+                  <Open
+                    move={m()}
+                    editing={editing()}
+                    setEditing={setEditing}
+                    onChange={put}
+                    onAnother={() => setFresh(true)}
+                  />
+                )}
+              </Show>
             )}
           </Show>
         </div>
@@ -238,7 +243,14 @@ function Open(props: {
             <>
               <Show
                 when={m().way === "files"}
-                fallback={<Keys move={m()} platform={p()} onChange={props.onChange} />}
+                fallback={
+                  <>
+                    <Keys move={m()} platform={p()} onChange={props.onChange} />
+                    <Show when={p().rights && hasKeys(p(), m())}>
+                      <OldShop move={m()} platform={p()} onChange={props.onChange} />
+                    </Show>
+                  </>
+                }
               >
                 <Files move={m()} platform={p()} onChange={props.onChange} />
               </Show>

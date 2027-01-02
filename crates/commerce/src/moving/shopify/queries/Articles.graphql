@@ -1,0 +1,28 @@
+query Articles($range: String) {
+  page: articles(first: 50, query: $range, sortKey: ID) {
+    nodes {
+      id
+      handle
+      title
+      body
+      summary
+      publishedAt
+      blog {
+        handle
+      }
+      image {
+        url
+        altText
+      }
+      seoTitle: metafield(namespace: "global", key: "title_tag") {
+        value
+      }
+      seoDescription: metafield(namespace: "global", key: "description_tag") {
+        value
+      }
+    }
+    pageInfo {
+      hasNextPage
+    }
+  }
+}

@@ -5,6 +5,7 @@ pub mod record;
 pub mod redirects;
 pub mod report;
 pub mod run;
+pub mod shopify;
 pub mod shoptet;
 pub mod source;
 mod stage;

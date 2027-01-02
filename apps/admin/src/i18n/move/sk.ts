@@ -21,7 +21,14 @@ export const move: Shape<typeof en> = {
   addressHint: "Tak, ako ju píšu zákazníci. Staré odkazy povedú na nové stránky.",
   market: "Trh",
   marketHint: "Jeho jazyk a mena platia tam, kde ich starý obchod neuvádza.",
-  way: { title: "Ako ho máme čítať?", connection: "Prepojiť kľúčom", files: "Nahrať súbory" },
+  way: {
+    title: "Ako ho máme čítať?",
+    connection: "Prepojiť kľúčom",
+    connectionHint:
+      "Prinesie najviac, aj stránky, menu a zľavové kódy. Kľúč si vytvoríte v starom obchode, ukážeme vám ako.",
+    files: "Nahrať súbory",
+    filesHint: "Bez kľúča. Prinesie to, čo starý obchod vie vyexportovať.",
+  },
   keysTitle: "Dajte nám kľúč, ktorý vie len čítať",
   keysText: "Ukladáme ho zašifrovane, použijeme len na toto sťahovanie a potom ho zmažeme.",
   keysStored: "Kľúč máme",
@@ -166,13 +173,14 @@ export const move: Shape<typeof en> = {
     categories: "Kategórie",
     fromUrl: "Stará adresa",
     toUrl: "Kam vedie",
+    handle: "Adresa produktu",
   },
   error: {
     key_refused:
       "Starý obchod kľúč odmietol. Skontrolujte, že ste ho skopírovali celý, nikto ho nezrušil a smie čítať (oprávnenie Čítať).",
     shop_blocks_us: "Starý obchod nás nepustí dovnútra. Možno nás blokuje jeho ochrana.",
     unexpected: "Niečo sa pokazilo u nás. Väčšinou pomôže pokračovať.",
-    nothing_to_read: "Nie je čo čítať. Dajte nám aspoň jeden súbor.",
+    nothing_to_read: "Nie je čo čítať. Dajte nám aspoň jeden súbor, alebo kľúč.",
     link_refused: "Odkaz na súbor {{file}} už nefunguje. Skopírujte ho v starom obchode znova.",
     link_no_answer: "Odkaz na súbor {{file}} neodpovedá. Skúste to o chvíľu.",
     columns_missing: "Niektoré stĺpce súboru {{file}} nepoznáme. Vyberte ich nižšie.",
@@ -217,7 +225,30 @@ export const move: Shape<typeof en> = {
       "Starý obchod nemá zabezpečenú adresu (https). Kľúč tam neposielame, lebo by ho cestou mohol prečítať niekto cudzí. Nahrajte namiesto neho súbory.",
     shop_no_answer: "{{at}} neodpovedá včas. Skontrolujte adresu a o chvíľu pokračujte.",
     file_not_wordpress: "Toto nie je export z WordPressu. Vytvoríte ho v Nástroje → Export.",
-    secrets_not_configured: "Odkazy sa tu zatiaľ nedajú uložiť. Nahrajte namiesto nich súbor.",
+    secrets_not_configured:
+      "Odkazy a kľúče sa tu zatiaľ nedajú uložiť. Nahrajte namiesto nich súbor.",
+    other_shop:
+      "Z tejto adresy ste už sťahovali iný obchod a oba by sa pomiešali. Ukončite toto sťahovanie a začnite nové s adresou tohto obchodu.",
+    read_all_orders:
+      "Shopify vášmu kľúču ukáže len objednávky za posledných 60 dní. Ak chcete aj staršie, pridajte v novej verzii aplikácie právo read_all_orders, vydajte ju, v administrácii obchodu ju schváľte a nechajte obchod prečítať znova.",
+    places_gone:
+      "Miesto, odkiaľ ste predávali, už starý obchod nemá. Vyberte znova, odkiaľ predávate.",
+    invalid_shop_name:
+      "Potrebujeme adresu, ktorá končí na .myshopify.com. V Shopify ju nájdete v Settings → Domains.",
+    invalid_access: "Toto nevyzerá správne. Skopírujte to znova.",
+    app_not_installed:
+      "Aplikácia ešte nie je v obchode nainštalovaná. Otvorte ju v Dev Dashboard a zvoľte Install app.",
+    shop_not_permitted:
+      "Aplikácia patrí do inej organizácie ako tento obchod. Vytvorte ju v organizácii, do ktorej obchod patrí.",
+    no_such_shop: "Shopify nepozná obchod s touto adresou. Overte ju v Settings → Domains.",
+    shop_renamed: "Obchod má v Shopify novú adresu. Skopírujte ju zo Settings → Domains.",
+    shop_frozen:
+      "Shopify tento obchod pozastavilo, najčastejšie pre nezaplatenú faktúru. Najprv ho tam znova otvorte.",
+    shop_locked: "Shopify tento obchod zamklo. Napíšte ich podpore.",
+    not_shopify: "Na tejto adrese neodpovedá žiadny obchod na Shopify.",
+    protected_customer_data:
+      "Shopify nám nedá mená, e-maily a adresy vašich zákazníkov. Zmeňte kľúč a ukážeme vám, ako to povoliť.",
+    shop_asks_to_wait: "Starý obchod má veľa práce. Skúste to o minútu.",
   },
   note: {
     no_price: "Produkty bez ceny prídu ako koncepty. Doplňte cenu a zverejnite ich.",
@@ -325,6 +356,14 @@ export const move: Shape<typeof en> = {
     pages_public_only:
       "Prihlásenie do WordPressu nesmie upravovať stránky, preto prídu len zverejnené a žiadne koncepty. Zvyšok prinesie prihlásenie s rolou Administrátor.",
     page_as_draft: "Súkromné stránky a stránky na heslo prídu ako koncepty.",
+    automatic_discount: "Zľavy, ktoré platia bez kódu. Nastavte ich tu znova.",
+    category_rules_lost:
+      "Kolekcie, ktoré Shopify plní podľa pravidiel. Ich produkty sú tu, nové do nich pridávajte ručne.",
+    gift_card: "Darčekové poukazy v predaji. Ako produkty sa neprenášajú.",
+    test_order: "Skúšobné objednávky.",
+    menu_without_place: "Iné menu ako hlavné a pätička.",
+    video_left_out: "Videá a 3D modely produktov. Prenášajú sa len obrázky.",
+    menu_in_one_language: "Menu prišli v jednom jazyku. Názvy v ďalších jazykoch doplňte tu.",
     other: "Niečo, čo sme nemohli prevziať tak, ako to bolo.",
   },
   shoptet: {
@@ -417,5 +456,76 @@ export const move: Shape<typeof en> = {
     withoutVat: "Ceny v súbore sú bez DPH",
     withoutVatHint:
       "Vo WooCommerce to nájdete v Nastavenia → Daň → Ceny zadávané s daňou. DPH k nim potom pripočítame.",
+  },
+  keysChange: "Dať iný kľúč",
+  oldShop: {
+    title: "Váš starý obchod",
+    asking: "Pýtame sa vášho starého obchodu",
+    found: "Našli sme {{name}} ({{address}}).",
+    all: "Kľúč môže čítať všetko, čo potrebujeme.",
+    retry: "Opýtať sa znova",
+    places: "Odkiaľ predávate?",
+    placesHint:
+      "Starý obchod má sklad na viacerých miestach. Sčítame kusy, ktoré sa dajú predať na tých, ktoré vyberiete.",
+  },
+  handUnread:
+    "Niektoré časti sa nepodarilo prečítať. Čo s tým, je napísané hore pri nich. Inak sa neprenesú.",
+  shopify: {
+    k1: "V Shopify otvorte Settings → Apps → Develop apps a potom Build apps in Dev Dashboard.",
+    k2: "Zvoľte Create app. V časti Start from Dev Dashboard ju pomenujte, napríklad Move, a zvoľte Create.",
+    k3: "V novej verzii vyplňte App URL: https://shopify.dev/apps/default-app-home, do poľa Scopes vložte práva, ktoré nájdete pod týmto návodom, a zvoľte Release.",
+    k4: "V aplikácii otvorte Settings → Access requests. Pri Protected customer data access zvoľte Manage, zaškrtnite meno, e-mail, telefón a adresu a zvoľte Request access.",
+    k5: "Vráťte sa do aplikácie, zvoľte Install app, svoj obchod a Install.",
+    k6: "Znova otvorte Settings aplikácie a skopírujte sem Client ID a Client secret.",
+    scopes: "Práva do poľa Scopes",
+    scopesHint: "Vedia len čítať. Skopírujte ich tak, ako sú.",
+    shop: "Adresa vášho obchodu v Shopify",
+    shopHint: "Končí na .myshopify.com. V Shopify ju nájdete v Settings → Domains.",
+    clientId: "Client ID",
+    clientIdHint: "Nechajte prázdne, ak máte staršiu aplikáciu s prístupovým tokenom (shpat_…).",
+    secret: "Client secret alebo prístupový token",
+    missing: "Kľúču chýbajú niektoré práva, takže časť obchodu by sa nepreniesla: {{rights}}",
+    missingDo:
+      "V Dev Dashboard vytvorte novú verziu aplikácie so všetkými právami, vydajte ju a v administrácii obchodu ju schváľte.",
+    lastOrders: "Shopify tomuto kľúču ukáže len objednávky za posledných 60 dní.",
+    lastOrdersDo:
+      "Ak chcete aj staršie, vytvorte v Dev Dashboard novú verziu aplikácie s právom read_all_orders, vydajte ju a v administrácii obchodu ju schváľte.",
+    people:
+      "Shopify nám nedá mená, e-maily a adresy vašich zákazníkov. Nepreniesli by sa zákazníci, newsletter ani objednávky.",
+    peopleDo:
+      "V Dev Dashboard otvorte aplikáciu → Settings → Access requests. Pri Protected customer data access zvoľte Manage, zaškrtnite meno, e-mail, telefón a adresu a zvoľte Request access.",
+    peopleFiles:
+      "Ak to Shopify vo vašom tarife nedovolí, presťahujte kľúčom zvyšok. Potom sťahujte ten istý obchod ešte raz pomocou súborov a dajte nám Zákazníkov a Objednávky.",
+    products: {
+      title: "Produkty",
+      text: "S variantmi, cenami, skladom a obrázkami. Kolekcie v tomto súbore nie sú.",
+      s1: "V Shopify otvorte Products → Export.",
+      s2: "Vyberte All products a Plain CSV file a zvoľte Export products.",
+      s3: "Súbor príde e-mailom. Stiahnite ho a nahrajte sem.",
+    },
+    customers: {
+      title: "Zákazníci",
+      text: "S hlavnou adresou. Heslá sa preniesť nedajú.",
+      s1: "V Shopify otvorte Customers → Export.",
+      s2: "Vyberte All customers a Plain CSV file a zvoľte Export customers.",
+      s3: "Pri viac ako 50 zákazníkoch príde súbor e-mailom.",
+    },
+    orders: {
+      title: "Predchádzajúce objednávky",
+      text: "Pôjdu do archívu. Zákazníci sa nič nedozvedia.",
+      s1: "V Shopify otvorte Orders → Export.",
+      s2: "Vyberte všetky objednávky a Plain CSV file a zvoľte Export orders.",
+      s3: "Pri viac ako 50 objednávkach príde súbor e-mailom.",
+    },
+    redirects: {
+      title: "Presmerovania",
+      text: "Adresy, ktoré už starý obchod viedol inam.",
+      s1: "V Shopify otvorte Content → Menus → URL redirects.",
+      s2: "Zvoľte Export, všetky presmerovania a súbor CSV.",
+      s3: "Potvrďte Export URL redirects a súbor nahrajte sem.",
+    },
+    withoutVat: "Ceny v súbore sú bez DPH",
+    withoutVatHint:
+      "V Shopify otvorte Settings → Taxes and duties. Ak je „Include sales tax in product price and shipping rate“ vypnuté, zaškrtnite to tu a DPH pripočítame.",
   },
 };

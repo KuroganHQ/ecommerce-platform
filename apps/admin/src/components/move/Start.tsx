@@ -86,6 +86,7 @@ export function Start(props: {
                   <Radio
                     name="way"
                     label={t(`move.way.${w}`)}
+                    description={t(`move.way.${w}Hint`)}
                     value={w}
                     checked={way() === w}
                     onChange={() => setWay(w)}

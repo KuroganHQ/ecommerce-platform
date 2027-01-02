@@ -1,0 +1,19 @@
+[
+  {
+    "variables": {},
+    "data": {
+      "page": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Location/401",
+            "name": "Sklad"
+          },
+          {
+            "id": "gid://shopify/Location/402",
+            "name": "Prodejna"
+          }
+        ]
+      }
+    }
+  }
+]

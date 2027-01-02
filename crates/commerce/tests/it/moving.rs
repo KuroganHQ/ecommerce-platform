@@ -113,6 +113,7 @@ impl World {
                 storage: testkit::memory_storage(),
                 fetch: SafeClient::new(["localhost".to_owned()]).unwrap(),
                 secrets: Some(SecretBox::new(&[7; 32])),
+                shopify_url: commerce::moving::shopify::ADMIN_URL.into(),
             },
             web,
             base,

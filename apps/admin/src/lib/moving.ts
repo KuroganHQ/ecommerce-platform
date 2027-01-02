@@ -29,6 +29,16 @@ export interface KeyEntry {
   optional?: boolean;
 }
 
+/** Rights of a key: what to paste when it is made, and what to say when one is missing. */
+export interface Rights {
+  label: TextKey;
+  hint: TextKey;
+  all: readonly string[];
+  missing: TextKey;
+  missingDo: TextKey;
+  special: Record<string, { text: TextKey; steps: TextKey[] }>;
+}
+
 export interface PlatformEntry {
   id: Platform;
   name: string;
@@ -38,6 +48,7 @@ export interface PlatformEntry {
   keySteps: TextKey[];
   optionalStep?: TextKey;
   answers?: { name: string; label: TextKey; hint: TextKey }[];
+  rights?: Rights;
 }
 
 const shoptet = (
@@ -61,6 +72,35 @@ const shoptet = (
   ask: [],
   ...more,
 });
+
+const shopify = (
+  kind: "products" | "customers" | "orders" | "redirects",
+  more: Partial<FileEntry> = {},
+): FileEntry => ({
+  kind,
+  title: `move.shopify.${kind}.title`,
+  text: `move.shopify.${kind}.text`,
+  steps: [`move.shopify.${kind}.s1`, `move.shopify.${kind}.s2`, `move.shopify.${kind}.s3`],
+  accept: ".csv",
+  link: false,
+  ask: [],
+  ...more,
+});
+
+export const SHOPIFY_RIGHTS = [
+  "read_all_orders",
+  "read_content",
+  "read_customers",
+  "read_discounts",
+  "read_inventory",
+  "read_locales",
+  "read_locations",
+  "read_online_store_navigation",
+  "read_orders",
+  "read_products",
+  "read_publications",
+  "read_translations",
+] as const;
 
 export const PLATFORMS: readonly PlatformEntry[] = [
   {
@@ -154,6 +194,62 @@ export const PLATFORMS: readonly PlatformEntry[] = [
       },
     ],
   },
+  {
+    id: "shopify",
+    name: "Shopify",
+    ways: ["connection", "files"],
+    keys: [
+      {
+        name: "shop",
+        label: "move.shopify.shop",
+        hint: "move.shopify.shopHint",
+        secret: false,
+      },
+      {
+        name: "client_id",
+        label: "move.shopify.clientId",
+        hint: "move.shopify.clientIdHint",
+        secret: false,
+        optional: true,
+      },
+      { name: "secret", label: "move.shopify.secret", secret: true },
+    ],
+    keySteps: [
+      "move.shopify.k1",
+      "move.shopify.k2",
+      "move.shopify.k3",
+      "move.shopify.k4",
+      "move.shopify.k5",
+      "move.shopify.k6",
+    ],
+    rights: {
+      label: "move.shopify.scopes",
+      hint: "move.shopify.scopesHint",
+      all: SHOPIFY_RIGHTS,
+      missing: "move.shopify.missing",
+      missingDo: "move.shopify.missingDo",
+      special: {
+        protected_customer_data: {
+          text: "move.shopify.people",
+          steps: ["move.shopify.peopleDo", "move.shopify.peopleFiles"],
+        },
+        read_all_orders: { text: "move.shopify.lastOrders", steps: ["move.shopify.lastOrdersDo"] },
+      },
+    },
+    files: [
+      shopify("products", { first: true, ask: ["price", "stock", "image"] }),
+      shopify("customers"),
+      shopify("orders", { ask: ["email", "currency"] }),
+      shopify("redirects"),
+    ],
+    answers: [
+      {
+        name: "prices_without_vat",
+        label: "move.shopify.withoutVat",
+        hint: "move.shopify.withoutVatHint",
+      },
+    ],
+  },
 ];
 
 export const hasKeys = (p: PlatformEntry, m: Pick<Move, "access">): boolean =>
@@ -169,6 +265,7 @@ export function fieldKey(kind: string, field: string): TextKey {
   if (field === "images") return "move.field.image";
   if (field === "code" && kind === "products") return "move.field.product_code";
   if (field === "code" && kind === "coupons") return "move.field.coupon_code";
+  if (field === "title" && kind === "products") return "move.field.name";
   return `move.field.${field}` as TextKey;
 }
 
@@ -259,6 +356,13 @@ export const NOTES = {
   category_parent_missing: "know",
   address_incomplete: "know",
   consent_refused: "know",
+  automatic_discount: "hand",
+  gift_card: "stays",
+  test_order: "stays",
+  menu_without_place: "stays",
+  video_left_out: "stays",
+  category_rules_lost: "know",
+  menu_in_one_language: "know",
 } as const satisfies Record<string, NoteGroup>;
 
 type NoteCode = keyof typeof NOTES;

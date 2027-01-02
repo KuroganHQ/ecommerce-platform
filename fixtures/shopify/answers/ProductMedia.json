@@ -1,0 +1,27 @@
+[
+  {
+    "variables": {
+      "id": "gid://shopify/Product/101",
+      "after": "MQ"
+    },
+    "data": {
+      "node": {
+        "items": {
+          "nodes": [
+            {
+              "id": "gid://shopify/MediaImage/303",
+              "image": {
+                "url": "http://mocks:4010/images/demo/tee-sand.jpg",
+                "altText": null
+              }
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Mg"
+          }
+        }
+      }
+    }
+  }
+]

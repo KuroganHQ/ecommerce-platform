@@ -16,6 +16,7 @@ COPY fixtures/store fixtures/store
 COPY fixtures/woocommerce/rest.json fixtures/woocommerce/
 COPY fixtures/search-console/test-key.pub.pem fixtures/search-console/
 COPY fixtures/github/test-key.pub.pem fixtures/github/
+COPY fixtures/shopify/schema.graphql fixtures/shopify/
 ENV NODE_ENV=production PORT=4010
 USER node
 EXPOSE 4010

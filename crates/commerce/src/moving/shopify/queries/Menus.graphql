@@ -1,0 +1,25 @@
+query Menus {
+  page: menus(first: 100) {
+    nodes {
+      id
+      handle
+      title
+      items {
+        ...Item
+        items {
+          ...Item
+          items {
+            ...Item
+          }
+        }
+      }
+    }
+  }
+}
+
+fragment Item on MenuItem {
+  title
+  type
+  url
+  resourceId
+}

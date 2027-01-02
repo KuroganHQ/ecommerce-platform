@@ -127,6 +127,7 @@ async fn main() -> anyhow::Result<()> {
         domains: Some(domains),
         edge: platform::edge::EdgePurge::new(sf.edge_purge_url, sf.edge_purge_token),
         fetch,
+        shopify_url: commerce::moving::shopify::admin_url(),
         urls,
         ai: commerce::ai::Ai::from_config(&platform::config::AiConfig::from_env()?)?,
         webhooks,

@@ -1,0 +1,7 @@
+query Blogs {
+  page: blogs(first: 250) {
+    nodes {
+      handle
+    }
+  }
+}

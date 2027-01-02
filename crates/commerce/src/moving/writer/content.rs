@@ -406,7 +406,7 @@ impl Writer {
             }
         };
         let to = match self.old.old_url(&r.to) {
-            OldUrl::Path(path) if path == "/" => Some(path),
+            OldUrl::Path(path) if matches!(path.as_str(), "/" | "/blog") => Some(path),
             OldUrl::Path(path) => {
                 let led =
                     sqlx::query_scalar!("SELECT to_path FROM redirects WHERE from_path = $1", path)

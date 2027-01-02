@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM shop_moves\n                          WHERE source_id = $1 AND id <> $2 AND way = 'connection'\n                            AND result <> '{}') AS \"x!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "462b74c95bcb43c92552207a8d4ec03939dee0787b6ebd5e538588ec7d6c64ea"
+}

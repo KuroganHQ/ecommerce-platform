@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -17,6 +18,9 @@ const LIMITS: Limits = Limits {
     max_bytes: 20 * 1024 * 1024,
     timeout: Duration::from_secs(30),
 };
+/// What one turn may take from the old shop, all its lists together: anybody can name a server.
+const MAX_BYTES: u64 = 50 * 1024 * 1024;
+const MAX_TIME: Duration = Duration::from_secs(5 * 60);
 /// The most WordPress gives at once.
 const PAGE: u64 = 100;
 const MAX_ENTITIES: u64 = 1_000_000;
@@ -39,6 +43,8 @@ pub(super) struct Site {
     pub signed_in: bool,
     /// `?rest_route=` instead of `wp-json/`, for a site without permalinks.
     by_query: bool,
+    opened: Instant,
+    received: AtomicU64,
 }
 
 pub(super) struct Window {
@@ -101,6 +107,7 @@ impl Site {
         let speaks = |answer: &Answer| {
             json(&answer.body).is_some_and(|v| v.is_array() || v.get("code").is_some())
         };
+        let opened = Instant::now();
         let mut base = first_base(http, shop);
         for _ in 0..MAX_SPELLINGS {
             let client = |headers| {
@@ -113,6 +120,8 @@ impl Site {
                 name: shop.typed(),
                 signed_in: login.is_some(),
                 by_query: false,
+                opened,
+                received: AtomicU64::new(0),
             };
             let first = site.answer(Api::Shop, PROBE, "").await?;
             if speaks(&first) {
@@ -154,14 +163,28 @@ impl Site {
             (false, _) => format!("wp-json{route}?{query}"),
         };
         let path = path.trim_end_matches('&');
-        let answer = match client.get(path, LIMITS).await {
+        if self.opened.elapsed() >= MAX_TIME {
+            return Err(ReadError::Invalid(note(
+                "answer_unclear",
+                self.name.as_str(),
+            )));
+        }
+        let left = MAX_BYTES.saturating_sub(self.received.load(Ordering::Relaxed));
+        let limits = Limits {
+            max_bytes: LIMITS.max_bytes.min(left),
+            ..LIMITS
+        };
+        let answer = match client.get(path, limits).await {
             Err(FetchError::Request(_)) => {
                 tokio::time::sleep(BREATH).await;
-                client.get(path, LIMITS).await
+                client.get(path, limits).await
             }
             first => first,
         };
-        answer.map_err(|e| unreachable(e, &self.name))
+        let answer = answer.map_err(|e| unreachable(e, &self.name))?;
+        self.received
+            .fetch_add(answer.body.len() as u64, Ordering::Relaxed);
+        Ok(answer)
     }
 
     fn data_of(
@@ -366,6 +389,23 @@ impl Site {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_shop_that_answers_slowly_is_not_read_for_ever() {
+        let http = SafeClient::new(["localhost".to_owned()]).unwrap();
+        let client = || http.keyed("http://localhost:1", HeaderMap::new()).unwrap();
+        let site = Site {
+            shop: client(),
+            content: client(),
+            name: "localhost".into(),
+            signed_in: false,
+            by_query: false,
+            opened: Instant::now().checked_sub(MAX_TIME).unwrap(),
+            received: AtomicU64::new(0),
+        };
+        let read = site.every(Api::Shop, "/wc/v3/taxes", "", "taxes").await;
+        assert!(matches!(read, Err(ReadError::Invalid(why)) if why.code == "answer_unclear"));
+    }
 
     #[test]
     fn json_may_follow_a_byte_order_mark_but_not_a_web_page() {

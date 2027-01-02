@@ -26,13 +26,24 @@ enum Source {
     VariantPicture,
 }
 
+/// Headings of an export that changed over time, the older one first.
+pub(crate) mod headings {
+    pub const HANDLE: &[&str] = &["handle", "url handle"];
+    pub const DESCRIPTION: &[&str] = &["body (html)", "description"];
+    pub const SKU: &[&str] = &["variant sku", "sku"];
+    pub const PRICE: &[&str] = &["variant price", "price"];
+    pub const GRAMS: &[&str] = &["variant grams", "weight value (grams)"];
+    pub const TRACKER: &[&str] = &["variant inventory tracker", "inventory tracker"];
+    pub const QUANTITY: &[&str] = &["variant inventory qty", "inventory quantity"];
+    pub const BARCODES: &[&str] = &["variant barcode", "variant barcodes", "barcode", "barcodes"];
+    pub const PICTURE: &[&str] = &["image src", "product image url"];
+    pub const VARIANT_PICTURE: &[&str] = &["variant image", "variant image url"];
+}
+
 const COLUMNS: &[(&[&str], Source)] = &[
-    (&["handle", "url handle"], Source::Same(Col::Handle)),
+    (headings::HANDLE, Source::Same(Col::Handle)),
     (&["title"], Source::Same(Col::Title)),
-    (
-        &["body (html)", "description"],
-        Source::Same(Col::Description),
-    ),
+    (headings::DESCRIPTION, Source::Same(Col::Description)),
     (&["vendor"], Source::Same(Col::Brand)),
     (&["type"], Source::Same(Col::Categories)),
     (&["option1 name"], Source::Same(Col::OptionName(0))),
@@ -41,29 +52,17 @@ const COLUMNS: &[(&[&str], Source)] = &[
     (&["option2 value"], Source::Same(Col::OptionValue(1))),
     (&["option3 name"], Source::Same(Col::OptionName(2))),
     (&["option3 value"], Source::Same(Col::OptionValue(2))),
-    (&["variant sku", "sku"], Source::Same(Col::Sku)),
-    (&["variant price", "price"], Source::Same(Col::Price(0))),
-    (&["variant grams", "weight value (grams)"], Source::Grams),
-    (
-        &["variant inventory tracker", "inventory tracker"],
-        Source::Tracker,
-    ),
-    (
-        &["variant inventory qty", "inventory quantity"],
-        Source::Quantity,
-    ),
-    (
-        &["variant barcode", "variant barcodes", "barcode", "barcodes"],
-        Source::Barcodes,
-    ),
+    (headings::SKU, Source::Same(Col::Sku)),
+    (headings::PRICE, Source::Same(Col::Price(0))),
+    (headings::GRAMS, Source::Grams),
+    (headings::TRACKER, Source::Tracker),
+    (headings::QUANTITY, Source::Quantity),
+    (headings::BARCODES, Source::Barcodes),
     (&["gift card"], Source::GiftCard),
-    (&["image src", "product image url"], Source::Picture),
+    (headings::PICTURE, Source::Picture),
     (&["image position"], Source::PicturePosition),
     (&["image alt text"], Source::PictureAlt),
-    (
-        &["variant image", "variant image url"],
-        Source::VariantPicture,
-    ),
+    (headings::VARIANT_PICTURE, Source::VariantPicture),
 ];
 
 pub(super) fn is_export(headers: &[String]) -> bool {
@@ -130,7 +129,7 @@ fn grams(v: &str) -> Option<String> {
     }
 }
 
-pub(super) fn gtin(barcodes: &str) -> Option<String> {
+pub(crate) fn gtin(barcodes: &str) -> Option<String> {
     barcodes
         .split(';')
         .map(|code| code.rsplit(':').next().unwrap_or_default())
