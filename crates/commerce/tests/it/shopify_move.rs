@@ -562,7 +562,7 @@ async fn orders_keep_what_was_paid_and_returned() {
     assert_eq!(order.discount, Some(dec("30.00")));
     assert_eq!(order.shipping.as_ref().unwrap().amount, Some(dec("89.00")));
     let totals: Vec<_> = order.lines.iter().map(|l| l.total).collect();
-    assert_eq!(totals, [Some(dec("755.00")), Some(dec("195.00"))]);
+    assert_eq!(totals, [Some(dec("755")), Some(dec("195"))]);
     assert_eq!(order.lines[0].product.as_deref(), Some("101"));
     assert_eq!(order.refunds.len(), 1, "nothing was paid back in the other");
     assert_eq!(order.refunds[0].amount, dec("377.50"));

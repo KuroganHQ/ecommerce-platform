@@ -50,6 +50,27 @@ impl Decimal {
         Self::parse(&plain.replace(',', "."))
     }
 
+    /// The exact sum; `None` when it does not fit.
+    pub fn plus(self, other: Self) -> Option<Self> {
+        let scale = self.scale.max(other.scale);
+        let at_scale = |d: Self| d.units.checked_mul(10i128.checked_pow(scale - d.scale)?);
+        Self::shortest(at_scale(self)?.checked_add(at_scale(other)?)?, scale)
+    }
+
+    /// The exact product, such as kilograms times 1000; `None` when it does not fit.
+    pub fn times(self, by: Self) -> Option<Self> {
+        Self::shortest(self.units.checked_mul(by.units)?, self.scale + by.scale)
+    }
+
+    fn shortest(mut units: i128, mut scale: u32) -> Option<Self> {
+        while scale > 0 && units % 10 == 0 {
+            units /= 10;
+            scale -= 1;
+        }
+        let digits = units.unsigned_abs().to_string().len();
+        (scale <= MAX_SCALE && digits <= MAX_DIGITS).then_some(Self { units, scale })
+    }
+
     /// In units of `10^-exponent`, rounded half up; money with the currency's exponent.
     pub fn minor(self, exponent: u32) -> Option<i64> {
         self.scaled(exponent, 1, 1)
@@ -70,37 +91,20 @@ impl Decimal {
         to_minor(div_round_half_up(n, d))
     }
 
-    pub fn plus(self, other: Self) -> Option<Self> {
-        let scale = self.scale.max(other.scale);
-        let units = |d: Self| d.units.checked_mul(10i128.checked_pow(scale - d.scale)?);
-        Self::bounded(units(self)?.checked_add(units(other)?)?, scale)
-    }
-
-    pub fn minus(self, other: Self) -> Option<Self> {
-        self.plus(Self {
-            units: -other.units,
-            ..other
-        })
-    }
-
-    pub fn times(self, other: Self) -> Option<Self> {
-        Self::bounded(
-            self.units.checked_mul(other.units)?,
-            self.scale + other.scale,
-        )
-    }
-
-    fn bounded(units: i128, scale: u32) -> Option<Self> {
-        let digits = units.unsigned_abs().checked_ilog10().map_or(0, |n| n + 1);
-        (scale <= MAX_SCALE && digits as usize <= MAX_DIGITS).then_some(Self { units, scale })
-    }
-
     /// The value when it has no fraction (`6`, `6.00`).
     pub fn whole(self) -> Option<i64> {
         let one = 10i128.checked_pow(self.scale)?;
         (self.units % one == 0)
             .then(|| i64::try_from(self.units / one).ok())
             .flatten()
+    }
+
+    /// The exact difference; `None` when it does not fit.
+    pub fn minus(self, other: Self) -> Option<Self> {
+        self.plus(Self {
+            units: -other.units,
+            ..other
+        })
     }
 
     pub fn is_zero(self) -> bool {
@@ -190,15 +194,19 @@ mod tests {
     }
 
     #[test]
-    fn computes_exactly_or_not_at_all() {
-        assert_eq!(dec("48.00").minus(dec("4.5")), Some(dec("43.50")));
-        assert_eq!(dec("0.1").plus(dec("0.20")), Some(dec("0.30")));
-        assert_eq!(dec("24.00").times(dec("2")), Some(dec("48.00")));
-        assert_eq!(dec("2").minus(dec("3")), Some(dec("-1")));
-        let most = dec(&"9".repeat(18));
-        assert_eq!(most.plus(dec("1")), None);
-        assert_eq!(most.times(most), None);
-        assert_eq!(Decimal::from(-3).to_string(), "-3");
+    fn adds_and_multiplies_exactly() {
+        assert_eq!(dec("44.00").plus(dec("9.24")), Some(dec("53.24")));
+        assert_eq!(dec("0.1").plus(dec("-0.10")), Some(dec("0")));
+        assert_eq!(dec("0.320").times(dec("1000")), Some(dec("320")));
+        assert_eq!(dec("2").times(dec("453.59237")), Some(dec("907.18474")));
+        let big = dec("999999999999999999");
+        assert_eq!((big.plus(big), big.times(big)), (None, None));
+    }
+
+    #[test]
+    fn subtracts_exactly_and_starts_at_zero() {
+        assert_eq!(dec("48.00").minus(dec("4.5")), Some(dec("43.5")));
+        assert_eq!(Decimal::from(2).minus(Decimal::from(3)), Some(dec("-1")));
         assert!(Decimal::default().is_zero());
     }
 
