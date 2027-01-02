@@ -131,7 +131,8 @@ test("another shop comes by files and is asked about VAT", async () => {
   await expectAccessible(page, "woo-files");
   await check();
   await isRead();
-  await expect(part("Products")).toContainText("8");
+  await expect(part("Products")).toContainText("7all new");
+  await expect(card("What needs your hand")).toContainText("whose code another product already has");
   await expect(card("Good to know")).toContainText("Prices were without VAT.");
   await endMove();
 });
