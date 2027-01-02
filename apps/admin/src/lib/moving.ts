@@ -230,6 +230,7 @@ export const NOTES = {
   orders_hidden: "hand",
   coupon_condition: "hand",
   automatic_discount: "hand",
+  erased_here: "stays",
   menu_kept: "stays",
   consent_unproven: "stays",
   customer_prices: "stays",
@@ -263,6 +264,8 @@ export const NOTES = {
   menu_without_place: "stays",
   coupon_over: "stays",
   video_left_out: "stays",
+  price_changes: "know",
+  stock_changes: "know",
   sale_price: "know",
   vat_added: "know",
   vat_added_standard: "know",
@@ -359,12 +362,22 @@ export function written(m: Move): { done: number; total: number } {
   return { done: sum(m.result.parts), total: sum(m.report.parts) };
 }
 
+const FORESEEN: readonly string[] = [
+  "price_changes",
+  "stock_changes",
+  "price_kept",
+  "stock_kept",
+  "variant_not_added",
+  "deleted_here",
+] satisfies NoteCode[];
+
 export function resultOf(m: Pick<Move, "report" | "result">): PartReport[] {
   return m.report.parts.map((read) => {
     const did = m.result.parts.find((p) => p.part === read.part);
     if (!did) return read;
     const foreseen = read.read - read.created - read.adopted - read.updated - read.known;
-    const added = did.notes.filter((n) => !read.notes.some((x) => x.code === n.code));
+    const said = read.notes.filter((n) => !FORESEEN.includes(n.code));
+    const added = did.notes.filter((n) => !said.some((x) => x.code === n.code));
     return {
       ...read,
       created: did.created,
@@ -374,7 +387,7 @@ export function resultOf(m: Pick<Move, "report" | "result">): PartReport[] {
       active: did.active,
       pictures: did.pictures,
       left_out: read.left_out - foreseen + did.left_out,
-      notes: [...read.notes, ...added],
+      notes: [...said, ...added],
     };
   });
 }

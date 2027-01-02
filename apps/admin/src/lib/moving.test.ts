@@ -46,7 +46,8 @@ describe("the report", () => {
     const sources = readdirSync(root, { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".rs"))
       .map((f) => readFileSync(join(root, f), "utf8").split("#[cfg(test)]")[0]);
-    const written = /(?:\bnote|\bnotes|\bsaid|left_out|codes\.insert)\(\s*"([a-z_]+)"/g;
+    const written =
+      /(?:\bnote|\bnotes|\bsaid|left_out|codes\.insert|Nobodys|push\()\(\s*"([a-z_]+)"/g;
     const codes = new Set(
       sources.flatMap((s) => [...(s ?? "").matchAll(written)].map((m) => m[1])),
     );
@@ -86,6 +87,17 @@ describe("the result", () => {
     });
     expect([p?.created, p?.left_out]).toEqual([8, 4]);
     expect(p?.notes.map((n) => n.code)).toEqual(["no_price", "refused_here"]);
+  });
+
+  it("says what changed, not what was going to change", () => {
+    const [p] = resultOf({
+      report: { parts: [part({ notes: [note("price_changes", 9), note("stock_kept", 1)] })] },
+      result: { parts: [part({ notes: [note("price_changes", 8), note("price_kept", 1)] })] },
+    });
+    expect(p?.notes.map((n) => [n.code, n.count])).toEqual([
+      ["price_changes", 8],
+      ["price_kept", 1],
+    ]);
   });
 });
 

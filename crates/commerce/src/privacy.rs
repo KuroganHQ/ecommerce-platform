@@ -679,6 +679,7 @@ pub async fn erase(
         .await?
         .rows_affected(),
     );
+    crate::moving::remember_erased(tx, &s.email).await?;
     sqlx::query!("DELETE FROM email_suppressions WHERE email = $1", s.email)
         .execute(&mut **tx)
         .await?;
@@ -758,8 +759,8 @@ pub async fn erase(
 }
 
 /// The job deleting private objects holding personal data (an erasure's files, applied import
-/// CSVs), payload `{"keys": [...]}`; a missing object counts as deleted, any other failure
-/// retries the job.
+/// CSVs), payload `{"keys": [...]}`; a key that ends with `/` is everything directly in that
+/// folder. A missing object counts as deleted, any other failure retries the job.
 pub const DELETE_OBJECTS_JOB: &str = "privacy.delete_objects";
 
 pub async fn delete_objects(
@@ -778,9 +779,17 @@ pub async fn delete_objects(
             continue;
         }
         let path = object_store::path::Path::from(k.as_str());
-        match storage.private.delete(&path).await {
-            Ok(()) | Err(object_store::Error::NotFound { .. }) => {}
-            Err(e) => return Err(e.into()),
+        let paths = if k.ends_with('/') {
+            let found = storage.private.list_with_delimiter(Some(&path)).await?;
+            found.objects.into_iter().map(|o| o.location).collect()
+        } else {
+            vec![path]
+        };
+        for path in paths {
+            match storage.private.delete(&path).await {
+                Ok(()) | Err(object_store::Error::NotFound { .. }) => {}
+                Err(e) => return Err(e.into()),
+            }
         }
     }
     Ok(())

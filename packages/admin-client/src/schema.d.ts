@@ -10635,7 +10635,8 @@ export interface components {
             /** @description Products: what changes in the first 50 rows, prices and stock first. */
             changes?: components["schemas"]["RowChange"][];
             /**
-             * @description DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,
+             * @description DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`,
+             *     `number_taken` (by an order that came with a move), `subscribed`,
              *     `pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:
              *     `price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),
              *     `untracked` (new variants without stock tracking), `new_products`, `new_pictures`,
@@ -10669,7 +10670,7 @@ export interface components {
             }[];
             /**
              * Format: int32
-             * @description Valid records that apply will import (orders: orders, not lines).
+             * @description Valid records (orders: orders, not lines). Apply imports all but those of `number_taken`.
              */
             records: number;
             /**
@@ -14269,7 +14270,7 @@ export interface components {
             total?: number | null;
             /**
              * Format: int32
-             * @description Changed by this run.
+             * @description Will be (was) changed by this run.
              */
             updated: number;
         };

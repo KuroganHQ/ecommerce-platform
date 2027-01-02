@@ -259,9 +259,12 @@ export const move: Shape<typeof en> = {
     sku_of_several:
       "Produkty, ktorých kódy tu patria viacerým produktom. Spojte ich alebo premenujte.",
     sku_taken: "Produkty, ktorých kód tu už má iný produkt.",
-    price_kept: "Ceny, ktoré sa zmenili v oboch obchodoch. Nechali sme vašu.",
+    price_kept: "Ceny, ktoré sa zmenili v oboch obchodoch. Zostávajú vaše.",
     stock_kept:
-      "Sklad, ktorý sa pohol v oboch obchodoch. Nechali sme číslo odtiaľto. Kusy prepočítajte.",
+      "Zásoby, ktoré sa hýbali v oboch obchodoch. Zostáva počet tu. Tieto kusy prepočítajte.",
+    price_changes: "Ceny, ktoré sa v starom obchode zmenili. Dostanete tie nové.",
+    stock_changes: "Počty kusov, ktoré sa v starom obchode zmenili. Dostanete tie nové.",
+    erased_here: "Ľudia, ktorých údaje ste tu vymazali. Nevrátia sa.",
     hidden_there: "Produkty, ktoré sú v starom obchode skryté, a tu v predaji.",
     variant_not_added: "Nové varianty, ktoré nesedia k voľbám tu. Pridajte ich ručne.",
     order_open: "Objednávky, ktoré nie sú vybavené. Dokončite ich v starom obchode.",

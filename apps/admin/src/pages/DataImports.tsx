@@ -61,6 +61,7 @@ const COUNTS = [
   "with_address",
   "lines",
   "linked_to_customer",
+  "number_taken",
   "subscribed",
   "pending_not_marketable",
   "already_subscribed",

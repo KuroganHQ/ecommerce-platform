@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE move_pictures p SET status = 'waiting', error = NULL\n         WHERE move_id = $1\n           AND (status = 'failed' OR EXISTS (SELECT 1 FROM assets a\n                                             WHERE a.id = p.asset_id AND a.status = 'failed'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "903b2bc1d3271321f54ba48584e31474b49c19d7d7d35e5f6fee3821097fd06b"
+}

@@ -1,10 +1,9 @@
 //! Historical order rows (A28): one row per order line, rows of one `order_number` form the
 //! order (order columns may repeat on every row but must not disagree). Orders land in
 //! `archived_orders` only: no payment, stock movement, invoice, email, webhook or analytics
-//! event, ever. Re-importing a number replaces the archived record; the order is linked to the
-//! customer account with the same email when there is one.
+//! event, ever. The order is linked to the customer account with the same email when there is one.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use platform::Error;
@@ -48,6 +47,7 @@ pub struct Line {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
+    pub line: u64,
     pub number: String,
     pub placed_at: DateTime<Utc>,
     pub email: String,
@@ -177,6 +177,7 @@ pub fn validate(rows: &[Row], d: &Defaults, report: &mut DataImportReport) -> Ve
             (Some(h), Some(l), true) => match &mut entry.0 {
                 None => {
                     entry.0 = Some(Record {
+                        line: row.line,
                         number,
                         placed_at: h.placed_at,
                         email: h.email,
@@ -242,12 +243,25 @@ pub async fn classify(
 ) -> Result<(), Error> {
     let numbers: Vec<String> = records.iter().map(|r| r.number.clone()).collect();
     let emails: Vec<String> = records.iter().map(|r| r.email.clone()).collect();
-    let existing = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM archived_orders WHERE number = ANY($1)"#,
+    let here = sqlx::query!(
+        r#"SELECT number, EXISTS (SELECT 1 FROM move_mappings m
+                                  WHERE m.kind = 'order' AND m.entity_id = a.id) AS "moved!"
+           FROM archived_orders a WHERE number = ANY($1)"#,
         &numbers
     )
-    .fetch_one(&mut **tx)
+    .fetch_all(&mut **tx)
     .await?;
+    let (moved, existing): (Vec<_>, Vec<_>) = here.into_iter().partition(|r| r.moved);
+    let moved: HashSet<String> = moved.into_iter().map(|r| r.number).collect();
+    for r in records {
+        if moved.contains(&r.number) {
+            let why = format!(
+                "order {} came with the move of a whole shop and stays as it is",
+                r.number
+            );
+            report.error(r.line, Some("order_number"), "number_taken", why);
+        }
+    }
     let linked = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM unnest($1::text[]) AS e(email)
            WHERE EXISTS (SELECT 1 FROM customers c WHERE c.email = e.email)"#,
@@ -255,14 +269,24 @@ pub async fn classify(
     )
     .fetch_one(&mut **tx)
     .await?;
-    report.existing = u32::try_from(existing).unwrap_or(u32::MAX);
-    report.new = report.records.saturating_sub(report.existing);
+    report.existing = u32::try_from(existing.len()).unwrap_or(u32::MAX);
+    let taken = u32::try_from(moved.len()).unwrap_or(u32::MAX);
+    report.new = report.records.saturating_sub(report.existing + taken);
+    if !moved.is_empty() {
+        report.count("number_taken", moved.len());
+    }
     report.count("linked_to_customer", usize::try_from(linked).unwrap_or(0));
     report.count("lines", records.iter().map(|r| r.lines.len()).sum());
     Ok(())
 }
 
-pub async fn apply(tx: &mut TenantTx, r: &Record, import_id: Uuid) -> Result<bool, Error> {
+pub enum Archived {
+    Created,
+    Replaced,
+    NumberTaken,
+}
+
+pub async fn apply(tx: &mut TenantTx, r: &Record, import_id: Uuid) -> Result<Archived, Error> {
     let lines = serde_json::to_value(&r.lines).map_err(|e| Error::Internal(e.to_string()))?;
     let created = sqlx::query_scalar!(
         r#"INSERT INTO archived_orders (tenant_id, number, placed_at, email, customer_id, name,
@@ -276,6 +300,9 @@ pub async fn apply(tx: &mut TenantTx, r: &Record, import_id: Uuid) -> Result<boo
                currency = EXCLUDED.currency, total_minor = EXCLUDED.total_minor,
                status_label = EXCLUDED.status_label, address = EXCLUDED.address,
                lines = EXCLUDED.lines, import_id = EXCLUDED.import_id, updated_at = now()
+           WHERE archived_orders.details IS NULL
+             AND NOT EXISTS (SELECT 1 FROM move_mappings m
+                             WHERE m.kind = 'order' AND m.entity_id = archived_orders.id)
            RETURNING (xmax = 0) AS "created!""#,
         tx.tenant_id(),
         r.number,
@@ -290,9 +317,13 @@ pub async fn apply(tx: &mut TenantTx, r: &Record, import_id: Uuid) -> Result<boo
         lines,
         import_id
     )
-    .fetch_one(&mut **tx)
+    .fetch_optional(&mut **tx)
     .await?;
-    Ok(created)
+    Ok(match created {
+        Some(true) => Archived::Created,
+        Some(false) => Archived::Replaced,
+        None => Archived::NumberTaken,
+    })
 }
 
 #[cfg(test)]

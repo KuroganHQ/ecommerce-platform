@@ -12,8 +12,10 @@ mod stage;
 pub mod tabular;
 mod writer;
 
+use hmac::{Hmac, KeyInit, Mac};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
+use sha2::Sha256;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -46,6 +48,29 @@ pub(crate) async fn brought_picture(tx: &mut TenantTx, asset_id: Uuid) -> Result
     )
     .fetch_one(&mut **tx)
     .await?)
+}
+
+fn erased_mark(key: &[u8], email: &str) -> Result<Vec<u8>, Error> {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).map_err(internal)?;
+    mac.update(email.as_bytes());
+    Ok(mac.finalize().into_bytes().to_vec())
+}
+
+pub(crate) async fn remember_erased(tx: &mut TenantTx, email: &str) -> Result<(), Error> {
+    let sources = sqlx::query!("SELECT id, erased_key FROM move_sources")
+        .fetch_all(&mut **tx)
+        .await?;
+    for s in sources {
+        sqlx::query!(
+            "UPDATE move_sources SET erased = array_append(erased, $2)
+             WHERE id = $1 AND $2 <> ALL (erased)",
+            s.id,
+            erased_mark(&s.erased_key, email)?
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
 }
 
 async fn begin(db: &PgPool, tenant_id: Uuid) -> Result<TenantTx, Error> {

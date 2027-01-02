@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE move_pictures p SET move_id = $1 FROM shop_moves m\n         WHERE m.id = p.move_id AND m.source_id = $2\n           AND (p.status <> 'done' OR EXISTS (SELECT 1 FROM assets a\n                                              WHERE a.id = p.asset_id AND a.status = 'failed'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e306e9741a2fc0ba9e05a65f9564064f3f67bfe4e6581fbea3ff0d64b892045d"
+}

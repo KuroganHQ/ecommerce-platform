@@ -104,6 +104,24 @@ pub async fn records(storage: &Storage, chunk: &Chunk) -> Result<Vec<Record>, Er
         .collect()
 }
 
+pub async fn sweep_later(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    let tenant = tx.tenant_id();
+    let folders = [
+        format!("moves/{tenant}/{id}/files/"),
+        format!("moves/{tenant}/{id}/records/"),
+        format!("move-uploads/{tenant}/{id}/"),
+    ];
+    let mut job = NewJob::new(
+        crate::privacy::DELETE_OBJECTS_JOB,
+        json!({ "keys": folders }),
+    );
+    job.tenant_id = Some(tenant);
+    let no_upload_is_left = chrono::Duration::from_std(4 * crate::media::UPLOAD_URL_TTL);
+    job.run_at = Some(chrono::Utc::now() + no_upload_is_left.map_err(internal)?);
+    queue::enqueue(&mut **tx, &job).await?;
+    Ok(())
+}
+
 pub async fn forget(
     tx: &mut TenantTx,
     id: Uuid,
