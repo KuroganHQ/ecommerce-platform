@@ -9219,6 +9219,8 @@ export interface components {
             started_at?: string | null;
             stats: components["schemas"]["CampaignStats"];
             status: components["schemas"]["CampaignStatus"];
+            /** @description The shop was closed when its time came, so it was not sent, or not to the rest. */
+            stopped_by_closing: boolean;
             /** Format: date-time */
             updated_at: string;
         };
@@ -9654,6 +9656,18 @@ export interface components {
         ClickTarget: {
             /** @description Where to redirect (exactly what the campaign linked to). */
             url: string;
+        };
+        ClosedLegalPage: {
+            locale: string;
+            /** @description The page is `/pages/<slug>`. */
+            slug: string;
+            title: string;
+        };
+        ClosedShop: {
+            /** @description Published legal pages in every language, in the order the shop's footer has them. */
+            legal_pages: components["schemas"]["ClosedLegalPage"][];
+            name: string;
+            seller: components["schemas"]["LegalEntity"];
         };
         CmsPage: {
             /** @description The text of `sections`, for themes written before them. */
@@ -15109,6 +15123,13 @@ export interface components {
             checkout_artifact?: string | null;
             /** @description Checkout policy of each exact origin of this hostname. An origin without one is isolated. */
             checkout_origins: components["schemas"]["CheckoutOriginPolicy"][];
+            closed?: components["schemas"]["ClosedShop"] | null;
+            /**
+             * Format: date-time
+             * @description When the shop stops selling unless somebody pays before. Ask again from that moment on:
+             *     time alone closes a shop.
+             */
+            closes_at?: string | null;
             country_codes: string[];
             currency: string;
             default_locale: string;
