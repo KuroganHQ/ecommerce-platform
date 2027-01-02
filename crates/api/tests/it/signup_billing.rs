@@ -180,7 +180,7 @@ async fn a_user_creates_one_store_and_owns_it(db: PgPool) {
         .send(&s)
         .await;
     assert_eq!(plan["shop"]["state"], "trial");
-    assert_eq!(plan["limits"]["products"], 5_000);
+    assert_eq!(plan["limits"]["products"], commerce::plans::TRIAL.products);
     let ends: chrono::DateTime<Utc> = plan["shop"]["ends_at"].as_str().unwrap().parse().unwrap();
     assert_eq!((ends - Utc::now()).num_hours(), 30 * 24 - 1);
 
@@ -334,7 +334,7 @@ async fn billing_is_for_owners(db: PgPool) {
         body["usage"],
         json!({
             "products": 0, "staff": 2, "markets": 1, "emails": 0, "ai_tokens": 0,
-            "experiments": false, "theme_code": false,
+            "experiments": 0, "theme_code": false,
         })
     );
     let admin = sign(&claims("admin"));

@@ -3,8 +3,10 @@ import { useSearchParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { amount, METERS, type Plan, PlanCards, planMoney } from "../components/PlanCards.tsx";
+import { METERS, type Plan, PlanCards, planMoney } from "../components/PlanCards.tsx";
+import { PlanIncluded } from "../components/PlanIncluded.tsx";
 import { errorMessage, formatDate, locale, planName, plural, t } from "../i18n/index.ts";
+import { formatNumber, formatPercent } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
@@ -107,6 +109,7 @@ export default function Billing() {
                   busy={redirect.isPending ? redirect.variables : undefined}
                   onChoose={(choice) => redirect.mutate(choice)}
                 />
+                <PlanIncluded />
               </Show>
             </Show>
           </div>
@@ -215,37 +218,43 @@ function Usage(props: { overview: Overview }) {
           description={t("billing.usageNote")}
         >
           <ul class="grid gap-x-8 gap-y-4 @2xl:grid-cols-2">
-            <For each={METERS}>
-              {(meter) => {
-                const used = () => props.overview.usage[meter];
-                const allowed = () => limits()[meter];
-                const near = () => used() >= allowed() * NEARLY;
-                return (
-                  <li class="flex flex-col gap-1.5">
-                    <p class="flex items-baseline justify-between gap-3 text-sm">
-                      <span>{t(`billing.meters.${meter}`)}</span>
-                      <span
-                        class="figures text-right"
-                        classList={{
-                          "font-semibold text-warning-700": near(),
-                          "text-muted-foreground": !near(),
-                        }}
-                      >
-                        {t("billing.usedOf", {
-                          used: amount(meter, used()),
-                          allowed: amount(meter, allowed()),
-                        })}
-                      </span>
-                    </p>
-                    <ProgressBar
-                      label={t(`billing.meters.${meter}`)}
-                      value={Math.min(used(), allowed())}
-                      max={allowed()}
-                      tone={near() ? "warning" : "info"}
-                    />
-                  </li>
-                );
-              }}
+            <For each={[...METERS, "experiments"] as const}>
+              {(meter) => (
+                <Show when={limits()[meter]}>
+                  {(allowed) => {
+                    const used = () => props.overview.usage[meter];
+                    const near = () => used() >= allowed() * NEARLY;
+                    const number = (n: number) => formatNumber(n, locale());
+                    return (
+                      <li class="flex flex-col gap-1.5">
+                        <p class="flex items-baseline justify-between gap-3 text-sm">
+                          <span>{t(`billing.meters.${meter}`)}</span>
+                          <span
+                            class="figures text-right"
+                            classList={{
+                              "font-semibold text-warning-700": near(),
+                              "text-muted-foreground": !near(),
+                            }}
+                          >
+                            {meter === "ai_tokens"
+                              ? formatPercent(used() / allowed(), locale(), 0)
+                              : t("billing.usedOf", {
+                                  used: number(used()),
+                                  allowed: number(allowed()),
+                                })}
+                          </span>
+                        </p>
+                        <ProgressBar
+                          label={t(`billing.meters.${meter}`)}
+                          value={Math.min(used(), allowed())}
+                          max={allowed()}
+                          tone={near() ? "warning" : "info"}
+                        />
+                      </li>
+                    );
+                  }}
+                </Show>
+              )}
             </For>
           </ul>
         </Card>
@@ -308,7 +317,6 @@ function Plans(props: {
         fits={props.overview.fits}
         action={open() ? undefined : action}
       />
-      <p class="max-w-prose text-sm text-muted-foreground">{t("billing.always")}</p>
     </section>
   );
 }

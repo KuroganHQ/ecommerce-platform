@@ -233,8 +233,9 @@ async fn a_feed_publishes_what_fits_the_plan(db: PgPool) {
     let c = setup(db).await;
     testkit::subscribed(&c.runtime, c.shop.tenant, "launch").await;
     let published = "SELECT count(*) FROM products WHERE status = 'active'";
-    let before = i32::try_from(c.count(published).await).unwrap();
-    testkit::catalog::fill(&c.runtime, c.shop.tenant, 490 - before).await;
+    let most = commerce::plans::PLANS[0].limits.products;
+    let free = i32::try_from(most - 10 - c.count(published).await).unwrap();
+    testkit::catalog::fill(&c.runtime, c.shop.tenant, free).await;
     let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
     let input = NewImport {
         source: Source::Heureka,
@@ -256,7 +257,7 @@ async fn a_feed_publishes_what_fits_the_plan(db: PgPool) {
     assert_eq!(run.status, RunStatus::Applied, "{:?}", run.error);
     assert_eq!(run.progress.failed, 0);
     assert_eq!(run.progress.over_plan, run.progress.created - 10);
-    assert_eq!(c.count(published).await, 500);
+    assert_eq!(c.count(published).await, most);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

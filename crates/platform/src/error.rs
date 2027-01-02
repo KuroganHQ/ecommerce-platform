@@ -170,7 +170,7 @@ impl Error {
 /// What the plan of the shop refused, and the plan that would allow it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PlanRefusal {
-    /// `products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or
+    /// `products`, `staff`, `markets`, `emails` or `experiments`; of a missing feature
     /// `theme_code`.
     pub what: String,
     #[serde(skip_serializing_if = "Option::is_none")]

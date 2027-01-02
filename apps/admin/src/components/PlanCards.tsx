@@ -11,19 +11,21 @@ type Interval = Schemas["BillingInterval"];
 type Currency = Schemas["BillingCurrency"];
 
 export const METERS = ["products", "staff", "markets", "emails", "ai_tokens"] as const;
-const FEATURES = ["experiments", "theme_code"] as const;
 
 export const planMoney = (minor: number, currency: string) =>
   formatMoney(minor, currency, locale(), 0);
 
 export const priceOf = (plan: Plan, currency: Currency) => plan[currency === "CZK" ? "czk" : "eur"];
 
-export function amount(meter: (typeof METERS)[number], n: number): string {
+function amount(meter: (typeof METERS)[number], n: number, plans: Plan[]): string {
   if (meter !== "ai_tokens") return formatNumber(n, locale());
-  return new Intl.NumberFormat(locale(), { notation: "compact", maximumFractionDigits: 1 }).format(
-    n,
-  );
+  return `${formatNumber(Math.round((n / (plans[0]?.limits.ai_tokens ?? n)) * 10) / 10, locale())}×`;
 }
+
+const testsOf = (limits: Plan["limits"]) =>
+  limits.experiments == null
+    ? t("billing.noLimit")
+    : t("billing.perMonth", { count: formatNumber(limits.experiments, locale()) });
 
 export function PlanCards(props: {
   plans: Plan[];
@@ -120,34 +122,36 @@ function PlanCard(props: Parameters<typeof PlanCards>[0] & { plan: Plan }) {
               <dt class="text-muted-foreground">{t(`billing.rows.${meter}`)}</dt>
               <dd class="text-right">
                 <span class="figures font-semibold text-heading">
-                  {amount(meter, props.plan.limits[meter])}
+                  {amount(meter, props.plan.limits[meter], props.plans)}
                 </span>
                 <Show when={over(props.usage[meter], props.plan.limits[meter])}>
                   <span class="block text-xs text-warning-700">
-                    {t("billing.youHave", { used: amount(meter, props.usage[meter]) })}
+                    {t("billing.youHave", { used: amount(meter, props.usage[meter], props.plans) })}
                   </span>
                 </Show>
               </dd>
             </div>
           )}
         </For>
-        <For each={FEATURES}>
-          {(feature) => (
-            <div class="flex items-center justify-between gap-3 py-2">
-              <dt class="text-muted-foreground">{t(`billing.rows.${feature}`)}</dt>
-              <dd
-                classList={{
-                  "text-success-600": props.plan.limits[feature],
-                  "text-muted-foreground": !props.plan.limits[feature],
-                }}
-              >
-                <Show when={props.plan.limits[feature]} fallback={t("common.no")}>
-                  <Icon name="check" label={t("common.yes")} />
-                </Show>
-              </dd>
-            </div>
-          )}
-        </For>
+        <div class="flex items-baseline justify-between gap-3 py-2">
+          <dt class="text-muted-foreground">{t("billing.rows.experiments")}</dt>
+          <dd class="figures text-right font-semibold text-heading">
+            {testsOf(props.plan.limits)}
+          </dd>
+        </div>
+        <div class="flex items-center justify-between gap-3 py-2">
+          <dt class="text-muted-foreground">{t("billing.rows.theme_code")}</dt>
+          <dd
+            classList={{
+              "text-success-600": props.plan.limits.theme_code,
+              "text-muted-foreground": !props.plan.limits.theme_code,
+            }}
+          >
+            <Show when={props.plan.limits.theme_code} fallback={t("common.no")}>
+              <Icon name="check" label={t("common.yes")} />
+            </Show>
+          </dd>
+        </div>
       </dl>
     </li>
   );

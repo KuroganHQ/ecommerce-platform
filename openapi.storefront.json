@@ -14055,7 +14055,7 @@
           },
           "what": {
             "type": "string",
-            "description": "`products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or\n`theme_code`."
+            "description": "`products`, `staff`, `markets`, `emails` or `experiments`; of a missing feature\n`theme_code`."
           }
         }
       },

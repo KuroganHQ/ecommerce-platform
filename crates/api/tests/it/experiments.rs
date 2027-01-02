@@ -782,7 +782,7 @@ async fn only_admins_of_the_tenant_reach_its_experiments(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_smaller_plan_starts_no_test_and_keeps_the_one_that_runs(db: PgPool) {
+async fn a_test_more_than_the_plan_is_refused_and_a_running_one_goes_on(db: PgPool) {
     let jwks = jwks_server(json!([jwk("a", X_A)])).await;
     let runtime = testkit::runtime_pool(&db, 4).await;
     let shop = testkit::storefront::shop(&runtime, "exp-plan").await;
@@ -798,10 +798,26 @@ async fn a_smaller_plan_starts_no_test_and_keeps_the_one_that_runs(db: PgPool) {
         (status, body)
     };
     testkit::subscribed(&runtime, shop.tenant, "launch").await;
+    let most = commerce::plans::PLANS[0].limits.experiments.unwrap();
+    let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
+    sqlx::query(
+        "INSERT INTO experiments (tenant_id, name, version, arms, status, stop_reason,
+                                  started_at, stopped_at)
+         SELECT tenant_id, 'this-month', n, arms, 'stopped', 'manual', now(), now()
+         FROM experiments, generate_series(1, $2) n WHERE id = $1",
+    )
+    .bind(id)
+    .bind(most as i32)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
     let (status, body) = act("start").await;
     assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
-    let missing = json!({ "what": "experiments", "plan": "grow" });
-    assert_eq!(body["plan"], missing);
+    let refused = json!({
+        "what": "experiments", "used": most, "allowed": most, "needed": 1, "plan": "grow",
+    });
+    assert_eq!(body["plan"], refused);
 
     testkit::subscribed(&runtime, shop.tenant, "grow").await;
     assert_eq!(act("start").await.0, StatusCode::NO_CONTENT);

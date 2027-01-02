@@ -2084,8 +2084,9 @@ async fn products_over_the_plan_arrive_as_drafts(owner: PgPool) {
             .await
             .unwrap()
     };
-    let before = i32::try_from(active().await).unwrap();
-    testkit::catalog::fill(&w.db, w.shop.tenant, 498 - before).await;
+    let most = commerce::plans::PLANS[0].limits.products;
+    let free = i32::try_from(most - 2 - active().await).unwrap();
+    testkit::catalog::fill(&w.db, w.shop.tenant, free).await;
     let rows: String = ["A", "B", "C", "D", "E"]
         .map(|sku| format!("{sku};Věc {sku};100;CZK;1;5\n"))
         .concat();
@@ -2098,7 +2099,7 @@ async fn products_over_the_plan_arrive_as_drafts(owner: PgPool) {
         assert_eq!((p.created, p.active), (5, 2), "{p:?}");
         assert_eq!(p.note_count("over_plan_limit"), 3, "{p:?}");
     }
-    assert_eq!(active().await, 500);
+    assert_eq!(active().await, most);
     assert_eq!(w.product("E").await.status, ProductStatus::Draft);
     assert_eq!(w.offer("E").await, ([("CZK".into(), 10_000)].into(), 5));
 }

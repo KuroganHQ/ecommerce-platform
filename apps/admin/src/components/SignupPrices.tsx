@@ -1,7 +1,8 @@
 import { createResource, For, Show } from "solid-js";
 import { locale, planName, t } from "../i18n/index.ts";
+import { formatNumber } from "../lib/analytics.ts";
 import { signupStatus } from "../lib/signup.ts";
-import { amount, planMoney, priceOf } from "./PlanCards.tsx";
+import { planMoney, priceOf } from "./PlanCards.tsx";
 
 export function SignupPrices() {
   const [status] = createResource(() => signupStatus().catch(() => undefined));
@@ -21,7 +22,7 @@ export function SignupPrices() {
                   <span class="flex flex-col">
                     <span class="font-semibold text-heading">{planName(plan.plan)}</span>
                     <span class="text-xs text-muted-foreground">
-                      {t("signup.upTo", { products: amount("products", plan.limits.products) })}
+                      {t("signup.upTo", { products: formatNumber(plan.limits.products, locale()) })}
                     </span>
                   </span>
                   <span class="text-right">

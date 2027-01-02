@@ -562,7 +562,7 @@ async fn a_changed_plan_counts_at_once(db: PgPool) {
         .await;
     let plan = PaidPlan::Launch;
     assert_eq!(f.state().await, ShopState::Subscribed { plan });
-    assert_eq!(f.overview().await.limits.unwrap().products, 500);
+    assert_eq!(f.overview().await.limits, Some(plans::PLANS[0].limits));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

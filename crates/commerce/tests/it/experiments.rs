@@ -668,3 +668,58 @@ async fn asking_for_an_existing_arm_enrols_nobody_and_follows_the_consent(db: Pg
     choose(&runtime, tenant, SUBJECT, false, consent::TEXT_VERSION).await;
     assert_eq!(existing().await, None, "withdrawn");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn launch_starts_two_tests_a_month_and_never_loses_a_running_one(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let (tenant, _) = testkit::tenant(&runtime, "launch").await;
+    testkit::subscribed(&runtime, tenant, "launch").await;
+    published_cookie_page(&runtime, tenant).await;
+    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+    sqlx::query(
+        "INSERT INTO experiments (tenant_id, name, version, arms, status, stop_reason,
+                                  started_at, stopped_at)
+         SELECT $1, 'older', n, $2, 'stopped', 'manual', now() - interval '40 days',
+                now() - interval '35 days' FROM generate_series(1, 3) n",
+    )
+    .bind(tenant)
+    .bind(arms(&[("control", 50), ("b", 50)]))
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let first = draft(&runtime, tenant, "first", 1).await;
+    start(&runtime, tenant, first).await.unwrap();
+    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+    experiments::stop(&mut tx, ACTOR, first).await.unwrap();
+    tx.commit().await.unwrap();
+    let second = draft(&runtime, tenant, "second", 1).await;
+    start(&runtime, tenant, second).await.unwrap();
+
+    let third = draft(&runtime, tenant, "third", 1).await;
+    let Err(Error::PlanLimit(refused)) = start(&runtime, tenant, third).await else {
+        panic!("a third test of the month");
+    };
+    assert_eq!(
+        (&*refused.what, refused.used, refused.allowed),
+        ("experiments", Some(2), Some(2))
+    );
+    assert_eq!(refused.plan.as_deref(), Some("grow"));
+    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+    let running = experiments::running(&mut tx).await.unwrap();
+    assert_eq!(
+        running.map(|r| r.id),
+        Some(second),
+        "the running one goes on"
+    );
+    drop(tx);
+
+    testkit::subscribed(&runtime, tenant, "grow").await;
+    let mut tx = tenant_tx(&runtime, tenant).await.unwrap();
+    experiments::stop(&mut tx, ACTOR, second).await.unwrap();
+    tx.commit().await.unwrap();
+    start(&runtime, tenant, third)
+        .await
+        .expect("no limit in Grow");
+}

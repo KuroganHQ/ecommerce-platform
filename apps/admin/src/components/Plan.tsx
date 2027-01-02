@@ -44,6 +44,19 @@ export function PlanLacks(props: { feature: Feature; class?: string }) {
   );
 }
 
+export function TestsAllowed() {
+  const plan = useShopPlan();
+  return (
+    <Show when={plan.data?.limits?.experiments}>
+      {(count) => (
+        <p class="mb-4 text-sm text-muted-foreground">
+          {t("billing.testsAllowed", { count: count() })} <ToPlans />
+        </p>
+      )}
+    </Show>
+  );
+}
+
 const TONES = { trial: "info", grace: "turn", closed: "error" } as const;
 
 export function PlanNotice() {
