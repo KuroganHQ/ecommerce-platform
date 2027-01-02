@@ -2,6 +2,7 @@ import { createAdminClient } from "@platform/admin-client";
 import { aiUsage, whyWithoutAi } from "./ai.ts";
 import { type Schemas, unwrap } from "./api.ts";
 import { API_ORIGIN } from "./config.ts";
+import { movePath } from "./moving.ts";
 import { slugify } from "./product-form.ts";
 
 const publicApi = createAdminClient({ baseUrl: API_ORIGIN });
@@ -19,7 +20,7 @@ export type Answer = MovingFrom | "no";
 
 export const MOVE_PAGE: Record<MovingFrom, string> = {
   shopify: "/imports",
-  shoptet: "/imports",
+  shoptet: movePath("shoptet"),
   woocommerce: "/imports",
   other: "/imports",
 };

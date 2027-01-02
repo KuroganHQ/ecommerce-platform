@@ -1,5 +1,8 @@
+import { move } from "./move/en.ts";
+
 /** English UI strings; the source of the dictionary shape (cs and sk must match it). */
 export const en = {
+  move,
   fulfillment: {
     refund: "Refund",
     edit_address: "Edit shipping address",
@@ -2399,6 +2402,15 @@ export const en = {
     noFile: "No file chosen",
   },
   data: {
+    old: {
+      shipping: "Shipping",
+      payment: "Payment",
+      discount: "Discount",
+      refunds: "Refunded",
+      billing: "Billing address",
+      delivery: "Delivery address",
+      note: "Note",
+    },
     imports: "CSV import",
     archive: "Order archive",
     privacy: "Export and privacy",
@@ -2448,6 +2460,7 @@ export const en = {
     count_with_address: "With an address",
     count_lines: "Order lines",
     count_linked_to_customer: "Linked to a customer account",
+    count_number_taken: "Number taken by an order from your move",
     count_subscribed: "Subscribed (with consent)",
     count_pending_not_marketable:
       "Waiting: they get newsletters after they sign up in the shop and confirm it by email",
@@ -4347,6 +4360,16 @@ export const en = {
         created: "Started CSV import:",
         analyze: "Asked to check the data of a CSV import",
         apply: "Asked to run a CSV import",
+      },
+      shop_move: {
+        created: "Started moving a shop here",
+        access_changed: "Changed the access to the old shop",
+        read: "Asked to read the old shop",
+        write: "Asked to move the data into the shop",
+        resumed: "Went on with a move that stopped",
+        cancelled: "Ended a move",
+        pictures_retried: "Asked again for pictures of the old shop",
+        done: "Finished moving the shop",
       },
       data_export: {
         created: "Asked for an export of all shop data",

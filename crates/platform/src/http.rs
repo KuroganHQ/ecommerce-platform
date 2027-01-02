@@ -159,6 +159,7 @@ impl SafeClient {
                     allow_hosts: allow_hosts.clone(),
                 }))
                 .redirect(policy)
+                .referer(false)
                 .connect_timeout(Duration::from_secs(5))
                 .user_agent("commerce-platform-fetch/1")
                 .build()

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id AS \"id!\" FROM unnest($2::uuid[]) AS u (id)\n           WHERE CASE $1\n               WHEN 'category' THEN EXISTS (SELECT 1 FROM categories x WHERE x.id = u.id)\n               WHEN 'category_path' THEN EXISTS (SELECT 1 FROM categories x WHERE x.id = u.id)\n               WHEN 'product' THEN EXISTS (SELECT 1 FROM products x WHERE x.id = u.id)\n               WHEN 'variant' THEN EXISTS (SELECT 1 FROM variants x WHERE x.id = u.id)\n               WHEN 'customer' THEN EXISTS (SELECT 1 FROM customers x WHERE x.id = u.id)\n               WHEN 'marketing' THEN EXISTS (SELECT 1 FROM subscribers x WHERE x.id = u.id)\n               WHEN 'order' THEN EXISTS (SELECT 1 FROM archived_orders x WHERE x.id = u.id)\n               WHEN 'page' THEN EXISTS (SELECT 1 FROM pages x WHERE x.id = u.id)\n               WHEN 'menu' THEN EXISTS (SELECT 1 FROM menus x WHERE x.id = u.id)\n               WHEN 'coupon' THEN EXISTS (SELECT 1 FROM coupons x WHERE x.id = u.id)\n               WHEN 'review' THEN EXISTS (SELECT 1 FROM reviews x WHERE x.id = u.id)\n               WHEN 'redirect' THEN EXISTS (SELECT 1 FROM redirects x WHERE x.id = u.id)\n               ELSE false END",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b93c82e728714cbbcdbc22fc1842c482fe9ec8b78851402822e338cf48b7e13f"
+}

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT number, EXISTS (SELECT 1 FROM move_mappings m\n                                  WHERE m.kind = 'order' AND m.entity_id = a.id) AS \"moved!\"\n           FROM archived_orders a WHERE number = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "archived_orders",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "moved!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "81691dd2ddccc306f933c1c139ab0d0c7a58ad67dd5036206b98857fd1542042"
+}

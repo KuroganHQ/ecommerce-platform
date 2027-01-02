@@ -426,6 +426,13 @@ pub async fn has_room(tx: &mut TenantTx, limit: Limit) -> Result<bool, Error> {
         .is_none_or(|(used, allowed)| used < allowed))
 }
 
+pub async fn room_left(tx: &mut TenantTx, limit: Limit) -> Result<Option<i64>, Error> {
+    let Some(limits) = limits(tx).await? else {
+        return Ok(None);
+    };
+    Ok(Some(limit.of(limits) - used(tx, limit).await?))
+}
+
 fn reached(limit: Limit, used: i64, allowed: i64, needed: i64) -> Error {
     let plan = PLANS
         .iter()

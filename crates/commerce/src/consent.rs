@@ -398,6 +398,44 @@ pub async fn record_imported_grant(
     Ok(())
 }
 
+pub async fn record_imported_refusal(
+    tx: &mut TenantTx,
+    subject: &Subject,
+    purpose: ConsentPurpose,
+    at: chrono::DateTime<chrono::Utc>,
+) -> Result<(), Error> {
+    let (kind, id) = subject.parts();
+    let recorded = sqlx::query!(
+        "INSERT INTO consent_records (tenant_id, subject_type, subject_id, purpose, granted,
+                                      text_version, source, at)
+         SELECT $1, $2, $3, $4, false, $5, 'import', $6
+         WHERE NOT EXISTS (SELECT 1 FROM consent_records c
+                           WHERE c.subject_type = $2 AND c.subject_id = $3 AND c.purpose = $4
+                             AND ((c.source <> 'import' AND c.at > $6)
+                                  OR (c.source = 'import' AND NOT c.granted AND c.at = $6)))
+           AND NOT EXISTS (SELECT 1 FROM consent_records c
+                           WHERE c.subject_type = 'customer' AND c.purpose = $4
+                             AND c.source <> 'import' AND c.at > $6
+                             AND c.subject_id IN (SELECT id::text FROM customers WHERE email = $3
+                                                  UNION SELECT customer_id::text FROM subscribers
+                                                        WHERE email = $3))",
+        tx.tenant_id(),
+        kind,
+        id,
+        purpose.as_str(),
+        crate::portability::import_subscribers::IMPORTED_TEXT_VERSION,
+        at
+    )
+    .execute(&mut **tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if recorded && purpose == ConsentPurpose::EmailMarketing {
+        crate::marketing::subscribers::on_withdrawal(tx, subject).await?;
+    }
+    Ok(())
+}
+
 async fn insert(
     tx: &mut TenantTx,
     subject: &Subject,

@@ -171,6 +171,35 @@ export function archivedLines(lines: unknown): { name: string; quantity: number 
   });
 }
 
+export interface ArchivedDetails {
+  number?: string;
+  shipping?: { name: string; amount_minor?: number };
+  payment?: { name: string; amount_minor?: number };
+  discount_minor?: number;
+  tax_minor?: number;
+  refunds?: { amount_minor: number; reason?: string | null }[];
+  billing?: ArchivedAddress;
+  delivery?: ArchivedAddress;
+  note?: string;
+}
+
+export interface ArchivedAddress {
+  name?: string | null;
+  company?: string | null;
+  street?: string | null;
+  city?: string | null;
+  postal_code?: string | null;
+  country?: string | null;
+}
+
+export const archivedDetails = (details: unknown): ArchivedDetails =>
+  typeof details === "object" && details !== null ? (details as ArchivedDetails) : {};
+
+export const archivedAddress = (a: ArchivedAddress): string =>
+  [a.name, a.company, a.street, [a.postal_code, a.city].filter(Boolean).join(" "), a.country]
+    .filter(Boolean)
+    .join(", ");
+
 const doneWords = ["vyrizen", "vybaven", "dokoncen", "complete", "done", "finished", "fulfilled"];
 const statusWords: [Schemas["OrderStatus"], string[]][] = [
   ["delivered", ["doruc", "deliver"]],

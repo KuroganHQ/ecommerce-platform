@@ -61,6 +61,7 @@ const COUNTS = [
   "with_address",
   "lines",
   "linked_to_customer",
+  "number_taken",
   "subscribed",
   "pending_not_marketable",
   "already_subscribed",
@@ -114,10 +115,9 @@ function fieldLabel(name: string): string {
 function outcome({ status, report, progress }: Run): string {
   if (!report) return "—";
   const bad = report.invalid_rows;
+  const count = progress.done - (progress.outcomes.number_taken ?? 0);
   if (status === "applied")
-    return bad
-      ? t("data.importedAndSkipped", { count: progress.done, bad })
-      : t("data.importedCount", { count: progress.done });
+    return bad ? t("data.importedAndSkipped", { count, bad }) : t("data.importedCount", { count });
   return bad
     ? t("data.toImportAndBad", { count: report.records, bad })
     : t("data.toImportCount", { count: report.records });

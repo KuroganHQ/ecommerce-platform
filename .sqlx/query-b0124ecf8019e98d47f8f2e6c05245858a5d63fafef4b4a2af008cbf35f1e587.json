@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shop_moves SET status = 'collecting', failed_step = NULL, error = NULL,\n                    error_detail = NULL, position = '{}', report = '{}', updated_at = now()\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0124ecf8019e98d47f8f2e6c05245858a5d63fafef4b4a2af008cbf35f1e587"
+}

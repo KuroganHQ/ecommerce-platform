@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use platform::queue::{self, NewJob};
 use serde_json::json;
 use sqlx::PgPool;
@@ -73,6 +74,24 @@ pub fn subscribers(event_type: &str) -> &'static [&'static str] {
     }
 }
 
+fn moved_jobs(event: &queue::Event, now: DateTime<Utc>) -> Option<NewJob<'static>> {
+    const WINDOW: i64 = 10;
+    let tenant = event.tenant_id?;
+    if !commerce::storefront::purge::EVENTS.contains(&event.event_type.as_str()) {
+        return None;
+    }
+    let slot = now.timestamp().div_euclid(WINDOW);
+    let mut job = NewJob::new(
+        handlers::EDGE_PURGE,
+        json!({ "type": "product.updated", "payload": {} }),
+    );
+    job.tenant_id = Some(tenant);
+    job.queue = commerce::moving::QUEUE;
+    job.run_at = DateTime::from_timestamp((slot + 1) * WINDOW, 0);
+    job.idempotency_key = Some(format!("moving:{}:{tenant}:{slot}", handlers::EDGE_PURGE));
+    Some(job)
+}
+
 /// Dispatches one batch; returns the number of events dispatched.
 pub async fn dispatch_batch(db: &PgPool) -> Result<usize, sqlx::Error> {
     let mut tx = db.begin().await?;
@@ -88,6 +107,20 @@ pub async fn dispatch_batch(db: &PgPool) -> Result<usize, sqlx::Error> {
             commerce::feeds::export::job_for_event(event.tenant_id, &event.event_type, now)
         {
             queue::enqueue(&mut *tx, &job).await?;
+        }
+        if event.origin.as_deref() == Some(commerce::moving::ORIGIN) {
+            let search = commerce::search::job_for_event(
+                event.tenant_id,
+                &event.event_type,
+                &event.payload,
+                version,
+            )
+            .filter(|job| search_jobs.insert((job.tenant_id, job.kind, job.payload.to_string())));
+            for mut job in search.into_iter().chain(moved_jobs(event, now)) {
+                job.queue = commerce::moving::QUEUE;
+                queue::enqueue(&mut *tx, &job).await?;
+            }
+            continue;
         }
         for job in [
             commerce::payments::stripe::job_for_event(event.tenant_id, &event.event_type),

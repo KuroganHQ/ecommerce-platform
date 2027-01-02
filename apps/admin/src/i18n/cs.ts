@@ -1,6 +1,8 @@
 import type { Dictionary } from "./en.ts";
+import { move } from "./move/cs.ts";
 
 export const cs: Dictionary = {
+  move,
   fulfillment: {
     refund: "Vrátit platbu",
     edit_address: "Upravit doručovací adresu",
@@ -2377,6 +2379,15 @@ export const cs: Dictionary = {
     noFile: "Žádný soubor nevybrán",
   },
   data: {
+    old: {
+      shipping: "Doprava",
+      payment: "Platba",
+      discount: "Sleva",
+      refunds: "Vráceno",
+      billing: "Fakturační adresa",
+      delivery: "Doručovací adresa",
+      note: "Poznámka",
+    },
     imports: "Import CSV",
     archive: "Archiv objednávek",
     privacy: "Export a osobní údaje",
@@ -2426,6 +2437,7 @@ export const cs: Dictionary = {
     count_with_address: "S adresou",
     count_lines: "Položky objednávek",
     count_linked_to_customer: "Propojeno se zákaznickým účtem",
+    count_number_taken: "Číslo už má objednávka ze stěhování",
     count_subscribed: "Přihlášeno (se souhlasem)",
     count_pending_not_marketable:
       "Čekají: newslettery dostanou, až se v obchodě přihlásí k odběru newsletteru a potvrdí ho e-mailem",
@@ -4305,6 +4317,16 @@ export const cs: Dictionary = {
         created: "Zahájen import z CSV:",
         analyze: "Vyžádána kontrola dat importu z CSV",
         apply: "Vyžádáno provedení importu z CSV",
+      },
+      shop_move: {
+        created: "Zahájeno stěhování obchodu",
+        access_changed: "Změněn přístup do starého obchodu",
+        read: "Vyžádáno načtení starého obchodu",
+        write: "Vyžádáno přestěhování dat do obchodu",
+        resumed: "Pokračováno v zastaveném stěhování",
+        cancelled: "Ukončeno stěhování obchodu",
+        pictures_retried: "Znovu vyžádány obrázky ze starého obchodu",
+        done: "Stěhování obchodu dokončeno",
       },
       data_export: {
         created: "Vyžádán export všech dat obchodu",

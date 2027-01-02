@@ -12611,6 +12611,816 @@
         ]
       }
     },
+    "/admin/v1/moves": {
+      "get": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Moves of a whole shop, newest first; an open one is the first.",
+        "operationId": "list_moves",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveList"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Opens a move from an old shop. One is open at a time. Honors `Idempotency-Key`.",
+        "operationId": "create_move",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "1-255 visible ASCII characters; kept for 24 hours.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "move_open",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_address, invalid_way",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/moves/{id}": {
+      "get": {
+        "tags": [
+          "moving"
+        ],
+        "operationId": "get_move",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/moves/{id}/access": {
+      "put": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Stores the keys of a connection or the permanent links of files, sealed. No answer ever holds\nthem. They are deleted when the move ends, at the latest after 30 days.",
+        "operationId": "set_move_access",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Access"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "move_busy",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_access, invalid_link",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/moves/{id}/cancel": {
+      "post": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Ends an open move and deletes its keys and files. What it wrote stays.",
+        "operationId": "cancel_move",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "move_ended",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/moves/{id}/files/{kind}": {
+      "post": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Where to upload a file of the old shop (`products`, `orders`, ...). Replaces an earlier one.",
+        "operationId": "upload_move_file",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "products"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUpload"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "move_busy",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "file_too_large, invalid_filename",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "moving"
+        ],
+        "operationId": "remove_move_file",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "products"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "move_busy",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/moves/{id}/files/{kind}/check": {
+      "post": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Recognizes the columns of an uploaded file; `columns` matches those that were not.",
+        "operationId": "check_move_file",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "products"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "move_busy, upload_missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "file_is_spreadsheet, file_is_web_page, file_must_be_csv, file_is_empty, file_has_no_header, file_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/moves/{id}/pictures/retry": {
+      "post": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Tries the pictures again that could not be copied.",
+        "operationId": "retry_move_pictures",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/moves/{id}/read": {
+      "post": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Reads the old shop in the background. Nothing in this shop changes; the report says what\nwriting will do.",
+        "operationId": "read_move",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Parts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "move_busy, nothing_to_read, columns_missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/moves/{id}/resume": {
+      "post": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Goes on with a move that stopped, where it stopped.",
+        "operationId": "resume_move",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "move_not_failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/moves/{id}/write": {
+      "post": {
+        "tags": [
+          "moving"
+        ],
+        "summary": "Writes what was read, in the background. No email, webhook, flow or invoice comes of it.",
+        "operationId": "write_move",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "move_not_ready, no_price_fits",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/my-apps": {
       "get": {
         "tags": [
@@ -36976,6 +37786,26 @@
         },
         "additionalProperties": false
       },
+      "Access": {
+        "type": "object",
+        "description": "Keys of a connection, or the permanent link of each file. Never shown again.",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "object",
+            "description": "An empty value forgets one.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "AccessRequest": {
         "type": "object",
         "required": [
@@ -38009,6 +38839,7 @@
           "Webhooks",
           "Apps",
           "Developers",
+          "ShopMove",
           "ShopImport",
           "DataImport",
           "AiSettings"
@@ -39524,6 +40355,13 @@
             ],
             "format": "uuid"
           },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Of an order that came with a move: `{number, shipping: {name, amount_minor}, payment,\ndiscount_minor, tax_minor, refunds: [{at, amount_minor, reason}], billing, delivery,\nnote}`. `number` is the one the customer knows when `number` here was taken."
+          },
           "email": {
             "type": "string"
           },
@@ -40412,6 +41250,14 @@
               "data_import.created",
               "data_import.analyze",
               "data_import.apply",
+              "shop_move.created",
+              "shop_move.access_changed",
+              "shop_move.read",
+              "shop_move.write",
+              "shop_move.resumed",
+              "shop_move.cancelled",
+              "shop_move.pictures_retried",
+              "shop_move.done",
               "data_export.created",
               "activity.exported",
               "email.exported",
@@ -45774,7 +46620,7 @@
           },
           "counts": {
             "type": "object",
-            "description": "DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,\n`pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:\n`price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),\n`untracked` (new variants without stock tracking), `new_products`, `new_pictures`,\n`unchanged`).",
+            "description": "DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`,\n`number_taken` (by an order that came with a move), `subscribed`,\n`pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:\n`price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),\n`untracked` (new variants without stock tracking), `new_products`, `new_pictures`,\n`unchanged`).",
             "additionalProperties": {
               "type": "integer",
               "format": "int32",
@@ -48101,6 +48947,34 @@
         },
         "additionalProperties": false
       },
+      "FileCheck": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "object",
+            "description": "Columns matched by hand: our field to the file's column.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "FileUpload": {
+        "type": "object",
+        "required": [
+          "upload"
+        ],
+        "properties": {
+          "upload": {
+            "$ref": "#/components/schemas/UploadTarget",
+            "description": "PUT the file here with exactly these headers, then `check` it."
+          }
+        }
+      },
       "FillInput": {
         "type": "object",
         "required": [
@@ -48488,6 +49362,13 @@
             "description": "Its subject and why it failed; only for owners and admins, like that log."
           }
         }
+      },
+      "Format": {
+        "type": "string",
+        "enum": [
+          "csv",
+          "xml"
+        ]
       },
       "FoundPoints": {
         "type": "object",
@@ -53450,6 +54331,224 @@
           }
         }
       },
+      "Move": {
+        "type": "object",
+        "required": [
+          "id",
+          "platform",
+          "way",
+          "address",
+          "market_id",
+          "status",
+          "parts",
+          "files",
+          "access",
+          "report",
+          "result",
+          "pictures",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "access": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the keys or links that are stored."
+          },
+          "address": {
+            "type": "string",
+            "description": "The old shop, as it is known from the first run on."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stable snake_case, in the words of the admin there."
+          },
+          "error_detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failed_step": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`reading` or `writing`: what `resume` goes on with."
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MoveFile"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "market_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Part"
+            },
+            "description": "Chosen parts; empty = all."
+          },
+          "pictures": {
+            "$ref": "#/components/schemas/PictureCount"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the old shop was last read from the beginning."
+          },
+          "report": {
+            "$ref": "#/components/schemas/Report",
+            "description": "What reading found and writing will do."
+          },
+          "result": {
+            "$ref": "#/components/schemas/Report",
+            "description": "What writing did."
+          },
+          "status": {
+            "$ref": "#/components/schemas/MoveStatus"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "waiting_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The old shop asked us to wait until then."
+          },
+          "way": {
+            "$ref": "#/components/schemas/Way"
+          }
+        }
+      },
+      "MoveFile": {
+        "type": "object",
+        "description": "A file given to a move and what was recognized in it.",
+        "required": [
+          "checked",
+          "size",
+          "format",
+          "encoding",
+          "delimiter",
+          "headers",
+          "columns",
+          "missing"
+        ],
+        "properties": {
+          "checked": {
+            "type": "boolean",
+            "description": "Uploaded (or downloaded) and looked at."
+          },
+          "columns": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "Recognized or chosen columns."
+          },
+          "delimiter": {
+            "type": "string"
+          },
+          "encoding": {
+            "type": "string",
+            "description": "`UTF-8` or `windows-1250`."
+          },
+          "format": {
+            "$ref": "#/components/schemas/Format"
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The columns of the file, to match by hand what was not recognized."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Required fields without a column. The run does not start before each has one."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the merchant's computer names it; absent for a file behind a link."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "MoveList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Move"
+            },
+            "description": "Newest first, at most 20; an open one is the first."
+          }
+        }
+      },
+      "MoveStatus": {
+        "type": "string",
+        "enum": [
+          "collecting",
+          "reading",
+          "ready",
+          "writing",
+          "done",
+          "failed",
+          "cancelled"
+        ]
+      },
       "Movement": {
         "type": "object",
         "required": [
@@ -53847,6 +54946,25 @@
           }
         }
       },
+      "NewFile": {
+        "type": "object",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "At most 100 MB.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "NewImport": {
         "type": "object",
         "required": [
@@ -54019,6 +55137,34 @@
           },
           "tax_mode": {
             "$ref": "#/components/schemas/TaxMode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewMove": {
+        "type": "object",
+        "required": [
+          "platform",
+          "way",
+          "address",
+          "market_id"
+        ],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The old shop's address as a person types it: `www.example.cz`.",
+            "example": "www.example.cz"
+          },
+          "market_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Its language and currency hold for what the old shop leaves unsaid."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "way": {
+            "$ref": "#/components/schemas/Way"
           }
         },
         "additionalProperties": false
@@ -54405,6 +55551,56 @@
           }
         ],
         "description": "What the customer does next."
+      },
+      "Note": {
+        "type": "object",
+        "description": "Something left out or assumed, for the report.",
+        "required": [
+          "code",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "Where a person finds it in the old shop: a file and line, a product's name, a number."
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable snake_case; the admin translates it."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "NoteCount": {
+        "type": "object",
+        "required": [
+          "code",
+          "count",
+          "examples"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable snake_case, in the words of the admin there."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where: a product's name, a number, a file and line."
+          }
+        }
       },
       "NoteInput": {
         "type": "object",
@@ -56464,6 +57660,172 @@
           "C"
         ]
       },
+      "Part": {
+        "type": "string",
+        "description": "What a merchant can choose to move, in the order it is read and written.",
+        "enum": [
+          "categories",
+          "products",
+          "customers",
+          "marketing",
+          "orders",
+          "pages",
+          "menus",
+          "coupons",
+          "reviews",
+          "redirects"
+        ]
+      },
+      "PartReport": {
+        "type": "object",
+        "required": [
+          "part",
+          "read",
+          "complete",
+          "created",
+          "adopted",
+          "known",
+          "updated",
+          "left_out",
+          "active",
+          "pictures",
+          "examples",
+          "notes",
+          "sums"
+        ],
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Products that will be (were) published.",
+            "minimum": 0
+          },
+          "adopted": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Exists here already, by its codes, e-mail or address, and keeps what it has here.",
+            "minimum": 0
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Everything was read."
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Will be (was) created here.",
+            "minimum": 0
+          },
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Note",
+                "description": "Why the part could not be read to its end."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the first ones."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Orders: placed between."
+          },
+          "known": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Came with an earlier run: only price, stock or the archive may change.",
+            "minimum": 0
+          },
+          "left_out": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stays behind.",
+            "minimum": 0
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteCount"
+            }
+          },
+          "part": {
+            "$ref": "#/components/schemas/Part"
+          },
+          "pictures": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pictures to copy.",
+            "minimum": 0
+          },
+          "read": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Read so far.",
+            "minimum": 0
+          },
+          "sums": {
+            "type": "object",
+            "description": "Orders: the sum of their totals per currency, in minor units.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many there are, when the old shop says so.",
+            "minimum": 0
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Will be (was) changed by this run.",
+            "minimum": 0
+          }
+        }
+      },
+      "Parts": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Part"
+            },
+            "description": "What to move; absent = everything the files or the key give."
+          }
+        },
+        "additionalProperties": false
+      },
       "PasswordChange": {
         "type": "object",
         "required": [
@@ -56970,6 +58332,42 @@
         },
         "additionalProperties": false
       },
+      "PictureCount": {
+        "type": "object",
+        "required": [
+          "waiting",
+          "processing",
+          "done",
+          "failed",
+          "failed_examples"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed_examples": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses of the first ones that could not be copied."
+          },
+          "processing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Copied; the sizes for the shop are being made."
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "PlaceOrderInput": {
         "type": "object",
         "required": [
@@ -57341,6 +58739,14 @@
             "format": "int32"
           }
         }
+      },
+      "Platform": {
+        "type": "string",
+        "enum": [
+          "shoptet",
+          "shopify",
+          "woocommerce"
+        ]
       },
       "PlatformApp": {
         "type": "object",
@@ -60047,6 +61453,20 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "Report": {
+        "type": "object",
+        "required": [
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartReport"
+            }
           }
         }
       },
@@ -66105,6 +67525,13 @@
           }
         }
       },
+      "Way": {
+        "type": "string",
+        "enum": [
+          "connection",
+          "files"
+        ]
+      },
       "WeightTier": {
         "type": "object",
         "required": [
@@ -66682,6 +68109,10 @@
     {
       "name": "marketing",
       "description": "Admin API: newsletter subscribers, segments, campaigns"
+    },
+    {
+      "name": "moving",
+      "description": "Admin API: moving a whole shop here from another platform"
     },
     {
       "name": "portability",

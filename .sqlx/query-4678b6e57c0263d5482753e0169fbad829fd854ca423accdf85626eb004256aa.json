@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(*) AS \"n!\" FROM archived_orders WHERE number = ANY($1)",
+  "query": "SELECT count(*) AS \"n!\" FROM move_pictures p JOIN assets a ON a.id = p.asset_id\n           WHERE p.move_id = $1 AND a.status = 'processing'",
   "describe": {
     "columns": [
       {
@@ -12,12 +12,12 @@
     ],
     "parameters": {
       "Left": [
-        "TextArray"
+        "Uuid"
       ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "5f9657a886d89cf046277e8aad5c4365983fe221c6fce28236647adf40bced38"
+  "hash": "4678b6e57c0263d5482753e0169fbad829fd854ca423accdf85626eb004256aa"
 }

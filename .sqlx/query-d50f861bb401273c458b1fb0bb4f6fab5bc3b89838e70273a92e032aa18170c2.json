@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO menus (tenant_id, handle, items) VALUES ($1, $2, '[]')\n             ON CONFLICT (tenant_id, handle) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d50f861bb401273c458b1fb0bb4f6fab5bc3b89838e70273a92e032aa18170c2"
+}

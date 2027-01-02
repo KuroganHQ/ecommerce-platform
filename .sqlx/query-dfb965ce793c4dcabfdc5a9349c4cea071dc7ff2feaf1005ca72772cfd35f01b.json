@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(current_setting('app.event_origin', true), '') = $1 AS \"moving!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "moving!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "dfb965ce793c4dcabfdc5a9349c4cea071dc7ff2feaf1005ca72772cfd35f01b"
+}

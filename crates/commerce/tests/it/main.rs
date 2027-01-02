@@ -33,6 +33,7 @@ mod invoicing;
 mod look;
 mod marketing;
 mod media;
+mod moving;
 mod notifications;
 mod ops;
 mod payments;

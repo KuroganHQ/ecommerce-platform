@@ -55,6 +55,7 @@ mod manual_orders;
 mod marketing;
 mod markets;
 mod money_filters;
+mod moving;
 mod order_edits;
 mod order_filters;
 mod page_sections;

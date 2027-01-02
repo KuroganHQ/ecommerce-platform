@@ -163,7 +163,8 @@ pub struct DataImportReport {
     /// Records that do not exist yet / already exist (by email or order number).
     pub new: u32,
     pub existing: u32,
-    /// DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,
+    /// DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`,
+    /// `number_taken` (by an order that came with a move), `subscribed`,
     /// `pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:
     /// `price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),
     /// `untracked` (new variants without stock tracking), `new_products`, `new_pictures`,
@@ -822,7 +823,15 @@ pub async fn run_step(
         for i in start..end {
             let created = match &records {
                 Records::Customers(v) => customers::apply(&mut tx, &v[i], &d).await?,
-                Records::Orders(v) => orders::apply(&mut tx, &v[i], id).await?,
+                Records::Orders(v) => match orders::apply(&mut tx, &v[i], id).await? {
+                    orders::Archived::Created => true,
+                    orders::Archived::Replaced => false,
+                    orders::Archived::NumberTaken => {
+                        *progress.outcomes.entry("number_taken".into()).or_default() += 1;
+                        progress.done += 1;
+                        continue;
+                    }
+                },
                 Records::Subscribers(v) => {
                     let (created, outcome) = subscribers::apply(&mut tx, &v[i], &d, id).await?;
                     *progress

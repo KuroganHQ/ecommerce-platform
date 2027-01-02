@@ -62,6 +62,7 @@ pub struct Event {
     pub tenant_id: Option<Uuid>,
     pub event_type: String,
     pub payload: Value,
+    pub origin: Option<String>,
 }
 
 /// Records an event in the caller's transaction. The tenant is taken from the transaction's
@@ -188,7 +189,8 @@ pub async fn claim_outbox<'c>(
 ) -> Result<Vec<Event>, sqlx::Error> {
     sqlx::query_as!(
         Event,
-        r#"SELECT id AS "id!", tenant_id, type AS "event_type!", payload AS "payload!"
+        r#"SELECT id AS "id!", tenant_id, type AS "event_type!", payload AS "payload!",
+                  origin
            FROM queue.claim_outbox($1)"#,
         limit
     )
