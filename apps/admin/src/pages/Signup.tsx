@@ -1,6 +1,7 @@
 import { Alert, Button, linkClass, TextField } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
+import { SignupPrices } from "../components/SignupPrices.tsx";
 import { errorMessage, t } from "../i18n/index.ts";
 import { requestSignup } from "../lib/signup.ts";
 import { AuthLayout } from "./Login.tsx";
@@ -55,6 +56,7 @@ export function Signup() {
           <Button type="submit" variant="confirm" block loading={pending()}>
             {t("signup.submit")}
           </Button>
+          <SignupPrices />
         </form>
       </Show>
       <A href="/login" class={`self-center text-sm ${linkClass}`}>

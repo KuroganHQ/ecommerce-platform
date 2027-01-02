@@ -69,6 +69,7 @@ const COUNTS = [
   "price_changes",
   "stock_changes",
   "new_pictures",
+  "over_plan",
   "unchanged",
 ] as const;
 type CountKey = (typeof COUNTS)[number];

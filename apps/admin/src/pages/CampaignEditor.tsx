@@ -29,7 +29,16 @@ import {
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { EmailBlockEditor } from "../components/EmailBlockEditor.tsx";
 import { PageHeader, QueryState, showSection } from "../components/Page.tsx";
-import { errorMessage, formatDateTime, languageName, plural, t } from "../i18n/index.ts";
+import { ErrorText, ToPlans } from "../components/Plan.tsx";
+import {
+  locale as adminLocale,
+  errorMessage,
+  formatDateTime,
+  languageName,
+  plural,
+  t,
+} from "../i18n/index.ts";
+import { formatNumber } from "../lib/analytics.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { MEDIA_BASE } from "../lib/config.ts";
 import {
@@ -428,7 +437,7 @@ export default function CampaignEditor() {
   const [when, setWhen] = createSignal<"now" | "later">("now");
   const [at, setAt] = createSignal("");
   const [cancelling, setCancelling] = createSignal(false);
-  const [dialogError, setDialogError] = createSignal<string>();
+  const [dialogError, setDialogError] = createSignal<unknown>();
   const id = () => params.id ?? "";
   const locales = () => Object.keys(campaign.data?.content ?? {});
 
@@ -447,7 +456,7 @@ export default function CampaignEditor() {
         closeLabel: t("common.close"),
       });
     },
-    onError: (err) => setDialogError(errorMessage(err)),
+    onError: (err) => setDialogError(() => err),
   }));
 
   const schedule = createMutation(() => ({
@@ -463,7 +472,7 @@ export default function CampaignEditor() {
       await onSaved(result);
       showToast({ title: t("marketing.scheduled"), closeLabel: t("common.close") });
     },
-    onError: (err) => setDialogError(errorMessage(err)),
+    onError: (err) => setDialogError(() => err),
   }));
 
   const cancel = createMutation(() => ({
@@ -768,6 +777,17 @@ export default function CampaignEditor() {
         back={{ href: "/marketing/campaigns", label: t("marketing.campaigns") }}
         actions={params.id ? actions() : undefined}
       />
+      <Show when={params.id ? campaign.data?.refused : undefined}>
+        {(r) => (
+          <Alert tone="turn" class="mb-4" title={t("marketing.refusedTitle")}>
+            {t("marketing.refusedText", {
+              needs: formatNumber(r().needs, adminLocale()),
+              left: formatNumber(r().left, adminLocale()),
+            })}{" "}
+            <ToPlans />
+          </Alert>
+        )}
+      </Show>
       <Switch>
         <Match when={!params.id}>
           <Show when={loaded()} fallback={<LoadingState label={t("common.loading")} />}>
@@ -835,7 +855,9 @@ export default function CampaignEditor() {
             onChange={setTestLocale}
           />
           <Show when={dialogError()}>
-            <Alert tone="error">{dialogError()}</Alert>
+            <Alert tone="error">
+              <ErrorText error={dialogError()} />
+            </Alert>
           </Show>
           <div class="flex justify-end gap-2">
             <Button onClick={() => setTesting(false)}>{t("common.cancel")}</Button>
@@ -895,7 +917,9 @@ export default function CampaignEditor() {
             <DateTimeField label={t("marketing.sendAt")} value={at()} onChange={setAt} />
           </Show>
           <Show when={dialogError()}>
-            <Alert tone="error">{dialogError()}</Alert>
+            <Alert tone="error">
+              <ErrorText error={dialogError()} />
+            </Alert>
           </Show>
           <div class="flex justify-end gap-2">
             <Button onClick={() => setScheduling(false)}>{t("common.cancel")}</Button>

@@ -193,6 +193,9 @@ pub struct Progress {
     pub images_failed: u32,
     pub redirects_created: u32,
     pub redirects_skipped: u32,
+    /// New products that stayed drafts because the plan has no room for them.
+    #[serde(default)]
+    pub over_plan: u32,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -1567,7 +1570,7 @@ impl ApplyCtx<'_> {
         let description = sanitize_html(&first.description);
         let skus: HashSet<&str> = group.items.iter().map(|i| i.item_id.as_str()).collect();
 
-        let input = match &existing {
+        let mut input = match &existing {
             None => {
                 let slug = free_slug(&mut tx, false, &locale, &slugify(&name, 200)).await?;
                 if slug != slugify(&name, 200) {
@@ -1711,6 +1714,9 @@ impl ApplyCtx<'_> {
                 }
             }
         };
+        let status = existing.as_ref().map(|p| p.status);
+        pricing::intervals::lock(&mut tx).await?;
+        let held_back = products::hold_back_without_room(&mut tx, status, &mut input).await?;
         let product = match &existing {
             Some(p) => products::replace(&mut tx, self.actor, p.id, &input).await?,
             None => products::create(&mut tx, self.actor, &input).await?,
@@ -1809,6 +1815,7 @@ impl ApplyCtx<'_> {
             }
         }
         tx.commit().await?;
+        progress.over_plan += u32::from(held_back);
         if existing.is_some() {
             progress.updated += 1;
         } else {

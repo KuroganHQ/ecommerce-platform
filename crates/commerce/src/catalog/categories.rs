@@ -389,6 +389,7 @@ pub async fn delete(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Erro
             detail: "move or delete the subcategories first".into(),
         });
     }
+    crate::pricing::intervals::lock(tx).await?;
     sqlx::query!("DELETE FROM categories WHERE id = $1", id)
         .execute(&mut **tx)
         .await?;

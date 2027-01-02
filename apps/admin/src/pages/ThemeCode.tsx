@@ -29,6 +29,7 @@ import {
 } from "solid-js";
 import { DocsLink } from "../components/DocsLink.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { PlanLacks, PlanWay } from "../components/Plan.tsx";
 import { CodeEditor, type Place } from "../components/theme/code/CodeEditor.tsx";
 import {
   MeanwhileDialog,
@@ -52,6 +53,7 @@ import { errorMessage, plural, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { openDraftStore } from "../lib/code-draft.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
+import { useShopPlan } from "../lib/plan.ts";
 import { useThemeAiRuns, useThemeVersions } from "../lib/queries.ts";
 import { claims } from "../lib/session.ts";
 import {
@@ -143,6 +145,8 @@ function Editor(props: { draftKey: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const phone = usePhone();
+  const plan = useShopPlan();
+  const readOnly = () => phone() || plan.isPending || plan.data?.limits?.theme_code === false;
   const [params] = useSearchParams<{ version?: string }>();
   const versions = useThemeVersions();
   const runs = useThemeAiRuns();
@@ -415,13 +419,20 @@ function Editor(props: { draftKey: string }) {
       {t(kept() ? "themes.code.kept" : "themes.code.notKept")}
     </p>
   );
-  const askToSave = () => changed() && !phone() && setDialog("save");
+  const askToSave = () => changed() && !readOnly() && setDialog("save");
 
   return (
     <div class="flex flex-col gap-4">
       <Show when={error()}>
-        {(e) => <ErrorState title={t("themes.actionFailed")} description={errorMessage(e())} />}
+        {(e) => (
+          <ErrorState
+            title={t("themes.actionFailed")}
+            description={errorMessage(e())}
+            action={<PlanWay error={e()} />}
+          />
+        )}
       </Show>
+      <PlanLacks feature="theme_code" />
       <Show when={phone()}>
         <Alert tone="info">{t("themes.code.phone")}</Alert>
       </Show>
@@ -526,7 +537,7 @@ function Editor(props: { draftKey: string }) {
               options={names()}
               onChange={go}
             />
-            <Show when={!phone()}>
+            <Show when={!readOnly()}>
               <Menu
                 triggerLabel={t("themes.code.new")}
                 triggerClass={buttonClass()}
@@ -611,6 +622,7 @@ function Editor(props: { draftKey: string }) {
                         <Button
                           size="small"
                           category="tertiary"
+                          disabled={readOnly()}
                           aria-label={`${t("themes.code.restore")}: ${p}`}
                           onClick={() => change((now) => withoutChange(now, p))}
                         >
@@ -648,7 +660,7 @@ function Editor(props: { draftKey: string }) {
                       <h2 class="min-w-0 truncate font-mono text-xs text-muted-foreground">
                         {f().path}
                       </h2>
-                      <Show when={!phone() && !f().locked}>
+                      <Show when={!readOnly() && !f().locked}>
                         <span class="ml-auto">
                           <Menu
                             triggerLabel={t("themes.code.fileActions")}
@@ -702,7 +714,7 @@ function Editor(props: { draftKey: string }) {
                         <CodeEditor
                           path={f().path}
                           text={f().text ?? ""}
-                          readOnly={f().locked || phone()}
+                          readOnly={f().locked || readOnly()}
                           wrap={phone()}
                           problems={report()?.problems ?? []}
                           place={place()}

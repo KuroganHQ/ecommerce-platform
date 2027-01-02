@@ -104,6 +104,19 @@ pub async fn product(runtime: &PgPool, tenant: Uuid, sku_prefix: &str, variants:
 }
 
 /// A category with a cs translation (`slug`), under `parent` (committed).
+pub async fn fill(runtime: &PgPool, tenant: Uuid, n: i32) {
+    let mut tx = platform::db::tenant_tx(runtime, tenant).await.unwrap();
+    sqlx::query(
+        "INSERT INTO products (tenant_id, status) SELECT $1, 'active' FROM generate_series(1, $2)",
+    )
+    .bind(tenant)
+    .bind(n)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
 pub async fn category(
     runtime: &PgPool,
     tenant: Uuid,

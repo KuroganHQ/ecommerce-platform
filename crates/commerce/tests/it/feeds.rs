@@ -229,6 +229,37 @@ async fn dry_run_then_apply_is_idempotent(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_feed_publishes_what_fits_the_plan(db: PgPool) {
+    let c = setup(db).await;
+    testkit::subscribed(&c.runtime, c.shop.tenant, "launch").await;
+    let published = "SELECT count(*) FROM products WHERE status = 'active'";
+    let before = i32::try_from(c.count(published).await).unwrap();
+    testkit::catalog::fill(&c.runtime, c.shop.tenant, 490 - before).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    let input = NewImport {
+        source: Source::Heureka,
+        market_id: c.shop.cz,
+        url: Some(format!("{}/feed.xml", c.base)),
+        upload_size: None,
+        activate: true,
+    };
+    let created = import::create(&mut tx, &c.storage, &c.fetch, "boss", &input)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let id = created.run.id;
+    let (db, tenant) = (&c.runtime, c.shop.tenant);
+    import::run_step(db, &c.storage, &c.fetch, tenant, id, "analyze")
+        .await
+        .unwrap();
+    let run = c.step(id, "apply").await;
+    assert_eq!(run.status, RunStatus::Applied, "{:?}", run.error);
+    assert_eq!(run.progress.failed, 0);
+    assert_eq!(run.progress.over_plan, run.progress.created - 10);
+    assert_eq!(c.count(published).await, 500);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn url_runs_download_through_the_safe_client(db: PgPool) {
     let c = setup(db).await;
     let create = async |url: String, activate: bool| {

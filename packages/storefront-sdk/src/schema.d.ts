@@ -3033,6 +3033,25 @@ export interface components {
             /** @description For the account origin round trip (`<account origin>/placement?state=…`). */
             state: string;
         };
+        /** @description What the plan of the shop refused, and the plan that would allow it. */
+        PlanRefusal: {
+            /** Format: int64 */
+            allowed?: number | null;
+            /**
+             * Format: int64
+             * @description How many more were asked for: 1, or all recipients of a newsletter.
+             */
+            needed?: number | null;
+            /** @description The smallest plan that allows it: `launch`, `grow` or `scale`. Absent when none does. */
+            plan?: string | null;
+            /** Format: int64 */
+            used?: number | null;
+            /**
+             * @description `products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or
+             *     `theme_code`.
+             */
+            what: string;
+        };
         /** @enum {string} */
         PointKind: "shop" | "box";
         /** @description The preference page's view of a subscription. */
@@ -3071,6 +3090,7 @@ export interface components {
              *     the size in bytes.
              */
             field?: string | null;
+            plan?: components["schemas"]["PlanRefusal"] | null;
             /** Format: int32 */
             status: number;
             title: string;

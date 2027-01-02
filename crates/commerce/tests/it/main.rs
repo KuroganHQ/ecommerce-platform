@@ -38,6 +38,7 @@ mod ops;
 mod payments;
 mod payu;
 mod pickup_points;
+mod plans;
 mod platform_link_access;
 mod platform_links;
 mod pohoda;

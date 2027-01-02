@@ -9,6 +9,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use commerce::markets::{HOME_MARKETS, HomeMarket};
+use commerce::plans::{PLANS, Plan, TRIAL_DAYS};
 use commerce::staff;
 use commerce::tenancy::{self, MovingFrom, NewTenant};
 use platform::Error;
@@ -37,9 +38,13 @@ pub struct SignupStatus {
     pub shop_domain: String,
     /// Where a shop can start, and the currency and language it gets there.
     pub countries: Vec<HomeMarket>,
+    /// How long a new shop is free.
+    pub trial_days: i64,
+    /// What it can pay for afterwards, smallest first; empty while nothing is sold here.
+    pub plans: Vec<Plan>,
 }
 
-/// Whether self-signup is on. `404` when it is off.
+/// Whether self-signup is on, with the trial and the prices. `404` when it is off.
 #[utoipa::path(
     get,
     path = "/signup",
@@ -55,6 +60,8 @@ async fn signup_status(State(s): State<AppState>) -> Result<Json<SignupStatus>, 
         enabled: true,
         shop_domain: s.domains.shop_domain.clone(),
         countries: HOME_MARKETS.to_vec(),
+        trial_days: TRIAL_DAYS,
+        plans: s.billing.as_ref().map_or(Vec::new(), |_| PLANS.to_vec()),
     }))
 }
 
@@ -179,6 +186,7 @@ async fn create_store(
             home,
             shop_domain: &s.domains.shop_domain,
             moving_from: input.moving_from,
+            trial: true,
         },
     )
     .await?;

@@ -44,6 +44,7 @@ use crate::link_access::{self, Scope};
 use crate::markets::invalid;
 use crate::media::AssetVariant;
 use crate::notifications::{self, Brand, Rendered, Stored};
+use crate::plans;
 use crate::recommendations::engine::{self, Target, Visitor};
 use crate::recommendations::settings as rec_settings;
 use crate::storefront::{self, Context, PlatformLink, PlatformLinks, PublicUrls, cards, images};
@@ -343,6 +344,16 @@ pub struct Campaign {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub stats: CampaignStats,
+    /// Its time came and the plan had no room for all recipients, so nothing was sent.
+    pub refused: Option<RefusedCampaign>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct RefusedCampaign {
+    /// Recipients it had.
+    pub needs: i64,
+    /// Emails the plan had left for the month.
+    pub left: i64,
 }
 
 struct Row {
@@ -356,6 +367,8 @@ struct Row {
     finished_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+    refused_needs: Option<i64>,
+    refused_left: Option<i64>,
 }
 
 fn to_campaign(r: Row, stats: CampaignStats) -> Result<Campaign, Error> {
@@ -371,6 +384,10 @@ fn to_campaign(r: Row, stats: CampaignStats) -> Result<Campaign, Error> {
         created_at: r.created_at,
         updated_at: r.updated_at,
         stats,
+        refused: r
+            .refused_needs
+            .zip(r.refused_left)
+            .map(|(needs, left)| RefusedCampaign { needs, left }),
     })
 }
 
@@ -421,7 +438,7 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Campaign, Error> {
     let r = sqlx::query_as!(
         Row,
         "SELECT id, name, segment_id, content, status, scheduled_at, started_at, finished_at,
-                created_at, updated_at
+                created_at, updated_at, refused_needs, refused_left
          FROM campaigns WHERE id = $1",
         id
     )
@@ -437,7 +454,7 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<Campaign>, Error> {
     let rows = sqlx::query_as!(
         Row,
         "SELECT id, name, segment_id, content, status, scheduled_at, started_at, finished_at,
-                created_at, updated_at
+                created_at, updated_at, refused_needs, refused_left
          FROM campaigns ORDER BY id DESC LIMIT 200"
     )
     .fetch_all(&mut **tx)
@@ -577,7 +594,7 @@ pub async fn schedule(
     at: Option<DateTime<Utc>>,
     now: DateTime<Utc>,
 ) -> Result<Campaign, Error> {
-    let status = lock_status(tx, id).await?;
+    let (status, _, c) = load(tx, id).await?;
     if !matches!(status, CampaignStatus::Draft | CampaignStatus::Scheduled) {
         return Err(Error::Conflict {
             code: "campaign_not_schedulable",
@@ -585,8 +602,11 @@ pub async fn schedule(
         });
     }
     let at = at.filter(|a| *a > now).unwrap_or(now);
+    let audience = segments::audience(tx, &c.segment.unwrap_or_default(), now).await?;
+    plans::emails_fit(tx, id, audience, at).await??;
     sqlx::query!(
-        "UPDATE campaigns SET status = 'scheduled', scheduled_at = $2, updated_at = now()
+        "UPDATE campaigns SET status = 'scheduled', scheduled_at = $2, updated_at = now(),
+                refused_needs = NULL, refused_left = NULL
          WHERE id = $1",
         id,
         at
@@ -1223,12 +1243,29 @@ pub async fn run_batch(
         // A job of an earlier schedule that was moved later: the newer job starts it.
         CampaignStatus::Scheduled if scheduled_at.is_some_and(|at| at > now) => return Ok(idle),
         CampaignStatus::Scheduled => {
+            let rules = c.segment.clone().unwrap_or_default();
+            let audience = segments::audience(&mut tx, &rules, now).await?;
+            if let Err(over) = plans::emails_fit(&mut tx, id, audience, now).await? {
+                sqlx::query!(
+                    "UPDATE campaigns SET status = 'draft', scheduled_at = NULL,
+                         refused_needs = $2, refused_left = $3, updated_at = now()
+                     WHERE id = $1",
+                    id,
+                    over.needs,
+                    over.left
+                )
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await?;
+                return Ok(idle);
+            }
             sqlx::query!(
                 "UPDATE campaigns SET status = 'sending', started_at = coalesce(started_at, $2),
-                     updated_at = now()
+                     audience = $3, updated_at = now()
                  WHERE id = $1",
                 id,
-                now
+                now,
+                audience
             )
             .execute(&mut *tx)
             .await?;

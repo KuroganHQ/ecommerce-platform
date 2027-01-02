@@ -24,8 +24,9 @@ import {
   tableClass,
   tdClass,
 } from "../components/Page.tsx";
+import { ErrorText } from "../components/Plan.tsx";
 import { RowButton } from "../components/Row.tsx";
-import { errorMessage, LOCALES, languageInText, languageName, locale, t } from "../i18n/index.ts";
+import { LOCALES, languageInText, languageName, locale, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { CURRENCIES } from "../lib/money.ts";
@@ -83,7 +84,7 @@ export default function Markets() {
   const markets = useMarkets();
   const [open, setOpen] = createSignal(false);
   const [form, setForm] = createSignal(blank());
-  const [error, setError] = createSignal<string>();
+  const [error, setError] = createSignal<unknown>();
   const [returnsWrong, setReturnsWrong] = createSignal(false);
   const [shown, setShown] = createSignal<Market>();
   const [editId, setEditId] = createSignal<string>();
@@ -135,7 +136,7 @@ export default function Markets() {
       await qc.invalidateQueries({ queryKey: tenantKey("markets") });
       showToast({ title: t("common.created"), closeLabel: t("common.close") });
     },
-    onError: (err) => setError(errorMessage(err)),
+    onError: (err) => setError(() => err),
   }));
 
   const focusRow = (id: string) => setTimeout(() => showSection(nameId(id)));
@@ -167,7 +168,7 @@ export default function Markets() {
       showToast({ title: t("common.saved"), closeLabel: t("common.close") });
     },
     onError: (err) => {
-      setError(errorMessage(err));
+      setError(() => err);
       return qc.invalidateQueries({ queryKey: tenantKey("markets") });
     },
   }));
@@ -497,7 +498,9 @@ export default function Markets() {
             </Show>
           </fieldset>
           <Show when={error()}>
-            <Alert tone="error">{error()}</Alert>
+            <Alert tone="error">
+              <ErrorText error={error()} />
+            </Alert>
           </Show>
           <div class="flex justify-end gap-2">
             <Button disabled={saving()} onClick={() => changeOpen(false)}>

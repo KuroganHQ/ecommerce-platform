@@ -3603,7 +3603,7 @@
         "tags": [
           "billing"
         ],
-        "summary": "The store's plan and subscription.",
+        "summary": "The store's plan, its subscription, what it uses and the plans on offer.",
         "operationId": "overview",
         "parameters": [
           {
@@ -3658,7 +3658,7 @@
         "tags": [
           "billing"
         ],
-        "summary": "A Stripe Checkout page subscribing the store to `plan` (login at most 15 minutes old).",
+        "summary": "A Stripe Checkout page subscribing the store to the plan (login at most 15 minutes old). During\nthe trial the first payment is taken when the trial ends.",
         "operationId": "checkout",
         "parameters": [
           {
@@ -3676,7 +3676,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CheckoutRequest"
+                "$ref": "#/components/schemas/PlanChoice"
               }
             }
           },
@@ -3711,7 +3711,7 @@
             }
           },
           "409": {
-            "description": "subscription_exists",
+            "description": "subscription_exists | plan_not_needed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3721,7 +3721,6 @@
             }
           },
           "422": {
-            "description": "unknown_plan",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3731,7 +3730,7 @@
             }
           },
           "503": {
-            "description": "billing_not_configured",
+            "description": "billing_not_configured | plans_not_synced",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3806,7 +3805,71 @@
             }
           },
           "503": {
-            "description": "billing_not_configured",
+            "description": "billing_not_configured | plans_not_synced",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
+    "/admin/v1/billing/refresh": {
+      "post": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Asks Stripe how the subscription stands, after a return from Checkout or the portal, and\nanswers like `GET /admin/v1/billing`.",
+        "operationId": "refresh",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16754,6 +16817,61 @@
         ]
       }
     },
+    "/admin/v1/plan": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "How the store stands and what it may use, for everybody on the staff.",
+        "operationId": "shop_plan",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "The tenant to act in; the caller must be a member.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShopPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "staff_jwt": []
+          }
+        ]
+      }
+    },
     "/admin/v1/platform/apps": {
       "get": {
         "tags": [
@@ -26810,7 +26928,7 @@
         "tags": [
           "signup"
         ],
-        "summary": "Whether self-signup is on. `404` when it is off.",
+        "summary": "Whether self-signup is on, with the trial and the prices. `404` when it is off.",
         "operationId": "signup_status",
         "responses": {
           "200": {
@@ -39336,6 +39454,17 @@
             "type": "integer",
             "format": "int64"
           },
+          "refusal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanRefusal",
+                "description": "Some of the skipped products did not fit into the shop's plan."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skipped": {
             "type": "integer",
             "format": "int64",
@@ -40869,51 +40998,100 @@
           "ended"
         ]
       },
+      "BillingCurrency": {
+        "type": "string",
+        "enum": [
+          "CZK",
+          "EUR"
+        ]
+      },
+      "BillingInterval": {
+        "type": "string",
+        "enum": [
+          "month",
+          "year"
+        ]
+      },
       "BillingOverview": {
         "type": "object",
         "required": [
           "configured",
-          "plan",
-          "cancel_at_period_end",
-          "subscription_open",
-          "plans"
+          "shop",
+          "has_account",
+          "checkout_open",
+          "usage",
+          "plans",
+          "currency"
         ],
         "properties": {
-          "cancel_at_period_end": {
-            "type": "boolean"
+          "checkout_open": {
+            "type": "boolean",
+            "description": "Checkout was opened and Stripe has not said yet how it ended."
           },
           "configured": {
             "type": "boolean",
-            "description": "`false`: billing is not set up (`BILLING_PLANS`, Stripe); checkout and portal answer 503."
+            "description": "`false`: this installation sells no plans; checkout and portal answer 503."
           },
-          "current_period_end": {
+          "currency": {
+            "$ref": "#/components/schemas/BillingCurrency",
+            "description": "What the shop most likely pays in."
+          },
+          "first_payment_at": {
             "type": [
               "string",
               "null"
             ],
-            "format": "date-time"
+            "format": "date-time",
+            "description": "When the first payment would be taken if the shop subscribed now; absent: at once."
           },
-          "plan": {
-            "type": "string",
-            "description": "The store's current plan (`standard` without a paid subscription)."
+          "fits": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PaidPlan",
+                "description": "The smallest plan that holds what the shop uses now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_account": {
+            "type": "boolean",
+            "description": "The shop has an account at Stripe, so its invoices are in the portal."
+          },
+          "limits": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanLimits",
+                "description": "Absent without limits."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "plans": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/PlanOffer"
             },
-            "description": "Plans the store can choose."
+            "description": "The plans on offer, smallest first."
           },
-          "status": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Stripe's subscription status (`active`, `past_due`, `canceled`, ...); `null` before the\nfirst subscription."
+          "shop": {
+            "$ref": "#/components/schemas/ShopState"
           },
-          "subscription_open": {
-            "type": "boolean",
-            "description": "The subscription still exists: plan changes and cancellation go through the portal, and\ncheckout answers `409 subscription_exists`."
+          "subscription": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ShopSubscription"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usage": {
+            "$ref": "#/components/schemas/PlanUsage"
           }
         }
       },
@@ -41671,6 +41849,17 @@
           },
           "name": {
             "type": "string"
+          },
+          "refused": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RefusedCampaign",
+                "description": "Its time came and the plan had no room for all recipients, so nothing was sent."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "scheduled_at": {
             "type": [
@@ -42816,18 +43005,6 @@
           "placed_as_guest": {
             "type": "boolean",
             "description": "The checkout was linked to an account, but the account origin vouched for no account or\nanother one, so the order belongs to no account (A2.4)."
-          }
-        }
-      },
-      "CheckoutRequest": {
-        "type": "object",
-        "required": [
-          "plan"
-        ],
-        "properties": {
-          "plan": {
-            "type": "string",
-            "description": "One of the configured plans."
           }
         }
       },
@@ -45498,7 +45675,7 @@
           },
           "outcomes": {
             "type": "object",
-            "description": "Subscribers: how many were subscribed, left pending, already subscribed or kept.\nProducts: `price_changes`, `stock_changes`, `new_products` and `new_pictures` as written.",
+            "description": "Subscribers: how many were subscribed, left pending, already subscribed or kept.\nProducts: `price_changes`, `stock_changes`, `new_products` and `new_pictures` as written,\nand `over_plan`: products left unpublished because the plan has no room for them.",
             "additionalProperties": {
               "type": "integer",
               "format": "int32",
@@ -56014,6 +56191,14 @@
           }
         }
       },
+      "PaidPlan": {
+        "type": "string",
+        "enum": [
+          "launch",
+          "grow",
+          "scale"
+        ]
+      },
       "Pair": {
         "type": "object",
         "description": "Sessions that reached the from-step, and of them the to-step, in one window.",
@@ -56859,6 +57044,26 @@
         },
         "additionalProperties": false
       },
+      "PlanChoice": {
+        "type": "object",
+        "required": [
+          "plan",
+          "interval",
+          "currency"
+        ],
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/BillingCurrency"
+          },
+          "interval": {
+            "$ref": "#/components/schemas/BillingInterval"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PaidPlan"
+          }
+        },
+        "additionalProperties": false
+      },
       "PlanField": {
         "type": "string",
         "description": "Text fields a plan may set.",
@@ -56868,6 +57073,135 @@
           "seo_title",
           "seo_description"
         ]
+      },
+      "PlanLimits": {
+        "type": "object",
+        "required": [
+          "products",
+          "staff",
+          "markets",
+          "emails",
+          "ai_tokens",
+          "experiments",
+          "theme_code"
+        ],
+        "properties": {
+          "ai_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Input and output tokens in a calendar month (UTC)."
+          },
+          "emails": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Newsletters and automatic marketing emails in a calendar month (UTC)."
+          },
+          "experiments": {
+            "type": "boolean",
+            "description": "Starting an A/B test."
+          },
+          "markets": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "products": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active products; drafts and archived products are free."
+          },
+          "staff": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People with access, the owner included."
+          },
+          "theme_code": {
+            "type": "boolean",
+            "description": "Changing the code of the theme, here or in a GitHub repository."
+          }
+        }
+      },
+      "PlanOffer": {
+        "type": "object",
+        "required": [
+          "plan",
+          "czk",
+          "eur",
+          "limits"
+        ],
+        "properties": {
+          "czk": {
+            "$ref": "#/components/schemas/PlanPrice"
+          },
+          "eur": {
+            "$ref": "#/components/schemas/PlanPrice"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/PlanLimits"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PaidPlan"
+          }
+        }
+      },
+      "PlanPrice": {
+        "type": "object",
+        "description": "In minor units, without VAT.",
+        "required": [
+          "month",
+          "year"
+        ],
+        "properties": {
+          "month": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PlanRefusal": {
+        "type": "object",
+        "description": "What the plan of the shop refused, and the plan that would allow it.",
+        "required": [
+          "what"
+        ],
+        "properties": {
+          "allowed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "needed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many more were asked for: 1, or all recipients of a newsletter."
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The smallest plan that allows it: `launch`, `grow` or `scale`. Absent when none does."
+          },
+          "used": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "what": {
+            "type": "string",
+            "description": "`products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or\n`theme_code`."
+          }
+        }
       },
       "PlanStatus": {
         "type": "string",
@@ -56880,6 +57214,49 @@
           "failed",
           "discarded"
         ]
+      },
+      "PlanUsage": {
+        "type": "object",
+        "description": "What the shop uses of each limit now.",
+        "required": [
+          "products",
+          "staff",
+          "markets",
+          "emails",
+          "ai_tokens",
+          "experiments",
+          "theme_code"
+        ],
+        "properties": {
+          "ai_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "emails": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "experiments": {
+            "type": "boolean",
+            "description": "An A/B test is running."
+          },
+          "markets": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "products": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "staff": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "theme_code": {
+            "type": "boolean",
+            "description": "The theme is kept in a GitHub repository."
+          }
+        }
       },
       "PlannedLine": {
         "type": "object",
@@ -57514,6 +57891,17 @@
               "null"
             ],
             "description": "The refused section or field, where the route names it, e.g. `s-story.text.sk`; for\n`label_lost_at_carrier` and `parcel_left_at_carrier` the carrier's id of the parcel; for\n`payu_open_payments` the time until which a payment may still arrive; for `theme_too_large`\nthe size in bytes."
+          },
+          "plan": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanRefusal",
+                "description": "With `plan_limit_reached` and `plan_feature_missing`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "type": "integer",
@@ -58519,6 +58907,12 @@
             "format": "int32",
             "minimum": 0
           },
+          "over_plan": {
+            "type": "integer",
+            "format": "int32",
+            "description": "New products that stayed drafts because the plan has no room for them.",
+            "minimum": 0
+          },
           "redirects_created": {
             "type": "integer",
             "format": "int32",
@@ -59515,6 +59909,25 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "RefusedCampaign": {
+        "type": "object",
+        "required": [
+          "needs",
+          "left"
+        ],
+        "properties": {
+          "left": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Emails the plan had left for the month."
+          },
+          "needs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Recipients it had."
           }
         }
       },
@@ -62194,6 +62607,28 @@
           }
         }
       },
+      "ShopPlan": {
+        "type": "object",
+        "required": [
+          "shop"
+        ],
+        "properties": {
+          "limits": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanLimits",
+                "description": "Absent without limits."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shop": {
+            "$ref": "#/components/schemas/ShopState"
+          }
+        }
+      },
       "ShopStart": {
         "type": "object",
         "required": [
@@ -62337,6 +62772,165 @@
           }
         ]
       },
+      "ShopState": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Created by the platform: no limits and no trial.",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "managed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "ends_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Absent when this installation has no billing: the trial never ends."
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "trial"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "plan",
+              "state"
+            ],
+            "properties": {
+              "plan": {
+                "$ref": "#/components/schemas/PaidPlan"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "subscribed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Without a subscription the shop sells on until `closes_at`.",
+            "required": [
+              "closes_at",
+              "state"
+            ],
+            "properties": {
+              "closes_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "grace"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "closed_at",
+              "state"
+            ],
+            "properties": {
+              "closed_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "closed"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ShopSubscription": {
+        "type": "object",
+        "required": [
+          "plan",
+          "status",
+          "cancel_at_period_end",
+          "open"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The price of this subscription without VAT; it can differ from today's offer."
+          },
+          "cancel_at_period_end": {
+            "type": "boolean"
+          },
+          "currency": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BillingCurrency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current_period_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it renews, or ends when `cancel_at_period_end`."
+          },
+          "interval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BillingInterval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open": {
+            "type": "boolean",
+            "description": "It still exists at Stripe: changes, cards and cancelling go through the portal, and\ncheckout answers `409 subscription_exists`."
+          },
+          "plan": {
+            "$ref": "#/components/schemas/PaidPlan"
+          },
+          "status": {
+            "type": "string",
+            "description": "Stripe's status (`trialing`, `active`, `past_due`, `unpaid`, `canceled`, ...)."
+          }
+        }
+      },
       "ShopVersion": {
         "type": "object",
         "description": "What the shop shows at one moment.",
@@ -62443,7 +63037,9 @@
         "required": [
           "enabled",
           "shop_domain",
-          "countries"
+          "countries",
+          "trial_days",
+          "plans"
         ],
         "properties": {
           "countries": {
@@ -62456,9 +63052,21 @@
           "enabled": {
             "type": "boolean"
           },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanOffer"
+            },
+            "description": "What it can pay for afterwards, smallest first; empty while nothing is sold here."
+          },
           "shop_domain": {
             "type": "string",
             "description": "A new shop lives at `<slug>.<shop_domain>`."
+          },
+          "trial_days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long a new shop is free."
           }
         }
       },
@@ -64917,7 +65525,7 @@
           "tokens_quota": {
             "type": "integer",
             "format": "int64",
-            "description": "Monthly allowance: the plan default or a superadmin override."
+            "description": "Monthly allowance of the plan; for a shop without one the default or a superadmin override."
           },
           "tokens_used": {
             "type": "integer",

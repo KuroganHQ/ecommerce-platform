@@ -21,6 +21,7 @@ use crate::audit;
 use crate::inventory::StockFilter;
 use crate::invoicing::prague;
 use crate::markets::{invalid, is_locale};
+use crate::plans::{self, Limit};
 use crate::storefront::cards::LOW_STOCK;
 
 pub mod export;
@@ -552,7 +553,7 @@ pub async fn create(
     )
     .execute(&mut **tx)
     .await?;
-    save(tx, id, input).await?;
+    save(tx, id, ProductStatus::Draft, input).await?;
     let product = get(tx, id).await?;
     audit::record(
         tx,
@@ -577,7 +578,8 @@ pub async fn replace(
     input.validate()?;
     // Locks the row: concurrent replaces of one product run one after the other.
     let before = get_locked(tx, id).await?;
-    save(tx, id, input).await?;
+    crate::pricing::intervals::lock(tx).await?;
+    save(tx, id, before.status, input).await?;
     // Category membership decides which sales apply (A18 intervals).
     crate::pricing::refresh_product(tx, id).await?;
     let product = get(tx, id).await?;
@@ -686,9 +688,34 @@ async fn get_locked(tx: &mut TenantTx, id: Uuid) -> Result<Product, Error> {
     get(tx, id).await
 }
 
-async fn save(tx: &mut TenantTx, id: Uuid, p: &ProductInput) -> Result<(), Error> {
+pub async fn hold_back_without_room(
+    tx: &mut TenantTx,
+    before: Option<ProductStatus>,
+    input: &mut ProductInput,
+) -> Result<bool, Error> {
+    let before = before.unwrap_or(ProductStatus::Draft);
+    if !publishes(before, input) || plans::has_room(tx, Limit::Products).await? {
+        return Ok(false);
+    }
+    input.status = before;
+    Ok(true)
+}
+
+fn publishes(before: ProductStatus, input: &ProductInput) -> bool {
+    input.status == ProductStatus::Active && before != ProductStatus::Active
+}
+
+async fn save(
+    tx: &mut TenantTx,
+    id: Uuid,
+    before: ProductStatus,
+    p: &ProductInput,
+) -> Result<(), Error> {
     let tenant_id = tx.tenant_id();
     check_references(tx, p).await?;
+    if publishes(before, p) {
+        plans::ensure_room(tx, Limit::Products).await?;
+    }
 
     let gpsr = serde_json::to_value(&p.gpsr).map_err(internal)?;
     sqlx::query!(
