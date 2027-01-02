@@ -3,13 +3,14 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use super::answer::{id, list, number, picture, text, time, yes};
-use super::{note, plain};
+use super::plain;
 use crate::catalog::products::MAX_VARIANTS;
 use crate::moving::decimal::Decimal;
 use crate::moving::record::{
     At, CategoryRef, Data, Note, Picture, Price, Product, Record, SourceId, Stock, Tracking,
     Variant, Vat, Visibility,
 };
+use crate::moving::tabular::note;
 
 pub(super) struct Row {
     pub id: SourceId,
@@ -20,6 +21,10 @@ pub(super) struct Row {
     pub price: Option<Price>,
     pub stock: Option<Stock>,
     pub picture: Option<Picture>,
+}
+
+fn called(product: &str, row: &Row) -> String {
+    format!("{product}: {}", row.sku.as_deref().unwrap_or(&row.id))
 }
 
 pub(super) struct Choice {
@@ -58,21 +63,20 @@ pub(super) fn variants(
 ) -> Vec<Variant> {
     let mut taken = HashSet::new();
     let mut out: Vec<Variant> = Vec::new();
-    let mut open = Vec::new();
+    let mut open = false;
     for row in rows {
-        let any = row.values.iter().position(Option::is_none);
+        let any = row.values.iter().any(Option::is_none);
         let all = combinations(choices, &row.values).unwrap_or_default();
         let fresh: Vec<Vec<String>> = all
             .into_iter()
             .filter(|values| !taken.contains(values))
             .collect();
-        if fresh.is_empty() || out.len() + fresh.len() > MAX_VARIANTS {
-            let code = if fresh.is_empty() {
-                "variant_never_offered"
-            } else {
-                "too_many_variants"
-            };
-            notes.push(note(code, row.sku.as_deref().or(Some(&row.id)), at));
+        if fresh.is_empty() {
+            notes.push(note("variant_never_offered", called(at, &row)));
+            continue;
+        }
+        if out.len() + fresh.len() > MAX_VARIANTS {
+            notes.push(note("too_many_variants", at));
             continue;
         }
         let image = row.picture.map(|p| {
@@ -89,16 +93,17 @@ pub(super) fn variants(
             },
             _ => s,
         });
-        open.extend(any.map(|n| choices[n].name.clone()));
+        open |= any;
         for values in fresh {
             taken.insert(values.clone());
             out.push(Variant {
-                id: match any {
-                    Some(_) => format!("{}:{}", row.id, values.join("/")),
-                    None => row.id.clone(),
+                id: if any {
+                    format!("{}:{}", row.id, values.join("/"))
+                } else {
+                    row.id.clone()
                 },
-                sku: row.sku.clone().filter(|_| any.is_none()),
-                ean: row.ean.clone().filter(|_| any.is_none()),
+                sku: row.sku.clone().filter(|_| !any),
+                ean: row.ean.clone().filter(|_| !any),
                 values,
                 grams: row.grams,
                 prices: row.price.clone().into_iter().collect(),
@@ -107,21 +112,14 @@ pub(super) fn variants(
             });
         }
     }
-    if let Some(option) = open.first() {
-        notes.push(note("any_value", Some(option), at));
+    if open {
+        notes.push(note("any_value", at));
     }
     if let [only] = out.as_mut_slice()
         && let Some(stock) = &mut only.stock
         && let Tracking::Shared(n) = stock.tracking
     {
         stock.tracking = Tracking::Tracked(n);
-    }
-    let shared = |v: &Variant| {
-        let tracking = v.stock.as_ref().map(|s| s.tracking);
-        matches!(tracking, Some(Tracking::Shared(_)))
-    };
-    if out.iter().any(shared) {
-        notes.push(note("shared_stock", None, at));
     }
     out
 }
@@ -177,10 +175,10 @@ pub(super) struct Basis<'a> {
 
 pub(super) fn record(v: &Value, variations: &[Value], basis: &Basis<'_>) -> Result<Record, Note> {
     let name = plain(&text(v, "name").unwrap_or_default());
-    let source = id(v, "id").ok_or_else(|| note("no_id", None, &name))?;
+    let source = id(v, "id").ok_or_else(|| note("row_incomplete", name.as_str()))?;
     let kind = text(v, "type").unwrap_or_default();
     if kind != "simple" && kind != "variable" {
-        return Err(note("unsupported_type", Some(&kind), &name));
+        return Err(note("product_kind_unknown", name));
     }
     let status = text(v, "status");
     let published = status.as_deref() == Some("publish");
@@ -193,7 +191,7 @@ pub(super) fn record(v: &Value, variations: &[Value], basis: &Basis<'_>) -> Resu
     };
     let mut notes = Vec::new();
     if yes(v, "downloadable") {
-        notes.push(note("downloadable", None, &name));
+        notes.push(note("downloadable", name.as_str()));
     }
     let of_variants = |a: &&Value| kind == "variable" && yes(a, "variation");
     let mut attributes: Vec<&Value> = list(v, "attributes").iter().collect();
@@ -236,7 +234,8 @@ pub(super) fn record(v: &Value, variations: &[Value], basis: &Basis<'_>) -> Resu
             .partition(|a| text(a, "status").is_none_or(|s| s == "publish"));
         for variation in off {
             let which = text(variation, "sku").or_else(|| id(variation, "id"));
-            notes.push(note("disabled_variant", which.as_deref(), &name));
+            let which = which.unwrap_or_default();
+            notes.push(note("variant_hidden", format!("{name}: {which}")));
         }
         on.into_iter()
             .filter_map(|variation| {
@@ -249,7 +248,7 @@ pub(super) fn record(v: &Value, variations: &[Value], basis: &Basis<'_>) -> Resu
             .collect()
     };
     if rows.is_empty() {
-        return Err(note("no_variants", None, &name));
+        return Err(note("nothing_to_sell", name));
     }
     let choices: Vec<Choice> = choices.into_iter().map(|(choice, _)| choice).collect();
     let variants = variants(&choices, rows, &mut pictures, &mut notes, &name);

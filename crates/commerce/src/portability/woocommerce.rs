@@ -6,6 +6,7 @@ use super::shopify::{built_sku, gtin};
 use super::table::{self, FileError};
 use crate::catalog::MAX_HTML;
 use crate::catalog::products::MAX_OPTIONS;
+use crate::moving::tabular::{Column, column, required};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Source {
@@ -135,6 +136,21 @@ const COLUMNS: &[(&[&str], Source)] = &[
     (&["image alt text"], Source::ImageTexts),
 ];
 
+/// [`COLUMNS`] for a file of a move, where a person can match the three that it cannot do without.
+pub(crate) const MOVE_COLUMNS: &[Column] = &{
+    let mut columns = [column("", &[]); COLUMNS.len()];
+    let mut i = 0;
+    while i < COLUMNS.len() {
+        let (names, source) = COLUMNS[i];
+        columns[i] = match source {
+            Source::Type | Source::Name | Source::RegularPrice => required(names[0], names),
+            _ => column(names[0], names),
+        };
+        i += 1;
+    }
+    columns
+};
+
 const ATTRIBUTE_NAMES: [&str; 3] = [
     "attribute # name",
     "název # vlastnosti",
@@ -158,7 +174,11 @@ const GRAMS: [(&str, f64); 4] = [
     ("oz", 28.349_523_125),
 ];
 
-fn source(header: &str) -> Option<Source> {
+fn imported(header: &str) -> Option<Source> {
+    source(header).filter(|s| !s.is_for_moving())
+}
+
+pub(crate) fn source(header: &str) -> Option<Source> {
     let header = header.to_lowercase();
     if let Some((_, source)) = COLUMNS.iter().find(|(names, _)| names.contains(&&*header)) {
         return Some(*source);
@@ -180,7 +200,7 @@ fn source(header: &str) -> Option<Source> {
     }
 }
 
-fn grams_per_unit(header: &str) -> Option<f64> {
+pub(crate) fn grams_per_unit(header: &str) -> Option<f64> {
     let header = header.to_lowercase();
     let unit = WEIGHTS.iter().find_map(|w| header.strip_prefix(w))?;
     grams_in(unit.strip_suffix(')')?)
@@ -190,7 +210,7 @@ pub(crate) fn grams_in(unit: &str) -> Option<f64> {
     GRAMS.iter().find(|(name, _)| *name == unit).map(|g| g.1)
 }
 
-pub(crate) fn is_export(headers: &[String]) -> bool {
+pub(super) fn is_export(headers: &[String]) -> bool {
     [Source::Type, Source::Name, Source::RegularPrice]
         .iter()
         .all(|wanted| headers.iter().any(|h| source(h) == Some(*wanted)))
@@ -213,7 +233,7 @@ fn kind(v: &str) -> Kind {
     }
 }
 
-pub(crate) fn is_in_another_language(bytes: &[u8], headers: &[String]) -> bool {
+pub(super) fn is_in_another_language(bytes: &[u8], headers: &[String]) -> bool {
     let is_id = headers
         .first()
         .is_some_and(|h| h.eq_ignore_ascii_case("id"));
@@ -232,6 +252,18 @@ pub(crate) struct Record {
 }
 
 impl Record {
+    pub(crate) fn new<'a>(line: u64, cells: impl Iterator<Item = (Source, &'a str)>) -> Self {
+        Self {
+            line,
+            too_long: false,
+            cells: cells
+                .map(|(source, v)| (source, unescape(v)))
+                .filter(|(_, v)| !v.is_empty())
+                .map(|(source, v)| (source, v.replace("\r\n", "\n")))
+                .collect(),
+        }
+    }
+
     pub(crate) fn get(&self, source: Source) -> Option<&str> {
         self.cells.get(&source).map(String::as_str)
     }
@@ -645,70 +677,41 @@ fn all_lines(records: &[Record], grams_per_unit: f64) -> (Vec<Line>, Vec<(u64, P
     (out, problems)
 }
 
-pub(crate) struct Rows {
-    pub(crate) records: Vec<Record>,
-    pub(crate) grams_per_unit: Option<f64>,
-    unread: Vec<bool>,
-}
-
-pub(crate) fn rows(
-    reader: csv::Reader<&[u8]>,
-    headers: &[String],
-    takes: impl Fn(Source) -> bool,
-) -> Result<Rows, FileError> {
-    let sources: Vec<Option<Source>> = headers
-        .iter()
-        .map(|h| source(h).filter(|s| takes(*s)))
-        .collect();
-    let mut unread = vec![false; headers.len()];
-    let mut records: Vec<Record> = Vec::new();
-    table::each_row(reader, MAX_HTML, |position, row| {
-        let mut cells = HashMap::new();
-        for (i, raw) in row.iter().enumerate().take(headers.len()) {
-            let v = unescape(raw.trim());
-            match sources[i] {
-                _ if v.is_empty() => {}
-                Some(source) => {
-                    cells.insert(source, v.replace("\r\n", "\n"));
-                }
-                None => unread[i] |= v != "0",
-            }
-        }
-        records.push(Record {
-            line: position.record() + 1,
-            too_long: Line::is_too_long(row, headers.len()),
-            cells,
-        });
-    })?;
-    Ok(Rows {
-        records,
-        grams_per_unit: headers.iter().find_map(|h| grams_per_unit(h)),
-        unread,
-    })
-}
-
 pub(super) fn read(
     reader: csv::Reader<&[u8]>,
     headers: Vec<String>,
     price_markets: &[String],
 ) -> Result<File, FileError> {
-    let Rows {
-        records,
-        grams_per_unit,
-        mut unread,
-    } = rows(reader, &headers, |source| !source.is_for_moving())?;
-    let both = |r: &Record| {
-        r.get(Source::Description).is_some() && r.get(Source::ShortDescription).is_some()
-    };
-    if records.iter().any(both) {
-        let short = |h: &String| source(h) == Some(Source::ShortDescription);
-        unread[headers.iter().position(short).unwrap_or_default()] = true;
-    }
+    let sources: Vec<Option<Source>> = headers.iter().map(|h| imported(h)).collect();
+    let grams_per_unit = headers.iter().find_map(|h| grams_per_unit(h));
+    let mut left_out = vec![false; headers.len()];
+    let mut records: Vec<Record> = Vec::new();
+    table::each_row(reader, MAX_HTML, |position, row| {
+        for (i, raw) in row.iter().enumerate().take(headers.len()) {
+            let unread = sources[i].is_none() && !matches!(unescape(raw.trim()), "" | "0");
+            left_out[i] |= unread;
+        }
+        let cells = sources.iter().zip(row.iter());
+        let read = Record::new(
+            position.record() + 1,
+            cells.filter_map(|(source, v)| Some(((*source)?, v.trim()))),
+        );
+        let cells = &read.cells;
+        if cells.contains_key(&Source::Description) && cells.contains_key(&Source::ShortDescription)
+        {
+            let short = |s: &Option<Source>| *s == Some(Source::ShortDescription);
+            left_out[sources.iter().position(short).unwrap_or_default()] = true;
+        }
+        records.push(Record {
+            too_long: Line::is_too_long(row, headers.len()),
+            ..read
+        });
+    })?;
     let (lines, problems) = all_lines(&records, grams_per_unit.unwrap_or(1.0));
     let ignored = headers
         .iter()
-        .zip(unread)
-        .filter(|(h, unread)| *unread && !h.is_empty())
+        .zip(left_out)
+        .filter(|(h, left_out)| *left_out && !h.is_empty())
         .map(|(h, _)| h.clone())
         .collect();
     Ok(File {

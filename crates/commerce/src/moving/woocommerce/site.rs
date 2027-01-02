@@ -3,25 +3,26 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use chrono::TimeDelta;
+use chrono::{TimeDelta, Utc};
 use platform::http::{Answer, FetchError, KeyedClient, Limits, SafeClient};
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 use serde_json::Value;
 
 use super::answer::{id, text};
-use super::note;
+use crate::moving::html::OldShop;
 use crate::moving::reader::ReadError;
-use crate::moving::record::At;
+use crate::moving::tabular::note;
 
 const LIMITS: Limits = Limits {
     max_bytes: 20 * 1024 * 1024,
-    timeout: Duration::from_secs(45),
+    timeout: Duration::from_secs(30),
 };
 /// The most WordPress gives at once.
 const PAGE: u64 = 100;
 const MAX_ENTITIES: u64 = 1_000_000;
 const MAX_PAGES_AT_ONCE: u64 = 100;
-const SHOP: &str = "shop";
+const MAX_SPELLINGS: usize = 3;
+const BREATH: Duration = Duration::from_secs(2);
 pub(super) const SETTINGS: &str = "settings";
 const MAX_WAIT: TimeDelta = TimeDelta::hours(1);
 
@@ -37,7 +38,6 @@ pub(super) struct Site {
     pub signed_in: bool,
     /// `?rest_route=` instead of `wp-json/`, for a site without permalinks.
     by_query: bool,
-    now: At,
 }
 
 pub(super) struct Window {
@@ -55,26 +55,25 @@ fn basic(user: &str, password: &str) -> HeaderMap {
     headers
 }
 
-fn address(typed: &str) -> String {
-    let typed = typed.trim();
-    let full = match typed.split_once("://") {
-        Some(_) => typed.to_owned(),
-        None => format!("https://{typed}"),
-    };
-    let end = ["/wp-admin", "/wp-login.php", "/wp-json", "?", "#"]
-        .iter()
-        .filter_map(|tail| full.find(tail))
-        .min();
-    full[..end.unwrap_or(full.len())].to_owned()
+/// Plain http is for the hosts a developer's machine allows.
+fn first_base(http: &SafeClient, shop: &OldShop) -> String {
+    let plain = format!("http://{}", shop.address());
+    match http.check_https(&plain) {
+        Ok(_) => plain,
+        Err(_) => format!("https://{}", shop.address()),
+    }
 }
 
-fn unreachable(e: FetchError) -> ReadError {
+fn unreachable(e: FetchError, at: &str) -> ReadError {
     match e {
-        FetchError::NotHttps => ReadError::Invalid(note("https_required", None, "")),
-        FetchError::InvalidUrl | FetchError::OtherOrigin => {
-            ReadError::Invalid(note("invalid_address", None, ""))
+        FetchError::NotHttps => ReadError::Stop(note("https_required", at)),
+        FetchError::TooLarge(_) => ReadError::Invalid(note("answer_unclear", at)),
+        FetchError::Request(_) | FetchError::Status(_) => {
+            ReadError::Stop(note("shop_no_answer", at))
         }
-        e => ReadError::Blocked(e.to_string()),
+        FetchError::InvalidUrl | FetchError::Blocked(_) | FetchError::OtherOrigin => {
+            ReadError::Stop(note("invalid_address", at))
+        }
     }
 }
 
@@ -89,37 +88,49 @@ fn json(body: &[u8]) -> Option<Value> {
 }
 
 impl Site {
+    /// Shops live with `www.` or without it: a redirect to the other spelling is followed by
+    /// asking there anew, one to another shop is not.
     pub(super) async fn open(
         http: &SafeClient,
-        typed: &str,
+        shop: &OldShop,
         key: (&str, &str),
         login: Option<(&str, &str)>,
-        now: At,
     ) -> Result<Self, ReadError> {
-        let address = address(typed);
-        let client = |headers| http.keyed(&address, headers).map_err(unreachable);
-        let mut site = Self {
-            shop: client(basic(key.0.trim(), key.1.trim()))?,
-            content: client(login.map_or_else(HeaderMap::new, |(user, password)| {
-                basic(user.trim(), password.trim())
-            }))?,
-            signed_in: login.is_some(),
-            by_query: false,
-            now,
-        };
-        let probe = "/wc/v3/settings/general";
+        const PROBE: &str = "/wc/v3/settings/general";
         let speaks = |answer: &Answer| {
             json(&answer.body).is_some_and(|v| v.is_array() || v.get("code").is_some())
         };
-        let first = site.answer(Api::Shop, probe, "").await?;
-        if speaks(&first) {
-            return Ok(site);
+        let mut base = first_base(http, shop);
+        for _ in 0..MAX_SPELLINGS {
+            let client = |headers| {
+                let client = http.keyed(&base, headers);
+                client.map_err(|e| unreachable(e, &shop.address()))
+            };
+            let mut site = Self {
+                shop: client(basic(key.0, key.1))?,
+                content: client(login.map_or_else(HeaderMap::new, |(u, p)| basic(u, p)))?,
+                signed_in: login.is_some(),
+                by_query: false,
+            };
+            let first = site.answer(Api::Shop, PROBE, "").await?;
+            if speaks(&first) {
+                return Ok(site);
+            }
+            if let Some(to) = site.leads_to(&first) {
+                let there = OldShop::parse(&to).map_or_else(|| to.clone(), |s| s.address());
+                if there != shop.address() {
+                    return Err(ReadError::Stop(note("moved_address", there)));
+                }
+                base = to;
+                continue;
+            }
+            site.by_query = true;
+            if speaks(&site.answer(Api::Shop, PROBE, "").await?) {
+                return Ok(site);
+            }
+            return Err(site.refusal(Api::Shop, &first, SETTINGS));
         }
-        site.by_query = true;
-        if speaks(&site.answer(Api::Shop, probe, "").await?) {
-            return Ok(site);
-        }
-        Err(site.refusal(&first, SHOP))
+        Err(ReadError::Blocked("redirects without an end".into()))
     }
 
     pub(super) fn address(&self) -> &str {
@@ -136,10 +147,15 @@ impl Site {
             (false, "") => format!("wp-json{route}"),
             (false, _) => format!("wp-json{route}?{query}"),
         };
-        client
-            .get(path.trim_end_matches('&'), LIMITS)
-            .await
-            .map_err(unreachable)
+        let path = path.trim_end_matches('&');
+        let answer = match client.get(path, LIMITS).await {
+            Err(FetchError::Request(_)) => {
+                tokio::time::sleep(BREATH).await;
+                client.get(path, LIMITS).await
+            }
+            first => first,
+        };
+        answer.map_err(|e| unreachable(e, client.base().host_str().unwrap_or_default()))
     }
 
     async fn get(
@@ -153,15 +169,18 @@ impl Site {
         let total = answer.header("x-wp-total").and_then(|t| t.parse().ok());
         match json(&answer.body) {
             Some(v) if answer.status == 200 && v.get("code").is_none() => Ok((v, total)),
-            _ => Err(self.refusal(&answer, what)),
+            _ => Err(self.refusal(api, &answer, what)),
         }
     }
 
-    fn refusal(&self, answer: &Answer, what: &str) -> ReadError {
-        let json = json(&answer.body);
-        let code = json.as_ref().and_then(|v| text(v, "code"));
+    /// Without the shop's API nothing can be read; without the content's only pages are missing.
+    fn refusal(&self, api: Api, answer: &Answer, what: &str) -> ReadError {
+        let code = json(&answer.body).and_then(|v| text(&v, "code"));
         let code = code.as_deref().unwrap_or_default();
-        let is_login = code.starts_with("woocommerce_rest_")
+        let missing_right = ["cannot", "forbidden", "permission"]
+            .iter()
+            .any(|word| code.contains(word));
+        let refused_login = code.starts_with("woocommerce_rest_")
             || matches!(
                 code,
                 "incorrect_password"
@@ -169,43 +188,53 @@ impl Site {
                     | "invalid_email"
                     | "invalid_application_credentials"
             );
-        let is_right = ["cannot", "forbidden", "permission"]
-            .iter()
-            .any(|word| code.contains(word));
+        let wait = answer.header("retry-after").is_some();
+        let content = api == Api::Content;
         match answer.status {
-            300..=399 => self.moved(answer),
-            401 if is_login => ReadError::Credentials,
-            401 | 403 if is_right => ReadError::Scope(what.to_owned()),
-            404 => {
-                let missing = match code {
-                    "" | "rest_no_route" if matches!(what, SHOP | SETTINGS) => "not_woocommerce",
-                    "" | "rest_no_route" => "not_offered",
-                    _ => "not_found",
-                };
-                ReadError::Invalid(note(missing, None, what))
+            429 | 503 if answer.status == 429 || wait => {
+                let now = Utc::now();
+                let until = answer.retry_at(now);
+                let until = until.unwrap_or(now + TimeDelta::minutes(1));
+                ReadError::RetryAt(until.min(now + MAX_WAIT))
             }
-            429 | 503 if answer.status == 429 || answer.header("retry-after").is_some() => {
-                let wait = answer
-                    .retry_at(self.now)
-                    .unwrap_or(self.now + TimeDelta::minutes(1));
-                ReadError::RetryAt(wait.min(self.now + MAX_WAIT))
+            401 if refused_login && !content => ReadError::Credentials,
+            401 if refused_login && self.signed_in => {
+                ReadError::Invalid(note("login_refused", what))
             }
+            401 | 403 if missing_right && !content && what == SETTINGS => {
+                ReadError::Stop(note("key_of_wrong_user", what))
+            }
+            401 | 403 if missing_right && !content => {
+                ReadError::Invalid(note("user_without_right", what))
+            }
+            401 | 403 if missing_right && self.signed_in => {
+                ReadError::Invalid(note("login_without_right", what))
+            }
+            404 if !content && what == SETTINGS => {
+                ReadError::Stop(note("not_woocommerce", self.address()))
+            }
+            404 if !code.is_empty() && code != "rest_no_route" => {
+                ReadError::Invalid(note("gone_there", what))
+            }
+            _ if content => ReadError::Invalid(note("content_blocked", what)),
+            404 => ReadError::Invalid(note("answer_unclear", what)),
             200 => ReadError::Blocked("a web page came instead of data".into()),
             status => ReadError::Blocked(format!("answer {status}")),
         }
     }
 
-    fn moved(&self, answer: &Answer) -> ReadError {
-        let target = answer
-            .header("location")
-            .and_then(|to| self.shop.base().join(to).ok())
-            .map(|to| address(to.as_str()));
-        match target {
-            Some(to) if to.trim_end_matches('/') != self.address().trim_end_matches('/') => {
-                ReadError::Invalid(note("moved_address", None, &to))
-            }
-            _ => ReadError::Blocked(format!("answer {}", answer.status)),
+    fn leads_to(&self, answer: &Answer) -> Option<String> {
+        if !(300..400).contains(&answer.status) {
+            return None;
         }
+        let to = self.shop.base().join(answer.header("location")?).ok()?;
+        let to = to.as_str();
+        let end = ["/wp-json", "/wp-login.php", "?", "#"]
+            .iter()
+            .filter_map(|tail| to.find(tail))
+            .min();
+        let to = to[..end.unwrap_or(to.len())].trim_end_matches('/');
+        (to != self.address().trim_end_matches('/')).then(|| to.to_owned())
     }
 
     pub(super) async fn rows(
@@ -217,7 +246,7 @@ impl Site {
     ) -> Result<(Vec<Value>, Option<u64>), ReadError> {
         match self.get(api, route, query, what).await? {
             (Value::Array(items), total) => Ok((items, total)),
-            _ => Err(ReadError::Invalid(note("unexpected_answer", None, what))),
+            _ => Err(ReadError::Invalid(note("answer_unclear", what))),
         }
     }
 
@@ -260,7 +289,7 @@ impl Site {
                 }
             }
         }
-        Err(ReadError::Invalid(note("list_keeps_changing", None, what)))
+        Err(ReadError::Invalid(note("shop_keeps_changing", what)))
     }
 
     /// The next `size` entities by id. Each window starts on the last entity of the one before:
@@ -278,7 +307,7 @@ impl Site {
             .and_then(|(offset, last)| Some((offset.parse().ok()?, last.parse().ok()?)))
             .unwrap_or((0u64, 0u64));
         if offset > MAX_ENTITIES {
-            return Err(ReadError::Invalid(note("too_many", None, what)));
+            return Err(ReadError::Invalid(note("answer_unclear", what)));
         }
         let start = offset.saturating_sub(1);
         let mut from = start;
@@ -319,24 +348,6 @@ impl Site {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_address_is_taken_from_what_people_copy() {
-        for (typed, address_of_it) in [
-            ("obchod.example", "https://obchod.example"),
-            (" https://obchod.example/ ", "https://obchod.example/"),
-            (
-                "https://obchod.example/wp-admin/admin.php?page=wc-settings",
-                "https://obchod.example",
-            ),
-            (
-                "https://firma.example/obchod/wp-json/",
-                "https://firma.example/obchod",
-            ),
-        ] {
-            assert_eq!(address(typed), address_of_it);
-        }
-    }
 
     #[test]
     fn json_may_follow_a_byte_order_mark_but_not_a_web_page() {

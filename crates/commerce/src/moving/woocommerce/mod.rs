@@ -1,5 +1,5 @@
-//! A WooCommerce shop, read with a read-only key ([`Shop`]) or from the two files its admin
-//! exports ([`Export`]): the product CSV and the WordPress export file.
+//! A WooCommerce shop, read with a read-only key ([`Connection`]) or from the two files its admin
+//! exports ([`Files`]): the product CSV and the WordPress export file.
 
 mod answer;
 mod content;
@@ -10,28 +10,14 @@ mod shop;
 mod site;
 mod wxr;
 
-pub use export::{About, Export};
-pub use shop::{Access, Shop};
+pub use export::{FILES, Files};
+pub use shop::{Connection, KEYS, OPTIONAL_KEYS};
 
-use super::record::{Note, Text};
-
-fn note(code: &str, field: Option<&str>, at: &str) -> Note {
-    Note {
-        code: code.into(),
-        field: field.map(str::to_owned),
-        at: at.into(),
-    }
-}
+use super::html::words;
+use super::record::Text;
 
 fn plain(html: &str) -> String {
-    let text = ammonia::Builder::empty().clean(html).to_string();
-    let text = text
-        .replace("&nbsp;", " ")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&amp;", "&");
-    text.trim().to_owned()
+    words(html).replace('\n', " ").trim().to_owned()
 }
 
 fn filled(s: &str) -> Option<String> {

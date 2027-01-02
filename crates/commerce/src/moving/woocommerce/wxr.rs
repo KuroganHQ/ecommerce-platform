@@ -9,9 +9,10 @@ use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesStart, Event};
 
 use super::content::{self, Article, Entry};
-use super::{filled, note};
+use super::filled;
 use crate::moving::reader::ReadError;
 use crate::moving::record::{At, Note, PageKind, Picture, Place, Record, SourceId};
+use crate::moving::tabular::note;
 use crate::portability::woocommerce::paragraphs;
 
 const MAX_DEPTH: usize = 32;
@@ -56,17 +57,13 @@ pub(super) struct Content {
     pub products: HashMap<SourceId, Published>,
 }
 
-fn broken(position: u64, why: &str) -> ReadError {
-    ReadError::Invalid(note(
-        "unreadable_file",
-        Some(why),
-        &format!("byte {position}"),
-    ))
+fn unreadable(position: u64) -> ReadError {
+    ReadError::Invalid(note("file_unreadable", format!("byte {position}")))
 }
 
 /// WordPress that runs out of time still hands over the file, without its end.
 fn cut_off() -> ReadError {
-    ReadError::Invalid(note("file_cut_off", None, ""))
+    ReadError::Invalid(note("file_is_cut", ""))
 }
 
 fn menu_of(e: &BytesStart<'_>) -> Option<String> {
@@ -88,12 +85,12 @@ fn items(bytes: &[u8], mut f: impl FnMut(&str, Item)) -> Result<(), ReadError> {
         let at = reader.buffer_position();
         let event = reader.read_event().map_err(|e| match e {
             quick_xml::Error::Syntax(_) => cut_off(),
-            e => broken(at, &e.to_string()),
+            _ => unreadable(at),
         })?;
         match event {
             Event::Start(e) => {
                 if path.len() == MAX_DEPTH {
-                    return Err(broken(at, "nested too deeply"));
+                    return Err(unreadable(at));
                 }
                 let name = String::from_utf8_lossy(e.name().as_ref()).into_owned();
                 if path.len() == 2 {
@@ -125,8 +122,8 @@ fn items(bytes: &[u8], mut f: impl FnMut(&str, Item)) -> Result<(), ReadError> {
                     _ => {}
                 }
             }
-            Event::Text(t) => words.push_str(&t.decode().map_err(|e| broken(at, &e.to_string()))?),
-            Event::CData(t) => words.push_str(&t.decode().map_err(|e| broken(at, &e.to_string()))?),
+            Event::Text(t) => words.push_str(&t.decode().map_err(|_| unreadable(at))?),
+            Event::CData(t) => words.push_str(&t.decode().map_err(|_| unreadable(at))?),
             Event::GeneralRef(r) => {
                 if let Ok(Some(c)) = r.resolve_char_ref() {
                     words.push(c);
@@ -200,7 +197,7 @@ pub(super) fn read(bytes: &[u8], locale: &str) -> Result<Content, ReadError> {
         _ => {}
     })?;
     if !is_wordpress {
-        return Err(ReadError::Invalid(note("not_wordpress_export", None, "")));
+        return Err(ReadError::Invalid(note("file_not_wordpress", "")));
     }
     for item in &articles {
         let Some(id) = item.id() else { continue };
@@ -253,7 +250,7 @@ pub(super) fn read(bytes: &[u8], locale: &str) -> Result<Content, ReadError> {
             let entries = of_menu.filter_map(entry).collect();
             let mut menu = content::menu(id.to_owned(), place, entries, (&home, &[], locale));
             menu.notes
-                .extend(guessed.then(|| note("menu_place_guessed", None, slug)));
+                .extend(guessed.then(|| note("menu_place_guessed", slug)));
             Ok(menu)
         })
         .collect();

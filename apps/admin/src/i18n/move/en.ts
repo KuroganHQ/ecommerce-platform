@@ -1,7 +1,7 @@
 export const move = {
   title: "Move your shop here",
   lead: "We bring over your products, customers, orders and old addresses. You see what will happen before anything changes here.",
-  steps: { shop: "Your shop", files: "Files", check: "Check", move: "Move" },
+  steps: { shop: "Your shop", files: "Files", key: "Key", check: "Check", move: "Move" },
   step: "Step {{n}} of 4: {{name}}",
   from: "Moving from {{address}}",
   platform: "Where is your shop now?",
@@ -10,7 +10,7 @@ export const move = {
   address: "Address of your shop",
   addressHint: "As your customers type it. Your old links will lead to the new pages.",
   market: "Market",
-  marketHint: "Its language and currency apply where the files name none.",
+  marketHint: "Its language and currency apply where the old shop names none.",
   way: {
     title: "How shall we read it?",
     connection: "Connect it with a key",
@@ -20,6 +20,7 @@ export const move = {
   keysText: "We keep it encrypted, use it for this move only and delete it at its end.",
   keysStored: "We have the key",
   keysSave: "Save the key",
+  keysOptional: "Drafts and the menu too (optional)",
   begin: "Continue",
   cancel: "End the move",
   cancelTitle: "End this move?",
@@ -54,6 +55,7 @@ export const move = {
   readyTitle: "We have read your old shop",
   readyLead: "Nothing has changed in your shop yet. Look through it, then move.",
   write: "Move it into my shop",
+  changeKey: "Change the key",
   changeFiles: "Change the files",
   writing: "We are moving your shop",
   writtenOf: "{{done}} of {{total}}",
@@ -65,6 +67,8 @@ export const move = {
   again: "Bring what is new",
   againHint:
     "Orders and customers keep coming in the old shop. Before you switch, give us fresh files once more: we add what is new and leave your work here alone.",
+  againKeyHint:
+    "Orders and customers keep arriving in the old shop. Before you switch over, give us the key once more: we add what is new and leave your work here alone.",
   another: "Move another shop",
   have: "What you will have",
   came: "What came over",
@@ -111,7 +115,7 @@ export const move = {
   },
   home: {
     title: "Your shop is moving",
-    collecting: "You started moving {{address}}. Give us the files and we go on.",
+    collecting: "You started moving {{address}}. Go on where you stopped.",
     reading: "We are reading {{address}}.",
     ready: "We have read {{address}}. Look at what will be moved.",
     writing: "We are moving {{address}} here.",
@@ -120,7 +124,7 @@ export const move = {
     look: "See how far it is",
   },
   nav: "Move a whole shop",
-  navHint: "Products, customers, orders and old addresses from Shoptet",
+  navHint: "Products, customers, orders and old addresses from your old shop",
   part: {
     categories: "Categories",
     products: "Products",
@@ -151,6 +155,9 @@ export const move = {
     image: "Picture",
     id: "Category ID",
     title: "Category name",
+    type: "Product type",
+    sku: "Product code",
+    categories: "Categories",
     fromUrl: "Old address",
     toUrl: "Where it leads",
   },
@@ -182,6 +189,25 @@ export const move = {
     invalid_link: "The link has to start with https:// and lead to the old shop.",
     no_price_fits:
       "No price is in a currency your shop sells in. Add a market with that currency first.",
+    key_of_wrong_user:
+      "The key belongs to a user who may not see the settings of the old shop. Create it for an administrator or a shop manager.",
+    user_without_right:
+      "The key belongs to a user who may not see this. Create it for an administrator or a shop manager.",
+    login_refused:
+      "WordPress refused the user name or the application password. Check both and read the shop again.",
+    login_without_right: "This WordPress user may not see it. Use one with the Administrator role.",
+    content_blocked:
+      "The old shop does not give out its pages this way. Finish this move, then start another one from the same address and upload the WordPress export file.",
+    answer_unclear: "The old shop answered with something we do not understand.",
+    shop_keeps_changing: "The old shop kept changing while we read. Read it again in a while.",
+    moved_address:
+      "The old shop now lives at {{at}}. End this move and start it from that address.",
+    not_woocommerce:
+      "We found no WooCommerce at {{at}}. Check the address. If it is right, its API may be turned off: then upload the files instead.",
+    https_required:
+      "The old shop has no secure address (https). We do not send your key there, because others could read it. Upload the files instead.",
+    shop_no_answer: "{{at}} did not answer in time. Check the address and go on in a while.",
+    file_not_wordpress: "This is not a WordPress export file. Create it in Tools → Export.",
     secrets_not_configured: "Links cannot be stored here yet. Upload the file instead.",
   },
   note: {
@@ -258,6 +284,30 @@ export const move = {
     category_parent_missing: "Categories whose parent is missing. They moved to the top.",
     address_incomplete: "Customers with an incomplete address. The address is left out.",
     consent_refused: "People who said no to the newsletter. They stay unsubscribed.",
+    product_address_unknown:
+      "Products whose old address is not in the file. Add the WordPress export file, so old links keep working.",
+    coupon_condition:
+      "Discount codes with a condition we cannot copy exactly. Create them again here.",
+    downloadable:
+      "Products with a file to download. The file does not move, upload it again or send it yourself.",
+    shortcode:
+      "Pages with parts of a plugin, such as a form or a gallery. Text in square brackets is left where they were.",
+    menu_place_guessed:
+      "The file does not say where this menu was shown. We made it the main one. Check it.",
+    product_kind_unknown:
+      "Bundles, subscriptions, products sold elsewhere and other kinds that cannot be sold here.",
+    variant_never_offered:
+      "Variants that another variant already covered, so nobody could choose them.",
+    category_address_unknown:
+      "Categories whose old address the old shop did not give. Their old links will not lead here.",
+    coupon_over: "Discount codes that are over, used up or switched off.",
+    page_of_the_shop: "Cart, checkout, account and the product list. This shop has its own.",
+    home_page_there: "The home page. This shop has its own, edit it in the theme editor.",
+    page_locked: "Pages behind a password.",
+    menu_not_there: "We found no menu that WordPress gives out. Put yours together here.",
+    any_value:
+      "Products with a variant for any value, such as any size. We made one variant for each.",
+    page_as_draft: "Private pages and pages behind a password arrive as drafts.",
     other: "Something we could not take over as it was.",
   },
   shoptet: {
@@ -317,5 +367,38 @@ export const move = {
       s2: "Choose CSV Export.",
       s3: "Download the file.",
     },
+  },
+  woocommerce: {
+    key: {
+      s1: "In WordPress open WooCommerce → Settings → Advanced → REST API and choose Add key.",
+      s2: "As the user choose an administrator.",
+      s3: "Set the permissions to Read. We never need more.",
+      s4: "Choose Generate API key and copy both values here. WooCommerce shows them only once.",
+      key: "Consumer key",
+      secret: "Consumer secret",
+      optional:
+        "In WordPress open Users → Profile and add an application password at the bottom. It is not the password you sign in with.",
+      user: "WordPress user name",
+      userHint: "The name you sign in to WordPress with.",
+      password: "Application password",
+      passwordHint: "Without it you get the published pages and no menu.",
+    },
+    products: {
+      title: "Products",
+      text: "With variants, prices, stock, pictures and texts.",
+      s1: "In WordPress open Products → All Products → Export.",
+      s2: "Leave all columns, types and categories as they are.",
+      s3: "Choose Generate CSV.",
+    },
+    content: {
+      title: "Pages, articles and the menu",
+      text: "It also holds the old addresses of products, so links keep working.",
+      s1: "In WordPress open Tools → Export.",
+      s2: "Choose All content.",
+      s3: "Choose Download Export File.",
+    },
+    withoutVat: "The prices in the file are without VAT",
+    withoutVatHint:
+      "In WooCommerce it stands in Settings → Tax → Prices entered with tax. We then add VAT to them.",
   },
 };

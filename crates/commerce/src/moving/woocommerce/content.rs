@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, HashMap};
 
-use super::{filled, note, text};
+use super::{filled, text};
 use crate::moving::record::{
     At, Data, Menu, MenuItem, Note, Page, PageKind, Picture, Place, Record, SourceId, Target,
 };
+use crate::moving::tabular::note;
 
 const MENU_DEPTH: usize = 8;
 
@@ -53,26 +54,24 @@ impl Article {
             })
         };
         if own.contains(&self.id) || html.as_ref().is_some_and(of_the_shop) {
-            return Err(note("page_of_the_shop", None, &name));
+            return Err(note("page_of_the_shop", name));
         }
         if self
             .link
             .as_deref()
             .is_some_and(|link| is_same_address(link, home))
         {
-            return Err(note("home_page", None, &name));
+            return Err(note("home_page_there", name));
         }
         if self.has_password && html.is_none() {
-            return Err(note("page_with_password", None, &name));
+            return Err(note("page_locked", name));
         }
         let mut notes = Vec::new();
-        if self.has_password {
-            notes.push(note("page_with_password", None, &name));
-        } else if self.status == "private" {
-            notes.push(note("private_page", None, &name));
+        if self.has_password || self.status == "private" {
+            notes.push(note("page_as_draft", name.as_str()));
         }
         if html.as_deref().is_some_and(has_shortcode) {
-            notes.push(note("shortcode", None, &name));
+            notes.push(note("shortcode", name));
         }
         words.html = html;
         words.brief = self.excerpt.as_deref().and_then(filled);

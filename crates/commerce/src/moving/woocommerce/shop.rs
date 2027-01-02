@@ -1,4 +1,5 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use platform::http::SafeClient;
 use serde_json::Value;
@@ -7,12 +8,15 @@ use super::answer::{id, list, number, picture, rendered, text};
 use super::content::{self, Article, Entry};
 use super::product::{self, Basis};
 use super::site::{Api, SETTINGS, Site, Window};
-use super::{note, plain, sales};
+use super::{plain, sales};
 use crate::moving::decimal::Decimal;
+use crate::moving::html::OldShop;
 use crate::moving::reader::{Batch, Cursor, Part, ReadError, Reader};
 use crate::moving::record::{
     At, Category, Data, Note, PageKind, Picture, Place, Record, SourceId, Vat, Visibility,
 };
+use crate::moving::source::Defaults;
+use crate::moving::tabular::note;
 use crate::portability::woocommerce::grams_in;
 
 const MAX_RECORDS: usize = 500;
@@ -27,20 +31,70 @@ const ORDER: &str = "_fields=id,number,status,currency,date_created_gmt,discount
     shipping,payment_method_title,line_items,shipping_lines,fee_lines,refunds";
 const REVIEW: &str = "_fields=id,date_created_gmt,product_id,reviewer,review,rating";
 
-/// What a merchant gives us to read their shop.
-pub struct Access<'a> {
-    pub address: &'a str,
-    /// Consumer key and consumer secret, with the right to read.
-    pub key: (&'a str, &'a str),
-    /// User name and application password of WordPress: drafts, private pages and menus.
-    pub login: Option<(&'a str, &'a str)>,
-    /// The language of the old shop's words; its API does not say it.
-    pub locale: &'a str,
-    pub now: At,
+pub const KEYS: &[&str] = &["consumer_key", "consumer_secret"];
+/// A login of WordPress with an application password: drafts, private pages and menus.
+pub const OPTIONAL_KEYS: &[&str] = &[USER, PASSWORD];
+const USER: &str = "wordpress_user";
+const PASSWORD: &str = "wordpress_password";
+/// One job connects once and reads on until it has this much or this long passed.
+const ENOUGH: usize = 300;
+const TURN: Duration = Duration::from_secs(8);
+
+pub struct Connection {
+    pub fetch: SafeClient,
+    pub shop: OldShop,
+    pub access: BTreeMap<String, String>,
+    pub defaults: Defaults,
 }
 
-/// The shop over its REST API.
-pub struct Shop {
+impl Connection {
+    fn login(&self) -> Option<(&str, &str)> {
+        let given = |name: &str| self.access.get(name).map(String::as_str);
+        Some((given(USER)?, given(PASSWORD)?))
+    }
+}
+
+impl Reader for Connection {
+    fn parts(&self) -> Vec<Part> {
+        let menus = self.login().map(|_| Part::Menus);
+        [
+            Part::Categories,
+            Part::Products,
+            Part::Customers,
+            Part::Orders,
+            Part::Pages,
+        ]
+        .into_iter()
+        .chain(menus)
+        .chain([Part::Coupons, Part::Reviews])
+        .collect()
+    }
+
+    async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
+        let started = Instant::now();
+        let shop = Shop::connect(self).await?;
+        let mut all = shop.read(cursor).await?;
+        while let Some(after) = all.next.clone()
+            && all.records.len() + all.skipped.len() < ENOUGH
+            && started.elapsed() < TURN
+        {
+            let on = Cursor {
+                part: cursor.part,
+                after: Some(after),
+            };
+            let Ok(more) = shop.read(&on).await else {
+                break;
+            };
+            all.records.extend(more.records);
+            all.skipped.extend(more.skipped);
+            all.total = more.total.or(all.total);
+            all.next = more.next;
+        }
+        Ok(all)
+    }
+}
+
+struct Shop {
     site: Site,
     locale: String,
     now: At,
@@ -87,9 +141,8 @@ impl Settings {
             (&advanced, "woocommerce_myaccount_page_id"),
         ];
         Ok(Self {
-            currency: value(&general, "woocommerce_currency").ok_or_else(|| {
-                ReadError::Invalid(note("unexpected_answer", Some("currency"), SETTINGS))
-            })?,
+            currency: value(&general, "woocommerce_currency")
+                .ok_or_else(|| ReadError::Invalid(note("answer_unclear", SETTINGS)))?,
             taxed,
             with_vat: value(&tax, "woocommerce_prices_include_tax").as_deref() == Some("yes"),
             country: country.split(':').next().unwrap_or_default().to_owned(),
@@ -134,27 +187,16 @@ impl Settings {
 }
 
 impl Shop {
-    /// Finds the API and reads the settings, so a wrong key shows itself here.
-    pub async fn connect(http: &SafeClient, access: &Access<'_>) -> Result<Self, ReadError> {
-        let Access {
-            address,
-            key,
-            login,
-            locale,
-            now,
-        } = *access;
-        let site = Site::open(http, address, key, login, now).await?;
+    async fn connect(c: &Connection) -> Result<Self, ReadError> {
+        let key = |name: &str| c.access.get(name).map_or("", String::as_str);
+        let key = (key(KEYS[0]), key(KEYS[1]));
+        let site = Site::open(&c.fetch, &c.shop, key, c.login()).await?;
         Ok(Self {
             settings: Settings::read(&site).await?,
             site,
-            locale: locale.to_owned(),
-            now,
+            locale: c.defaults.locale.clone(),
+            now: c.defaults.now,
         })
-    }
-
-    /// The currency of every price, order and coupon without a currency of its own.
-    pub fn currency(&self) -> &str {
-        &self.settings.currency
     }
 
     async fn categories(&self, after: Option<&str>) -> Result<Batch, ReadError> {
@@ -201,7 +243,7 @@ impl Shop {
         let name = words.title.as_deref().unwrap_or_default();
         let unknown = address
             .is_none()
-            .then(|| note("no_old_address", None, name));
+            .then(|| note("category_address_unknown", name));
         Some(Record {
             notes: unknown.into_iter().collect(),
             old_urls: address.into_iter().collect(),
@@ -248,9 +290,9 @@ impl Shop {
                         .every(Api::Shop, &route, VARIATION, "products")
                         .await;
                     match found {
-                        Err(ReadError::Invalid(why)) if why.code == "not_found" => {
+                        Err(ReadError::Invalid(why)) if why.code == "gone_there" => {
                             let name = plain(&text(v, "name").unwrap_or_default());
-                            read.push(Err(note("deleted_meanwhile", None, &name)));
+                            read.push(Err(note("gone_there", name)));
                             continue;
                         }
                         found => found?,
@@ -308,7 +350,7 @@ impl Shop {
         let images = self.images(&window.items).await?;
         let read = window.items.iter().map(|v| {
             let article = Article {
-                id: id(v, "id").ok_or_else(|| note("no_id", None, kind))?,
+                id: id(v, "id").ok_or_else(|| note("row_incomplete", kind))?,
                 kind: match kind {
                     "pages" => PageKind::Page,
                     _ => PageKind::BlogPost,
@@ -407,7 +449,7 @@ impl Shop {
             read.push(Ok(content::menu(menu, place, entries, about)));
         }
         if read.is_empty() {
-            read.push(Err(note("no_menu", None, "")));
+            read.push(Err(note("menu_not_there", "")));
         }
         Ok(batch(
             read,
@@ -456,22 +498,7 @@ fn parents_first(all: &[Value]) -> Vec<(&Value, Option<SourceId>)> {
     out
 }
 
-impl Reader for Shop {
-    fn parts(&self) -> Vec<Part> {
-        let menus = self.site.signed_in.then_some(Part::Menus);
-        [
-            Part::Categories,
-            Part::Products,
-            Part::Customers,
-            Part::Orders,
-            Part::Pages,
-        ]
-        .into_iter()
-        .chain(menus)
-        .chain([Part::Coupons, Part::Reviews])
-        .collect()
-    }
-
+impl Shop {
     async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
         let after = cursor.after.as_deref();
         match cursor.part {

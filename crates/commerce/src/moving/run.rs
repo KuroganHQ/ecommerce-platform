@@ -614,7 +614,8 @@ pub async fn set_access(
         } else if files_way {
             source::files(platform).iter().any(|k| k.name == name)
         } else {
-            source::keys(platform).contains(&name.as_str())
+            let keys = [source::keys(platform), source::optional_keys(platform)];
+            keys.iter().any(|k| k.contains(&name.as_str()))
         };
         let value = value.trim();
         if !known || value.len() > 2000 {

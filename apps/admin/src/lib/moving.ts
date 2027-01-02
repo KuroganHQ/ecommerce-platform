@@ -25,6 +25,8 @@ export interface KeyEntry {
   name: string;
   label: TextKey;
   secret: boolean;
+  hint?: TextKey;
+  optional?: boolean;
 }
 
 export interface PlatformEntry {
@@ -34,6 +36,10 @@ export interface PlatformEntry {
   files: FileEntry[];
   keys: KeyEntry[];
   keySteps: TextKey[];
+  /** Where to get the optional keys. */
+  optionalStep?: TextKey;
+  /** Questions about the files that only the merchant can answer. */
+  answers?: { name: string; label: TextKey; hint: TextKey }[];
 }
 
 const shoptet = (
@@ -84,12 +90,85 @@ export const PLATFORMS: readonly PlatformEntry[] = [
       shoptet("redirects"),
     ],
   },
+  {
+    id: "woocommerce",
+    name: "WooCommerce",
+    ways: ["connection", "files"],
+    keySteps: [
+      "move.woocommerce.key.s1",
+      "move.woocommerce.key.s2",
+      "move.woocommerce.key.s3",
+      "move.woocommerce.key.s4",
+    ],
+    optionalStep: "move.woocommerce.key.optional",
+    keys: [
+      { name: "consumer_key", label: "move.woocommerce.key.key", secret: false },
+      { name: "consumer_secret", label: "move.woocommerce.key.secret", secret: true },
+      {
+        name: "wordpress_user",
+        label: "move.woocommerce.key.user",
+        secret: false,
+        hint: "move.woocommerce.key.userHint",
+        optional: true,
+      },
+      {
+        name: "wordpress_password",
+        label: "move.woocommerce.key.password",
+        secret: true,
+        hint: "move.woocommerce.key.passwordHint",
+        optional: true,
+      },
+    ],
+    files: [
+      {
+        kind: "products",
+        title: "move.woocommerce.products.title",
+        text: "move.woocommerce.products.text",
+        steps: [
+          "move.woocommerce.products.s1",
+          "move.woocommerce.products.s2",
+          "move.woocommerce.products.s3",
+        ],
+        accept: ".csv",
+        link: false,
+        ask: ["sku", "stock", "categories", "images"],
+        first: true,
+      },
+      {
+        kind: "content",
+        title: "move.woocommerce.content.title",
+        text: "move.woocommerce.content.text",
+        steps: [
+          "move.woocommerce.content.s1",
+          "move.woocommerce.content.s2",
+          "move.woocommerce.content.s3",
+        ],
+        accept: ".xml",
+        link: false,
+        ask: [],
+      },
+    ],
+    answers: [
+      {
+        name: "prices_without_vat",
+        label: "move.woocommerce.withoutVat",
+        hint: "move.woocommerce.withoutVatHint",
+      },
+    ],
+  },
 ];
+
+export const hasKeys = (p: PlatformEntry, m: Pick<Move, "access">): boolean =>
+  p.keys.every((k) => k.optional || m.access.includes(k.name));
 
 export const platformOf = (id: string | undefined): PlatformEntry | undefined =>
   PLATFORMS.find((p) => p.id === id);
 
 export function fieldKey(kind: string, field: string): TextKey {
+  if (field === "regular price") return "move.field.price";
+  if (field === "type") return "move.field.type";
+  if (field === "categories") return "move.field.categories";
+  if (field === "images") return "move.field.image";
   if (field === "code" && kind === "products") return "move.field.product_code";
   if (field === "code" && kind === "coupons") return "move.field.coupon_code";
   return `move.field.${field}` as TextKey;
@@ -120,6 +199,11 @@ export const NOTES = {
   coupon_rule_unknown: "hand",
   options_unclear: "hand",
   sale_later: "hand",
+  product_address_unknown: "hand",
+  coupon_condition: "hand",
+  downloadable: "hand",
+  shortcode: "hand",
+  menu_place_guessed: "hand",
   gone_there: "hand",
   menu_kept: "stays",
   consent_unproven: "stays",
@@ -149,7 +233,17 @@ export const NOTES = {
   menu_too_deep: "stays",
   category_circle: "stays",
   surcharge_left_out: "stays",
+  product_kind_unknown: "stays",
+  variant_never_offered: "stays",
+  category_address_unknown: "stays",
+  coupon_over: "stays",
+  page_of_the_shop: "stays",
+  home_page_there: "stays",
+  page_locked: "stays",
+  menu_not_there: "stays",
   sale_price: "know",
+  any_value: "know",
+  page_as_draft: "know",
   vat_added: "know",
   vat_added_standard: "know",
   currency_assumed: "know",
@@ -176,6 +270,8 @@ const MEND: Partial<Record<NoteCode, string>> = {
   stock_kept: "/inventory",
   reviews_wait: "/marketing/reviews",
   coupon_rule_unknown: "/coupons",
+  coupon_condition: "/coupons",
+  menu_place_guessed: "/content/menus",
   over_plan_limit: "/billing",
 };
 

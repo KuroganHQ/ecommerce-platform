@@ -9,14 +9,15 @@ import type { Context, Hono } from "hono";
  *
  * - `shop`; `plain` has no permalinks (`?rest_route=` only); `big` has 1,000 products;
  * - `slow` answers after a second; `busy` refuses every tenth request with 429;
- *   `firewall` answers with a web page; `moved` sends everybody to `shop`.
+ *   `firewall` answers with a web page; `moved` sends everybody to `shop`;
+ *   `silent` lets everybody wait for two minutes.
  */
 export const KEY = { user: "ck_read", password: "cs_read" };
 /** The key of a user who may not see orders and customers. */
 export const LIMITED_KEY = { user: "ck_limited", password: "cs_limited" };
 export const LOGIN = { user: "jana", password: "abcd efgh ijkl mnop" };
 
-const SHOPS = new Set(["shop", "plain", "big", "slow", "busy", "firewall", "moved"]);
+const SHOPS = new Set(["shop", "plain", "big", "slow", "busy", "firewall", "moved", "silent"]);
 const FIXTURES = new URL("../../../fixtures/", import.meta.url);
 const DATA = readFileSync(new URL("woocommerce/rest.json", FIXTURES), "utf8");
 const BIG = 1000;
@@ -145,6 +146,7 @@ export function woocommerceRoutes(app: Hono) {
     const route = shop === "plain" ? c.req.query("rest_route") : path.split("/wp-json")[1];
     if (!route) return page(404);
     if (shop === "slow") await sleep(1000);
+    if (shop === "silent") await sleep(120_000);
     requests += 1;
     if (shop === "busy" && requests % 10 === 0) {
       c.header("Retry-After", "2");

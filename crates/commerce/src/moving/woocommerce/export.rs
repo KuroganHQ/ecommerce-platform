@@ -1,60 +1,126 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
+use object_store::ObjectStoreExt;
+use object_store::path::Path;
+use platform::storage::Storage;
+use uuid::Uuid;
 
 use super::product::{Choice, Listed, Row, stock, variants};
 use super::wxr::{self, Published};
-use super::{filled, note, plain};
+use super::{filled, plain};
 use crate::invoicing::prague;
 use crate::moving::decimal::Decimal;
 use crate::moving::reader::{Batch, Cursor, Part, ReadError, Reader};
 use crate::moving::record::{
     At, CategoryRef, Data, Note, Picture, Product, Record, SourceId, Tracking, Vat, Visibility,
 };
+use crate::moving::source::{Defaults, FileKind};
+use crate::moving::stage;
+use crate::moving::tabular::{MoveFile, Stored, Table, note};
 use crate::portability::product_file::category_paths;
-use crate::portability::table::{self, FileError};
 use crate::portability::woocommerce::{self as csv, Source};
 
-const MAX_RECORDS: usize = 200;
-const MAX_COLUMNS: usize = 500;
+const MAX_RECORDS: usize = 300;
+const PRODUCTS: &str = "products";
+const CONTENT: &str = "content";
 
-/// What the product CSV leaves out and the merchant has to say.
-pub struct About<'a> {
-    pub locale: &'a str,
-    pub currency: &'a str,
-    /// WooCommerce > Settings > Tax > "Prices entered with tax".
-    pub prices_with_vat: bool,
-    pub now: At,
+pub const FILES: &[FileKind] = &[
+    FileKind {
+        name: PRODUCTS,
+        part: Part::Products,
+        xml: false,
+        columns: csv::MOVE_COLUMNS,
+    },
+    FileKind {
+        name: CONTENT,
+        part: Part::Pages,
+        xml: true,
+        columns: &[],
+    },
+];
+
+pub struct Files {
+    pub storage: Storage,
+    pub tenant: Uuid,
+    pub id: Uuid,
+    pub files: BTreeMap<String, MoveFile>,
+    /// WooCommerce > Settings > Tax > "Prices entered with tax" is off.
+    pub prices_without_vat: bool,
+    pub defaults: Defaults,
 }
 
-/// The files of the admin: the product CSV and the WordPress export.
-pub struct Export {
-    products: Option<Vec<Result<Record, Note>>>,
-    content: Option<wxr::Content>,
-}
+impl Files {
+    fn file(&self, kind: &str) -> Option<&MoveFile> {
+        self.files.get(kind).filter(|f| f.checked)
+    }
 
-impl Export {
-    pub fn open(
-        products: Option<&[u8]>,
-        content: Option<&[u8]>,
-        about: &About<'_>,
-    ) -> Result<Self, ReadError> {
-        let content = content
-            .map(|bytes| wxr::read(bytes, about.locale))
-            .transpose()?;
-        let none = HashMap::new();
-        let published = content.as_ref().map_or(&none, |c| &c.products);
-        let products = products
-            .map(|bytes| read(bytes, published, about))
-            .transpose()?;
-        Ok(Self { products, content })
+    fn key(&self, kind: &str) -> Path {
+        stage::file_key(self.tenant, self.id, kind)
+    }
+
+    async fn content(&self) -> Result<Option<wxr::Content>, ReadError> {
+        if self.file(CONTENT).is_none() {
+            return Ok(None);
+        }
+        let stored = self.storage.private.get(&self.key(CONTENT)).await;
+        let stored = stored.map_err(platform::Error::from)?;
+        let bytes = stored.bytes().await.map_err(platform::Error::from)?;
+        wxr::read(&bytes, &self.defaults.locale).map(Some)
+    }
+
+    /// A product file is worth reading without the other one, even when that is broken.
+    async fn products(&self) -> Result<Vec<Result<Record, Note>>, ReadError> {
+        let Some(file) = self.file(PRODUCTS) else {
+            return Ok(Vec::new());
+        };
+        let published = match self.content().await {
+            Ok(content) => content.map(|c| c.products).unwrap_or_default(),
+            Err(ReadError::Invalid(_)) => HashMap::new(),
+            Err(e) => return Err(e),
+        };
+        let stored = Stored {
+            storage: &self.storage,
+            key: self.key(PRODUCTS),
+            file,
+        };
+        let table = Table { file };
+        let columns: Vec<(Source, &str)> = file
+            .headers
+            .iter()
+            .filter_map(|header| {
+                let by_hand = file.columns.iter().find(|(_, chosen)| *chosen == header);
+                let by_hand = by_hand.and_then(|(field, _)| csv::source(field));
+                Some((by_hand.or_else(|| csv::source(header))?, header.as_str()))
+            })
+            .collect();
+        let rows = stored.all().await?;
+        let rows: Vec<csv::Record> = rows
+            .iter()
+            .map(|row| {
+                let cells = columns
+                    .iter()
+                    .filter_map(|(source, header)| Some((*source, table.cell(row, header)?)));
+                csv::Record::new(row.line, cells)
+            })
+            .collect();
+        let grams_per_unit = file.headers.iter().find_map(|h| csv::grams_per_unit(h));
+        let about = About {
+            locale: &self.defaults.locale,
+            currency: &self.defaults.currency,
+            prices_without_vat: self.prices_without_vat,
+            now: self.defaults.now,
+            grams_per_unit: grams_per_unit.and_then(|g| Decimal::parse(&g.to_string())),
+            published: &published,
+        };
+        Ok(all_products(&rows, &about))
     }
 }
 
-impl Reader for Export {
+impl Reader for Files {
     fn parts(&self) -> Vec<Part> {
-        let products = self.products.is_some().then_some(Part::Products);
-        let content = self.content.is_some().then_some([Part::Pages, Part::Menus]);
+        let products = self.file(PRODUCTS).map(|_| Part::Products);
+        let content = self.file(CONTENT).map(|_| [Part::Pages, Part::Menus]);
         products
             .into_iter()
             .chain(content.into_iter().flatten())
@@ -62,63 +128,51 @@ impl Reader for Export {
     }
 
     async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
-        let content = self.content.as_ref();
+        let content = async || Ok::<_, ReadError>(self.content().await?.unwrap_or_default());
         let all = match cursor.part {
-            Part::Products => self.products.as_deref(),
-            Part::Pages => content.map(|c| c.pages.as_slice()),
-            Part::Menus => content.map(|c| c.menus.as_slice()),
-            _ => None,
+            Part::Products => self.products().await?,
+            Part::Pages => content().await?.pages,
+            Part::Menus => content().await?.menus,
+            _ => Vec::new(),
         };
-        let all = all.unwrap_or_default();
         let done: usize = cursor
             .after
             .as_ref()
             .and_then(|a| a.parse().ok())
             .unwrap_or(0);
+        let to = done + MAX_RECORDS;
         let mut batch = Batch {
             total: Some(all.len() as u64),
-            next: (done + MAX_RECORDS < all.len()).then(|| (done + MAX_RECORDS).to_string()),
+            next: (to < all.len()).then(|| to.to_string()),
             ..Batch::default()
         };
-        for one in all.iter().skip(done).take(MAX_RECORDS) {
+        for one in all.into_iter().skip(done).take(MAX_RECORDS) {
             match one {
-                Ok(record) => batch.records.push(record.clone()),
-                Err(note) => batch.skipped.push(note.clone()),
+                Ok(record) => batch.records.push(record),
+                Err(note) => batch.skipped.push(note),
             }
         }
         Ok(batch)
     }
 }
 
-fn unreadable(e: FileError) -> ReadError {
-    ReadError::Invalid(note("unreadable_file", Some(&e.0), ""))
+struct About<'a> {
+    locale: &'a str,
+    currency: &'a str,
+    prices_without_vat: bool,
+    now: At,
+    grams_per_unit: Option<Decimal>,
+    published: &'a HashMap<SourceId, Published>,
 }
 
-fn read(
-    bytes: &[u8],
-    published: &HashMap<SourceId, Published>,
-    about: &About<'_>,
-) -> Result<Vec<Result<Record, Note>>, ReadError> {
-    let (reader, headers) = table::open(bytes, MAX_COLUMNS, true).map_err(unreadable)?;
-    if !csv::is_export(&headers) {
-        let code = if csv::is_in_another_language(bytes, &headers) {
-            "file_in_another_language"
-        } else {
-            "not_product_export"
-        };
-        return Err(ReadError::Invalid(note(code, None, "")));
-    }
-    let rows = csv::rows(reader, &headers, |_| true).map_err(unreadable)?;
-    let grams_per_unit = rows
-        .grams_per_unit
-        .and_then(|g| Decimal::parse(&g.to_string()));
+fn all_products(rows: &[csv::Record], about: &About<'_>) -> Vec<Result<Record, Note>> {
     let mut variations: HashMap<String, Vec<&csv::Record>> = HashMap::new();
-    for row in rows.records.iter().filter(|r| kind(r) == "variation") {
+    for row in rows.iter().filter(|r| kind(r) == "variation") {
         let parent = row.get(Source::Parent).unwrap_or_default();
         variations.entry(parent.to_owned()).or_default().push(row);
     }
     let mut out = Vec::new();
-    for row in &rows.records {
+    for row in rows {
         let kind = kind(row);
         if kind == "variation" {
             continue;
@@ -131,22 +185,15 @@ fn read(
         } else {
             Vec::new()
         };
-        out.push(product(
-            row,
-            kind,
-            children,
-            grams_per_unit,
-            published,
-            about,
-        ));
+        out.push(product(row, kind, children, about));
     }
     let mut lost: Vec<&csv::Record> = variations.into_values().flatten().collect();
     lost.sort_by_key(|r| r.line);
     out.extend(lost.into_iter().map(|row| {
         let name = row.get(Source::Name).unwrap_or_default();
-        Err(note("missing_parent", row.get(Source::Parent), name))
+        Err(note("row_incomplete", name))
     }));
-    Ok(out)
+    out
 }
 
 /// `simple, downloadable, virtual` is a simple product.
@@ -185,7 +232,6 @@ fn sellable(
     row: &csv::Record,
     product: &csv::Record,
     values: Vec<Option<String>>,
-    grams_per_unit: Option<Decimal>,
     about: &About<'_>,
 ) -> Option<Row> {
     let is_variation = kind(row) == "variation";
@@ -201,7 +247,7 @@ fn sellable(
     let backorders = row.get(Source::Backorders);
     let sell_when_out = matches!(backorders, Some("1" | "notify"));
     let is_taxed = row.get(Source::TaxStatus).is_none_or(|s| s == "taxable");
-    let vat = if about.prices_with_vat || !is_taxed {
+    let vat = if !about.prices_without_vat || !is_taxed {
         Vat::Included
     } else {
         Vat::Excluded(None)
@@ -221,7 +267,7 @@ fn sellable(
         values,
         grams: weight
             .filter(|w| !w.is_zero())
-            .and_then(|w| w.times(grams_per_unit?)),
+            .and_then(|w| w.times(about.grams_per_unit?)),
         price: listed.price(about.currency, vat, about.now),
         stock: known.then(|| stock(counted, sold, sell_when_out && counted.is_some())),
         picture: picture
@@ -249,29 +295,32 @@ fn product(
     row: &csv::Record,
     kind: &str,
     children: Vec<&csv::Record>,
-    grams_per_unit: Option<Decimal>,
-    published: &HashMap<SourceId, Published>,
     about: &About<'_>,
 ) -> Result<Record, Note> {
     let name = plain(row.get(Source::Name).unwrap_or_default());
     let source = row.get(Source::Id).or(row.get(Source::Sku));
-    let source = source.ok_or_else(|| note("no_id", None, &name))?.to_owned();
+    let source = source
+        .ok_or_else(|| note("row_incomplete", name.as_str()))?
+        .to_owned();
     if kind != "simple" && kind != "variable" {
-        return Err(note("unsupported_type", Some(kind), &name));
+        return Err(note("product_kind_unknown", name));
     }
     let mut notes = Vec::new();
     if row
         .get(Source::Type)
         .is_some_and(|t| t.contains("downloadable"))
     {
-        notes.push(note("downloadable", None, &name));
+        notes.push(note("downloadable", name.as_str()));
     }
     let (off, on): (Vec<&csv::Record>, Vec<&csv::Record>) = children
         .into_iter()
         .partition(|r| r.get(Source::Published) == Some("0"));
     for variation in off {
         let which = variation.get(Source::Sku).or(variation.get(Source::Id));
-        notes.push(note("disabled_variant", which, &name));
+        notes.push(note(
+            "variant_hidden",
+            format!("{name}: {}", which.unwrap_or_default()),
+        ));
     }
     let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
     let mut options: Vec<&str> = Vec::new();
@@ -298,30 +347,33 @@ fn product(
         .filter(|(_, value)| !value.is_empty())
         .collect();
     let rows: Vec<Row> = if kind == "simple" {
-        let only = sellable(row, row, Vec::new(), grams_per_unit, about);
+        let only = sellable(row, row, Vec::new(), about);
         only.into_iter().collect()
     } else {
         on.iter()
             .filter_map(|r| {
                 let values = options.iter().map(|option| r.attribute(option)).collect();
-                sellable(r, row, values, grams_per_unit, about)
+                sellable(r, row, values, about)
             })
             .collect()
     };
     if rows.is_empty() {
-        return Err(note("no_variants", None, &name));
+        return Err(note("nothing_to_sell", name));
     }
     let class = |r: &&csv::Record| r.get(Source::TaxClass).is_some_and(|c| c != "parent");
-    if !about.prices_with_vat && std::iter::once(&row).chain(&on).any(class) {
-        notes.push(note("unknown_vat_rate", row.get(Source::TaxClass), &name));
+    if about.prices_without_vat && std::iter::once(&row).chain(&on).any(class) {
+        notes.push(note("vat_rate_unknown", name.as_str()));
     }
     let mut pictures = pictures(row);
     let variants = variants(&choices, rows, &mut pictures, &mut notes, &name);
-    let old = published.get(&source);
+    let old = about.published.get(&source);
     let mut words = super::text(about.locale, &name, old.and_then(|p| p.slug.clone()));
     words.html = row.get(Source::Description).map(csv::description);
     words.brief = row.get(Source::ShortDescription).map(csv::description);
     let is_public = row.get(Source::Published).is_none_or(|p| p == "1");
+    if is_public && old.and_then(|p| p.link.as_ref()).is_none() {
+        notes.push(note("product_address_unknown", name.as_str()));
+    }
     let hidden = row.get(Source::Visibility) == Some("hidden");
     let paths = row
         .get(Source::Categories)

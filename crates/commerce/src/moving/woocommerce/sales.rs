@@ -1,11 +1,12 @@
 use serde_json::Value;
 
 use super::answer::{id, list, number, text, time, yes};
-use super::{note, plain};
+use super::plain;
 use crate::moving::decimal::Decimal;
 use crate::moving::record::{
     Address, At, Benefit, Charge, Coupon, Customer, Data, Line, Note, Order, Record, Refund, Review,
 };
+use crate::moving::tabular::note;
 
 fn joined(v: &Value, keys: [&str; 2], between: &str) -> Option<String> {
     let parts: Vec<String> = keys.iter().filter_map(|k| text(v, k)).collect();
@@ -30,8 +31,8 @@ fn address(v: &Value, key: &str) -> Option<Address> {
 }
 
 pub(super) fn customer(v: &Value) -> Result<Record, Note> {
-    let source = id(v, "id").ok_or_else(|| note("no_id", None, ""))?;
-    let email = text(v, "email").ok_or_else(|| note("no_email", None, &source))?;
+    let source = id(v, "id").ok_or_else(|| note("row_incomplete", ""))?;
+    let email = text(v, "email").ok_or_else(|| note("customer_without_email", source.as_str()))?;
     let billing = address(v, "billing");
     let delivery = address(v, "shipping").filter(|d| {
         let same = |b: &Address| {
@@ -77,16 +78,18 @@ fn with_tax(v: &Value, net: &str, tax: &str) -> Option<Decimal> {
 }
 
 pub(super) fn order(v: &Value, refunds: &[Value]) -> Result<Record, Note> {
-    let source = id(v, "id").ok_or_else(|| note("no_id", None, ""))?;
+    let source = id(v, "id").ok_or_else(|| note("row_incomplete", ""))?;
     let shown = text(v, "number").unwrap_or_else(|| source.clone());
     let status = text(v, "status");
-    if let Some(open) = status.as_deref().filter(|s| is_open(s)) {
-        return Err(note("open_order", Some(open), &shown));
+    if status.as_deref().is_some_and(is_open) {
+        return Err(note("order_open", shown));
     }
-    let missing = |field: &str| note("incomplete_order", Some(field), &shown);
-    let placed_at = time(v, "date_created_gmt").ok_or_else(|| missing("date"))?;
-    let total = number(v, "total").ok_or_else(|| missing("total"))?;
-    let currency = text(v, "currency").ok_or_else(|| missing("currency"))?;
+    let placed_at = time(v, "date_created_gmt");
+    let placed_at = placed_at.ok_or_else(|| note("order_date_unreadable", shown.as_str()))?;
+    let total = number(v, "total");
+    let total = total.ok_or_else(|| note("order_total_unreadable", shown.as_str()))?;
+    let currency = text(v, "currency");
+    let currency = currency.ok_or_else(|| note("order_currency_unreadable", shown.as_str()))?;
     let (fees, reductions): (Vec<Decimal>, Vec<Decimal>) = list(v, "fee_lines")
         .iter()
         .filter_map(|fee| with_tax(fee, "total", "total_tax"))
@@ -157,8 +160,7 @@ pub(super) fn order(v: &Value, refunds: &[Value]) -> Result<Record, Note> {
 
 pub(super) fn coupon(v: &Value, currency: &str, net: bool, now: At) -> Result<Record, Note> {
     let code = text(v, "code").unwrap_or_default();
-    let left_out = |why: &str| note("coupon_left_out", Some(why), &code);
-    let source = id(v, "id").ok_or_else(|| note("no_id", None, &code))?;
+    let source = id(v, "id").ok_or_else(|| note("row_incomplete", code.as_str()))?;
     let above_zero = |key: &str| number(v, key).filter(|n| !n.is_zero());
     let ends_at = time(v, "date_expires_gmt");
     let used = number(v, "usage_count")
@@ -167,48 +169,42 @@ pub(super) fn coupon(v: &Value, currency: &str, net: bool, now: At) -> Result<Re
     let uses_left = above_zero("usage_limit").map(|n| n.whole().unwrap_or(0) - used);
     let amount = above_zero("amount").filter(|n| !n.is_negative());
     let conditions = [
-        ("product_ids", "products"),
-        ("excluded_product_ids", "products"),
-        ("product_categories", "categories"),
-        ("excluded_product_categories", "categories"),
-        ("product_brands", "brands"),
-        ("exclude_product_brands", "brands"),
-        ("email_restrictions", "customers"),
+        "product_ids",
+        "excluded_product_ids",
+        "product_categories",
+        "excluded_product_categories",
+        "product_brands",
+        "exclude_product_brands",
+        "email_restrictions",
     ];
-    let limited = conditions.iter().find(|(key, _)| !list(v, key).is_empty());
     let minimum = above_zero("minimum_amount");
-    let why = if text(v, "status").is_some_and(|s| s != "publish") {
-        Some("switched_off")
-    } else if ends_at.is_some_and(|t| t <= now) {
-        Some("expired")
-    } else if uses_left.is_some_and(|n| n <= 0) {
-        Some("used_up")
-    } else if let Some((_, what)) = limited {
-        Some(*what)
-    } else if above_zero("usage_limit_per_user").is_some() {
-        Some("per_customer")
-    } else if above_zero("limit_usage_to_x_items").is_some() {
-        Some("number_of_items")
-    } else if above_zero("maximum_amount").is_some() {
-        Some("maximum")
-    } else if yes(v, "exclude_sale_items") {
-        Some("sale_items")
-    } else {
-        None
-    };
-    if let Some(why) = why {
-        return Err(left_out(why));
+    let over = text(v, "status").is_some_and(|s| s != "publish")
+        || ends_at.is_some_and(|t| t <= now)
+        || uses_left.is_some_and(|n| n <= 0);
+    if over {
+        return Err(note("coupon_over", code));
+    }
+    let unlike_ours = || note("coupon_condition", code.as_str());
+    let limits = [
+        "usage_limit_per_user",
+        "limit_usage_to_x_items",
+        "maximum_amount",
+    ];
+    let limited = conditions.iter().any(|key| !list(v, key).is_empty())
+        || limits.iter().any(|key| above_zero(key).is_some())
+        || yes(v, "exclude_sale_items");
+    if limited {
+        return Err(unlike_ours());
     }
     let kind = text(v, "discount_type").unwrap_or_default();
     let benefit = match (kind.as_str(), amount, yes(v, "free_shipping")) {
         (_, None, true) => Benefit::FreeShipping,
         ("percent", Some(n), false) => Benefit::Percent(n),
         ("fixed_cart", Some(n), false) => Benefit::Fixed(n),
-        (_, Some(_), true) => return Err(left_out("free_shipping")),
-        _ => return Err(left_out("kind")),
+        _ => return Err(unlike_ours()),
     };
     if net && (minimum.is_some() || matches!(benefit, Benefit::Fixed(_))) {
-        return Err(left_out("without_vat"));
+        return Err(unlike_ours());
     }
     let in_money = minimum.is_some() || matches!(benefit, Benefit::Fixed(_));
     Ok(Record {
@@ -229,21 +225,21 @@ pub(super) fn coupon(v: &Value, currency: &str, net: bool, now: At) -> Result<Re
 
 pub(super) fn review(v: &Value, locale: &str) -> Result<Record, Note> {
     let author = plain(&text(v, "reviewer").unwrap_or_default());
-    let missing = |field: &str| note("incomplete_review", Some(field), &author);
+    let missing = || note("review_incomplete", "");
     let rating = number(v, "rating").and_then(Decimal::whole);
     Ok(Record {
-        id: id(v, "id").ok_or_else(|| missing("id"))?,
+        id: id(v, "id").ok_or_else(missing)?,
         old_urls: Vec::new(),
         notes: Vec::new(),
         data: Data::Review(Review {
-            product: id(v, "product_id").ok_or_else(|| missing("product"))?,
+            product: id(v, "product_id").ok_or_else(missing)?,
             rating: rating
                 .and_then(|n| u8::try_from(n).ok())
                 .filter(|n| (1..=5).contains(n))
-                .ok_or_else(|| missing("rating"))?,
+                .ok_or_else(missing)?,
             title: None,
-            body: text(v, "review").ok_or_else(|| missing("text"))?,
-            written_at: time(v, "date_created_gmt").ok_or_else(|| missing("date"))?,
+            body: text(v, "review").ok_or_else(missing)?,
+            written_at: time(v, "date_created_gmt").ok_or_else(missing)?,
             locale: Some(locale.to_owned()),
             author: author.clone(),
         }),
