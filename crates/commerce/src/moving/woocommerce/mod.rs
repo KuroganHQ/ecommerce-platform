@@ -1,0 +1,55 @@
+//! A WooCommerce shop, read with a read-only key ([`Connection`]) or from the two files its admin
+//! exports ([`Files`]): the product CSV and the WordPress export file.
+
+mod answer;
+mod content;
+mod export;
+mod product;
+mod sales;
+mod shop;
+mod site;
+mod wxr;
+
+pub use export::{FILES, Files};
+pub use shop::{Connection, KEYS, OPTIONAL_KEYS};
+
+use super::html::words;
+use super::record::Text;
+
+fn plain(html: &str) -> String {
+    words(html).replace('\n', " ").trim().to_owned()
+}
+
+fn filled(s: &str) -> Option<String> {
+    let s = s.trim();
+    (!s.is_empty()).then(|| s.to_owned())
+}
+
+fn text(locale: &str, title: &str, slug: Option<String>) -> Text {
+    Text {
+        locale: locale.into(),
+        title: filled(&plain(title)),
+        slug,
+        ..Text::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_title_loses_its_markup_and_keeps_its_signs() {
+        for (html, words) in [
+            ("Hrnky &#038; šálky", "Hrnky & šálky"),
+            (
+                "Kde n&aacute;s najdete &#8211; mapa",
+                "Kde nás najdete – mapa",
+            ),
+            ("<em>Nové</em>&nbsp;zboží", "Nové zboží"),
+            ("Čaj &lt; 100&nbsp;g", "Čaj < 100 g"),
+        ] {
+            assert_eq!(plain(html), words);
+        }
+    }
+}

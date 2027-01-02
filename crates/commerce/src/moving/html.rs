@@ -50,10 +50,19 @@ impl OldShop {
         })
     }
 
+    /// Tells old shops apart, without `www.`. Requests go to [`Self::typed`].
     pub fn address(&self) -> String {
+        self.at(&self.host)
+    }
+
+    pub fn typed(&self) -> String {
+        self.at(self.base.host_str().unwrap_or(&self.host))
+    }
+
+    fn at(&self, host: &str) -> String {
         let port = self.base.port().map_or(String::new(), |p| format!(":{p}"));
         let path = self.base.path().trim_end_matches('/');
-        format!("{}{port}{path}", self.host)
+        format!("{host}{port}{path}")
     }
 
     fn resolve(&self, address: &str) -> Option<Url> {
@@ -167,6 +176,7 @@ mod tests {
         ] {
             assert_eq!(OldShop::parse(typed).unwrap().address(), "hrnky.example");
         }
+        assert_eq!(shop().typed(), "www.hrnky.example");
         let nested = OldShop::parse("http://example.com/shop/").unwrap();
         assert_eq!(nested.address(), "example.com/shop");
         for bad in [

@@ -9,8 +9,8 @@ use uuid::Uuid;
 
 use super::html::OldShop;
 use super::reader::{Batch, Cursor, Part, Platform, ReadError, Reader};
-use super::shoptet;
 use super::tabular::{Column, MoveFile};
+use super::{shoptet, woocommerce};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -56,13 +56,29 @@ pub struct Defaults {
 pub fn files(platform: Platform) -> &'static [FileKind] {
     match platform {
         Platform::Shoptet => shoptet::FILES,
-        Platform::Shopify | Platform::Woocommerce => &[],
+        Platform::Woocommerce => woocommerce::FILES,
+        Platform::Shopify => &[],
     }
 }
 
 pub fn keys(platform: Platform) -> &'static [&'static str] {
     match platform {
-        Platform::Shoptet | Platform::Shopify | Platform::Woocommerce => &[],
+        Platform::Woocommerce => woocommerce::KEYS,
+        Platform::Shoptet | Platform::Shopify => &[],
+    }
+}
+
+pub fn optional_keys(platform: Platform) -> &'static [&'static str] {
+    match platform {
+        Platform::Woocommerce => woocommerce::OPTIONAL_KEYS,
+        Platform::Shoptet | Platform::Shopify => &[],
+    }
+}
+
+pub fn answers(platform: Platform) -> &'static [&'static str] {
+    match platform {
+        Platform::Woocommerce => &["prices_without_vat"],
+        Platform::Shoptet | Platform::Shopify => &[],
     }
 }
 
@@ -87,6 +103,8 @@ pub struct Opening {
 
 pub enum Source {
     Shoptet(shoptet::Files),
+    WooCommerce(woocommerce::Connection),
+    WooCommerceFiles(woocommerce::Files),
 }
 
 pub fn open(o: Opening) -> Result<Source, ReadError> {
@@ -99,6 +117,23 @@ pub fn open(o: Opening) -> Result<Source, ReadError> {
             shop: o.shop,
             defaults: o.defaults,
         })),
+        (Platform::Woocommerce, Way::Connection) => {
+            Ok(Source::WooCommerce(woocommerce::Connection {
+                fetch: o.fetch,
+                shop: o.shop,
+                access: o.access,
+                defaults: o.defaults,
+                public_pages_only: Default::default(),
+            }))
+        }
+        (Platform::Woocommerce, Way::Files) => Ok(Source::WooCommerceFiles(woocommerce::Files {
+            storage: o.storage,
+            tenant: o.tenant,
+            id: o.id,
+            files: o.files,
+            prices_without_vat: o.access.contains_key("prices_without_vat"),
+            defaults: o.defaults,
+        })),
         _ => Err(ReadError::Blocked("unknown platform".into())),
     }
 }
@@ -107,12 +142,24 @@ impl Reader for Source {
     fn parts(&self) -> Vec<Part> {
         match self {
             Self::Shoptet(r) => r.parts(),
+            Self::WooCommerce(r) => r.parts(),
+            Self::WooCommerceFiles(r) => r.parts(),
+        }
+    }
+
+    fn sees_all(&self, part: Part) -> bool {
+        match self {
+            Self::Shoptet(r) => r.sees_all(part),
+            Self::WooCommerce(r) => r.sees_all(part),
+            Self::WooCommerceFiles(r) => r.sees_all(part),
         }
     }
 
     async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
         match self {
             Self::Shoptet(r) => r.read(cursor).await,
+            Self::WooCommerce(r) => r.read(cursor).await,
+            Self::WooCommerceFiles(r) => r.read(cursor).await,
         }
     }
 }

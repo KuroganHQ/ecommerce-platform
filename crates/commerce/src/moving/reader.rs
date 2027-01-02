@@ -100,6 +100,8 @@ pub struct Batch {
     pub total: Option<u64>,
     /// `None` ends the part.
     pub next: Option<String>,
+    /// The old shop asked to wait before `next`.
+    pub wait_until: Option<At>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -118,6 +120,9 @@ pub enum ReadError {
     /// The file or answer is not what the platform documents.
     #[error("{}: {}", .0.code, .0.at)]
     Invalid(Note),
+    /// Nothing can be read before a person does something: the address, the key.
+    #[error("{}: {}", .0.code, .0.at)]
+    Stop(Note),
     #[error(transparent)]
     Other(#[from] platform::Error),
 }
@@ -126,6 +131,11 @@ pub enum ReadError {
 pub trait Reader {
     /// The parts this way of reading can give. The page names the others as left behind.
     fn parts(&self) -> Vec<Part>;
+
+    /// Whether an entity that does not come is gone there. A key may open only some of a part.
+    fn sees_all(&self, _part: Part) -> bool {
+        true
+    }
 
     fn read(&self, cursor: &Cursor) -> impl Future<Output = Result<Batch, ReadError>> + Send;
 }

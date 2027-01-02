@@ -34,6 +34,7 @@ mod look;
 mod marketing;
 mod media;
 mod moving;
+mod moving_woocommerce;
 mod notifications;
 mod ops;
 mod payments;

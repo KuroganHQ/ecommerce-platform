@@ -1,8 +1,8 @@
 import { Alert, Button, buttonClass, Card, ConfirmDialog, ProgressBar } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
-import { createMutation, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, useIsMutating, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
-import { Files } from "../components/move/Files.tsx";
+import { Files, savingAnswer } from "../components/move/Files.tsx";
 import { Keys } from "../components/move/Keys.tsx";
 import { Pictures, Report } from "../components/move/Report.tsx";
 import { NeverMoves, Start } from "../components/move/Start.tsx";
@@ -13,6 +13,7 @@ import { formatNumber } from "../lib/analytics.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import {
+  hasKeys,
   isBusy,
   type Move,
   platformOf,
@@ -50,45 +51,52 @@ export default function MovePage() {
   return (
     <>
       <PageHeader title={t("move.title")} description={t("move.lead")} />
-      <QueryState query={query}>
-        {() => (
-          <div class="flex max-w-4xl flex-col gap-5">
-            <div ref={heading} tabindex="-1" class="outline-none">
-              <StepLine at={stepOf(shown(), editing())} done={shown()?.status === "done"} />
-            </div>
-            <Show
-              when={shown()}
-              keyed={false}
-              fallback={
-                <Start
-                  from={typeof params.from === "string" ? params.from : undefined}
-                  onStarted={(m) => {
-                    setFresh(false);
-                    setEditing(false);
-                    put(m);
-                  }}
-                />
-              }
-            >
-              {(m) => (
-                <Open
-                  move={m()}
-                  editing={editing()}
-                  setEditing={setEditing}
-                  onChange={put}
-                  onAnother={() => setFresh(true)}
-                />
-              )}
-            </Show>
+      <Show
+        when={query.data !== undefined}
+        fallback={<QueryState query={query}>{() => null}</QueryState>}
+      >
+        <div class="flex max-w-4xl flex-col gap-5">
+          <div ref={heading} tabindex="-1" class="outline-none">
+            <StepLine
+              at={stepOf(shown(), editing())}
+              done={shown()?.status === "done"}
+              byKey={shown()?.way === "connection"}
+            />
           </div>
-        )}
-      </QueryState>
+          <Show
+            when={shown()}
+            keyed={false}
+            fallback={
+              <Start
+                from={typeof params.from === "string" ? params.from : undefined}
+                onStarted={(m) => {
+                  setFresh(false);
+                  setEditing(false);
+                  put(m);
+                }}
+              />
+            }
+          >
+            {(m) => (
+              <Open
+                move={m()}
+                editing={editing()}
+                setEditing={setEditing}
+                onChange={put}
+                onAnother={() => setFresh(true)}
+              />
+            )}
+          </Show>
+        </div>
+      </Show>
     </>
   );
 }
 
-function StepLine(props: { at: 1 | 2 | 3 | 4; done: boolean }) {
-  const name = () => t(`move.steps.${STEPS[props.at - 1] ?? "shop"}`);
+function StepLine(props: { at: 1 | 2 | 3 | 4; done: boolean; byKey: boolean }) {
+  const label = (step: (typeof STEPS)[number]) =>
+    t(`move.steps.${step === "files" && props.byKey ? "key" : step}`);
+  const name = () => label(STEPS[props.at - 1] ?? "shop");
   return (
     <>
       <p class="sr-only">{t("move.step", { n: props.at, name: name() })}</p>
@@ -106,7 +114,7 @@ function StepLine(props: { at: 1 | 2 | 3 | 4; done: boolean }) {
                   "border-border text-muted-foreground": !past() && !now(),
                 }}
               >
-                {t(`move.steps.${step}`)}
+                {label(step)}
               </li>
             );
           }}
@@ -171,11 +179,15 @@ function Open(props: {
     m().status === "collecting" ||
     props.editing ||
     (m().status === "failed" && m().failed_step === "reading");
+  const isGiven = () => {
+    const p = platform();
+    if (!p) return false;
+    if (m().way === "connection") return hasKeys(p, m());
+    return p.files.some((f) => m().files[f.kind]?.checked || m().access.includes(f.kind));
+  };
   const unmatched = () => Object.values(m().files).some((f) => f.missing.length);
-  const canRead = () =>
-    (m().way === "files" || (platform()?.keys ?? []).every((k) => m().access.includes(k.name))) &&
-    (Object.values(m().files).some((f) => f.checked) || m().access.length > 0) &&
-    !unmatched();
+  const answering = useIsMutating(() => ({ mutationKey: savingAnswer }));
+  const canRead = () => isGiven() && !unmatched() && answering() === 0;
   const readButton = () => (
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button
@@ -239,7 +251,9 @@ function Open(props: {
         </Match>
         <Match when={m().status === "ready"}>
           <Heading title={t("move.readyTitle")} text={t("move.readyLead")}>
-            <Button onClick={() => props.setEditing(true)}>{t("move.changeFiles")}</Button>
+            <Button onClick={() => props.setEditing(true)}>
+              {t(m().way === "connection" ? "move.changeKey" : "move.changeFiles")}
+            </Button>
             <Button
               variant="confirm"
               loading={pending("write")}
@@ -272,7 +286,11 @@ function Open(props: {
               address: m().address,
             })}
           />
-          <SwitchList again={() => again.mutate()} pending={again.isPending} />
+          <SwitchList
+            again={() => again.mutate()}
+            pending={again.isPending}
+            byKey={m().way === "connection"}
+          />
           <Pictures
             pictures={m().pictures}
             retrying={pending("pictures")}
@@ -353,7 +371,7 @@ function Progress(props: {
   );
 }
 
-function SwitchList(props: { again: () => void; pending: boolean }) {
+function SwitchList(props: { again: () => void; pending: boolean; byKey: boolean }) {
   const markets = useMarkets();
   const shop = () => markets.data?.shop_url;
   const row = "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 text-sm sm:px-5";
@@ -386,7 +404,11 @@ function SwitchList(props: { again: () => void; pending: boolean }) {
             )}
           </Show>
         </Step>
-        <Step n={2} text={t("move.switch.again")} more={t("move.againHint")}>
+        <Step
+          n={2}
+          text={t("move.switch.again")}
+          more={t(props.byKey ? "move.againKeyHint" : "move.againHint")}
+        >
           <Button size="small" loading={props.pending} onClick={props.again}>
             {t("move.again")}
           </Button>

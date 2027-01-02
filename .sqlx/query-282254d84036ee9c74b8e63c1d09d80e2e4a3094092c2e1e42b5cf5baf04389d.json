@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.source_id, s.platform, s.address, m.market_id, m.way, m.status,\n                    m.failed_step, m.parts, m.files, m.access, m.access_names, m.turn, m.position,\n                    m.report, m.result, m.waiting_until, m.error, m.error_detail, m.created_by,\n                    m.created_at, m.updated_at, m.read_at, m.finished_at\n             FROM shop_moves m JOIN move_sources s ON s.id = m.source_id WHERE m.id = $1 FOR UPDATE OF m",
+  "query": "SELECT m.id, m.source_id, s.platform, s.typed_address AS address, m.market_id, m.way, m.status,\n                    m.failed_step, m.parts, m.files, m.access, m.access_names, m.turn, m.position,\n                    m.report, m.result, m.waiting_until, m.error, m.error_detail, m.created_by,\n                    m.created_at, m.updated_at, m.read_at, m.finished_at\n             FROM shop_moves m JOIN move_sources s ON s.id = m.source_id ORDER BY (m.status NOT IN ('done', 'cancelled')) DESC, m.id DESC LIMIT 20",
   "describe": {
     "columns": [
       {
@@ -43,7 +43,7 @@
         "origin": {
           "Table": {
             "table": "move_sources",
-            "name": "address"
+            "name": "typed_address"
           }
         }
       },
@@ -269,9 +269,7 @@
       }
     ],
     "parameters": {
-      "Left": [
-        "Uuid"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -300,5 +298,5 @@
       true
     ]
   },
-  "hash": "ce193359ff38b82c9f415cc4b9edb7cb7d46779741967b10dd8e219639c0da97"
+  "hash": "282254d84036ee9c74b8e63c1d09d80e2e4a3094092c2e1e42b5cf5baf04389d"
 }

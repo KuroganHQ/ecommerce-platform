@@ -5,7 +5,13 @@ type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };
 export const move: Shape<typeof en> = {
   title: "Presťahujte sem svoj obchod",
   lead: "Prenesieme produkty, zákazníkov, objednávky aj staré adresy. Skôr než sa tu čokoľvek zmení, uvidíte, čo sa stane.",
-  steps: { shop: "Váš obchod", files: "Súbory", check: "Kontrola", move: "Sťahovanie" },
+  steps: {
+    shop: "Váš obchod",
+    files: "Súbory",
+    key: "Kľúč",
+    check: "Kontrola",
+    move: "Sťahovanie",
+  },
   step: "Krok {{n}} zo 4: {{name}}",
   from: "Sťahovanie z {{address}}",
   platform: "Kde máte obchod teraz?",
@@ -14,12 +20,13 @@ export const move: Shape<typeof en> = {
   address: "Adresa vášho obchodu",
   addressHint: "Tak, ako ju píšu zákazníci. Staré odkazy povedú na nové stránky.",
   market: "Trh",
-  marketHint: "Jeho jazyk a mena platia tam, kde ich súbory neuvádzajú.",
+  marketHint: "Jeho jazyk a mena platia tam, kde ich starý obchod neuvádza.",
   way: { title: "Ako ho máme čítať?", connection: "Prepojiť kľúčom", files: "Nahrať súbory" },
   keysTitle: "Dajte nám kľúč, ktorý vie len čítať",
   keysText: "Ukladáme ho zašifrovane, použijeme len na toto sťahovanie a potom ho zmažeme.",
   keysStored: "Kľúč máme",
   keysSave: "Uložiť kľúč",
+  keysOptional: "Aj koncepty a menu (nepovinné)",
   begin: "Pokračovať",
   cancel: "Ukončiť sťahovanie",
   cancelTitle: "Ukončiť toto sťahovanie?",
@@ -54,6 +61,7 @@ export const move: Shape<typeof en> = {
   readyTitle: "Starý obchod sme prečítali",
   readyLead: "V obchode sa zatiaľ nič nezmenilo. Prejdite si to a potom sťahujte.",
   write: "Presťahovať do môjho obchodu",
+  changeKey: "Zmeniť kľúč",
   changeFiles: "Zmeniť súbory",
   writing: "Sťahujeme váš obchod",
   writtenOf: "{{done}} z {{total}}",
@@ -65,6 +73,8 @@ export const move: Shape<typeof en> = {
   again: "Preniesť, čo pribudlo",
   againHint:
     "V starom obchode ďalej pribúdajú objednávky a zákazníci. Skôr než prepnete, dajte nám ešte raz čerstvé súbory: pridáme, čo je nové, a vašu prácu tu necháme tak.",
+  againKeyHint:
+    "V starom obchode ďalej pribúdajú objednávky a zákazníci. Skôr než prepnete, dajte nám kľúč ešte raz: pridáme, čo je nové, a vašu prácu tu necháme tak.",
   another: "Presťahovať iný obchod",
   have: "Čo tu budete mať",
   came: "Čo sem prišlo",
@@ -111,7 +121,7 @@ export const move: Shape<typeof en> = {
   },
   home: {
     title: "Váš obchod sa sťahuje",
-    collecting: "Začali ste sťahovať {{address}}. Dajte nám súbory a pokračujeme.",
+    collecting: "Začali ste sťahovať {{address}}. Pokračujte tam, kde ste skončili.",
     reading: "Čítame {{address}}.",
     ready: "Prečítali sme {{address}}. Pozrite sa, čo sa presťahuje.",
     writing: "Sťahujeme sem {{address}}.",
@@ -120,7 +130,7 @@ export const move: Shape<typeof en> = {
     look: "Ako sme ďaleko",
   },
   nav: "Presťahovať celý obchod",
-  navHint: "Produkty, zákazníci, objednávky a staré adresy zo Shoptetu",
+  navHint: "Produkty, zákazníci, objednávky a staré adresy z vášho starého obchodu",
   part: {
     categories: "Kategórie",
     products: "Produkty",
@@ -151,11 +161,15 @@ export const move: Shape<typeof en> = {
     image: "Obrázok",
     id: "ID kategórie",
     title: "Názov kategórie",
+    type: "Typ produktu",
+    sku: "Kód produktu",
+    categories: "Kategórie",
     fromUrl: "Stará adresa",
     toUrl: "Kam vedie",
   },
   error: {
-    key_refused: "Starý obchod kľúč odmietol. Možno je v ňom preklep, vypršal alebo bol zrušený.",
+    key_refused:
+      "Starý obchod kľúč odmietol. Skontrolujte, že ste ho skopírovali celý, nikto ho nezrušil a smie čítať (oprávnenie Čítať).",
     shop_blocks_us: "Starý obchod nás nepustí dovnútra. Možno nás blokuje jeho ochrana.",
     unexpected: "Niečo sa pokazilo u nás. Väčšinou pomôže pokračovať.",
     nothing_to_read: "Nie je čo čítať. Dajte nám aspoň jeden súbor.",
@@ -182,6 +196,27 @@ export const move: Shape<typeof en> = {
     invalid_link: "Odkaz musí začínať https:// a viesť do starého obchodu.",
     no_price_fits:
       "Žiadna cena nie je v mene, v ktorej predávate. Najprv pridajte trh s touto menou.",
+    key_of_wrong_user:
+      "Kľúč patrí používateľovi, ktorý nevidí nastavenia starého obchodu. Vytvorte ho pre administrátora alebo správcu obchodu.",
+    user_without_right:
+      "Kľúč patrí používateľovi, ktorý toto nevidí. Vytvorte ho pre administrátora alebo správcu obchodu.",
+    login_refused:
+      "WordPress odmietol meno alebo heslo aplikácie. Skontrolujte oboje a nechajte obchod prečítať znova.",
+    login_without_right:
+      "Tento používateľ WordPressu to nevidí. Použite toho s rolou Administrátor.",
+    content_blocked:
+      "Starý obchod svoje stránky takto nevydá. Dokončite toto sťahovanie, potom začnite ďalšie z tej istej adresy a nahrajte súbor s exportom z WordPressu.",
+    answer_unclear: "Starý obchod odpovedal niečím, čomu nerozumieme.",
+    shop_keeps_changing:
+      "Starý obchod sa pri čítaní stále menil. Skúste ho prečítať znova o chvíľu.",
+    moved_address:
+      "Starý obchod je teraz na adrese {{at}}. Ukončite toto sťahovanie a začnite ho z nej.",
+    not_woocommerce:
+      "Na adrese {{at}} sme WooCommerce nenašli. Skontrolujte ju. Ak je správna, môže mať vypnuté API: potom radšej nahrajte súbory.",
+    https_required:
+      "Starý obchod nemá zabezpečenú adresu (https). Kľúč tam neposielame, lebo by ho cestou mohol prečítať niekto cudzí. Nahrajte namiesto neho súbory.",
+    shop_no_answer: "{{at}} neodpovedá včas. Skontrolujte adresu a o chvíľu pokračujte.",
+    file_not_wordpress: "Toto nie je export z WordPressu. Vytvoríte ho v Nástroje → Export.",
     secrets_not_configured: "Odkazy sa tu zatiaľ nedajú uložiť. Nahrajte namiesto nich súbor.",
   },
   note: {
@@ -264,6 +299,32 @@ export const move: Shape<typeof en> = {
     category_parent_missing: "Kategórie, ktorým chýba nadradená. Presunuli sa hore.",
     address_incomplete: "Zákazníci s neúplnou adresou. Adresu sme vynechali.",
     consent_refused: "Ľudia, ktorí newsletter odmietli. Zostanú odhlásení.",
+    product_address_unknown:
+      "Produkty, pri ktorých súbor nehovorí starú adresu. Aby fungovali staré odkazy, pridajte aj export z WordPressu.",
+    coupon_condition:
+      "Zľavové kódy s podmienkou, ktorú nevieme presne previesť. Vytvorte ich tu znova.",
+    downloadable:
+      "Produkty so súborom na stiahnutie. Súbor sa neprenáša, posielajte ho zákazníkom sami.",
+    shortcode:
+      "Stránky s prvkom nejakého doplnku, napríklad formulárom alebo galériou. Zostal po ňom text v hranatých zátvorkách.",
+    menu_place_guessed:
+      "Súbor nehovorí, kde sa toto menu ukazovalo. Urobili sme z neho hlavné. Skontrolujte ho.",
+    product_kind_unknown:
+      "Sady, predplatné, produkty predávané inde a ďalšie druhy, ktoré sa tu predávať nedajú.",
+    variant_never_offered:
+      "Varianty, ktoré už pokryl iný variant, takže si ich nikto nemohol vybrať.",
+    category_address_unknown:
+      "Kategórie, pri ktorých nám starý obchod nepovedal adresu. Ich staré odkazy sem nepovedú.",
+    coupon_over: "Zľavové kódy, ktoré skončili, sú vyčerpané alebo vypnuté.",
+    page_of_the_shop: "Košík, pokladňa, účet a výpis produktov. Tento obchod má vlastné.",
+    home_page_there: "Úvodná stránka. Tento obchod má vlastnú, upravíte ju v editore vzhľadu.",
+    page_locked: "Stránky na heslo.",
+    menu_not_there: "Nenašli sme menu, ktoré by WordPress vydal. Poskladajte si ho tu.",
+    any_value:
+      "Produkty s variantom pre akúkoľvek hodnotu, napríklad veľkosť. Urobili sme variant pre každú z nich.",
+    pages_public_only:
+      "Prihlásenie do WordPressu nesmie upravovať stránky, preto prídu len zverejnené a žiadne koncepty. Zvyšok prinesie prihlásenie s rolou Administrátor.",
+    page_as_draft: "Súkromné stránky a stránky na heslo prídu ako koncepty.",
     other: "Niečo, čo sme nemohli prevziať tak, ako to bolo.",
   },
   shoptet: {
@@ -323,5 +384,38 @@ export const move: Shape<typeof en> = {
       s2: "Zvoľte CSV Export.",
       s3: "Stiahnite súbor.",
     },
+  },
+  woocommerce: {
+    key: {
+      s1: "Vo WordPresse otvorte WooCommerce → Nastavenia → Pokročilé → REST API a zvoľte Pridať kľúč.",
+      s2: "Ako používateľa vyberte administrátora.",
+      s3: "Oprávnenia nastavte na Čítať. Viac nikdy nepotrebujeme.",
+      s4: "Zvoľte Generovanie API kľúča a obe hodnoty skopírujte sem. WooCommerce ich ukáže len raz.",
+      key: "Kľúč zákazníka (consumer key)",
+      secret: "Tajomstvo zákazníka (consumer secret)",
+      optional:
+        "Vo WordPresse otvorte Používatelia → Profil a dole pridajte heslo aplikácie. Nie je to heslo, ktorým sa prihlasujete.",
+      user: "Používateľské meno vo WordPresse",
+      userHint: "Meno, ktorým sa do WordPressu prihlasujete.",
+      password: "Heslo aplikácie",
+      passwordHint: "Bez neho prídu len zverejnené stránky a žiadne menu.",
+    },
+    products: {
+      title: "Produkty",
+      text: "S variantmi, cenami, skladom, obrázkami a textami.",
+      s1: "Vo WordPresse otvorte Produkty → Všetky produkty → Export.",
+      s2: "Stĺpce, typy a kategórie nechajte tak, ako sú.",
+      s3: "Zvoľte Vygenerovať CSV.",
+    },
+    content: {
+      title: "Stránky, články a menu",
+      text: "Obsahuje aj staré adresy produktov, aby odkazy ďalej fungovali.",
+      s1: "Vo WordPresse otvorte Nástroje → Export.",
+      s2: "Vyberte Všetok obsah.",
+      s3: "Zvoľte Stiahnuť exportovaný súbor.",
+    },
+    withoutVat: "Ceny v súbore sú bez DPH",
+    withoutVatHint:
+      "Vo WooCommerce to nájdete v Nastavenia → Daň → Ceny zadávané s daňou. DPH k nim potom pripočítame.",
   },
 };

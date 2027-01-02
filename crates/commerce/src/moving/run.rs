@@ -143,7 +143,7 @@ pub struct Move {
     pub id: Uuid,
     pub platform: Platform,
     pub way: Way,
-    /// The old shop, as it is known from the first run on.
+    /// The old shop, as it was typed last.
     pub address: String,
     pub market_id: Uuid,
     pub status: MoveStatus,
@@ -279,7 +279,7 @@ macro_rules! rows {
     ($tail:literal $(, $arg:expr)*) => {
         sqlx::query_as!(
             Row,
-            "SELECT m.id, m.source_id, s.platform, s.address, m.market_id, m.way, m.status,
+            "SELECT m.id, m.source_id, s.platform, s.typed_address AS address, m.market_id, m.way, m.status,
                     m.failed_step, m.parts, m.files, m.access, m.access_names, m.turn, m.position,
                     m.report, m.result, m.waiting_until, m.error, m.error_detail, m.created_by,
                     m.created_at, m.updated_at, m.read_at, m.finished_at
@@ -372,13 +372,16 @@ pub async fn create(tx: &mut TenantTx, actor: &str, input: &NewMove) -> Result<M
         .ok_or_else(|| invalid("invalid_address", "the address of the old shop is not one"))?;
     let tenant = tx.tenant_id();
     let source = sqlx::query_scalar!(
-        "INSERT INTO move_sources (id, tenant_id, platform, address) VALUES ($1, $2, $3, $4)
-         ON CONFLICT (tenant_id, platform, address) DO UPDATE SET address = EXCLUDED.address
+        "INSERT INTO move_sources (id, tenant_id, platform, address, typed_address)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (tenant_id, platform, address)
+         DO UPDATE SET typed_address = EXCLUDED.typed_address
          RETURNING id",
         crate::id::new_id(),
         tenant,
         input.platform.as_str(),
-        old.address()
+        old.address(),
+        old.typed()
     )
     .fetch_one(&mut **tx)
     .await?;
@@ -624,10 +627,15 @@ pub async fn set_access(
     let mut access = opened(Some(secrets), tenant, &r)?;
     let mut files = r.files()?;
     for (name, value) in &input.values {
-        let known = if files_way {
+        let is_answer = files_way && source::answers(platform).contains(&name.as_str());
+        let is_link = files_way && !is_answer;
+        let known = if is_answer {
+            matches!(value.trim(), "" | "yes")
+        } else if files_way {
             source::files(platform).iter().any(|k| k.name == name)
         } else {
-            source::keys(platform).contains(&name.as_str())
+            let keys = [source::keys(platform), source::optional_keys(platform)];
+            keys.iter().any(|k| k.contains(&name.as_str()))
         };
         let value = value.trim();
         if !known || value.len() > 2000 {
@@ -636,14 +644,14 @@ pub async fn set_access(
                 format!("{name:?} is not asked for"),
             ));
         }
-        if files_way {
+        if is_link {
             files.remove(name);
         }
         if value.is_empty() {
             access.remove(name);
             continue;
         }
-        if files_way {
+        if is_link {
             fetch
                 .check_https(value)
                 .map_err(|_| invalid("invalid_link", "the link must start with https://"))?;
@@ -925,26 +933,28 @@ async fn advance(
     position: &Position,
     report: &Report,
     writing: bool,
+    wait_until: Option<DateTime<Utc>>,
 ) -> Result<bool, Error> {
     let report = to(report)?;
     let saved = sqlx::query!(
         "UPDATE shop_moves SET turn = turn + 1, position = $3,
                 report = CASE WHEN $5 THEN report ELSE $4 END,
                 result = CASE WHEN $5 THEN $4 ELSE result END,
-                waiting_until = NULL, updated_at = now()
+                waiting_until = $6, updated_at = now()
          WHERE id = $1 AND turn = $2 AND status IN ('reading', 'writing')",
         id,
         turn,
         to(position)?,
         report,
-        writing
+        writing,
+        wait_until
     )
     .execute(&mut **tx)
     .await?
     .rows_affected()
         > 0;
     if saved {
-        let job = step_job(tx.tenant_id(), id, turn + 1, None);
+        let job = step_job(tx.tenant_id(), id, turn + 1, wait_until);
         queue::enqueue(&mut **tx, &job).await?;
     }
     Ok(saved)
@@ -1077,7 +1087,7 @@ async fn save_link(
 ) -> Result<(), Error> {
     let mut tx = tenant_tx(db, tenant).await?;
     let (position, report) = (of(r.position.clone())?, of(r.report.clone())?);
-    if advance(&mut tx, (r.id, r.turn), &position, &report, false).await? {
+    if advance(&mut tx, (r.id, r.turn), &position, &report, false, None).await? {
         save_files(&mut tx, r.id, files).await?;
         tx.commit().await?;
     }
@@ -1185,7 +1195,7 @@ async fn read_turn(
         None => {
             seen.complete = seen.error.is_none();
             let whole = matches!(part, Part::Products | Part::Categories | Part::Pages);
-            if seen.complete && whole {
+            if seen.complete && whole && source.sees_all(part) {
                 let gone = writer::gone(&mut tx, (id, r.source_id), part).await?;
                 seen.notes("gone_there", gone, "");
             }
@@ -1205,7 +1215,8 @@ async fn read_turn(
         .await?;
         return Ok(tx.commit().await?);
     }
-    if advance(&mut tx, (id, turn), &position, &report, false).await? {
+    let wait = batch.wait_until;
+    if advance(&mut tx, (id, turn), &position, &report, false, wait).await? {
         tx.commit().await?;
     }
     Ok(())
@@ -1215,6 +1226,7 @@ async fn stop(db: &PgPool, tenant: Uuid, me: (Uuid, i32), e: &ReadError) -> Resu
     let (code, detail) = match e {
         ReadError::Credentials => ("key_refused", String::new()),
         ReadError::Blocked(what) => ("shop_blocks_us", what.clone()),
+        ReadError::Stop(n) => (n.code.as_str(), n.at.clone()),
         e => ("unexpected", e.to_string()),
     };
     fail(db, tenant, me, code, &detail).await
@@ -1327,7 +1339,7 @@ async fn write_turn(
         }
     }
     let mut tx = tenant_tx(db, tenant).await?;
-    if advance(&mut tx, (id, turn), &position, &result, true).await? {
+    if advance(&mut tx, (id, turn), &position, &result, true, None).await? {
         tx.commit().await?;
     }
     Ok(())
