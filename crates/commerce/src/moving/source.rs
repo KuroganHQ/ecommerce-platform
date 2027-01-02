@@ -84,6 +84,15 @@ pub fn answers(platform: Platform) -> &'static [&'static str] {
     }
 }
 
+/// Keys and answers that are no secrets. They stay with the old shop for its next run.
+pub fn choices(platform: Platform) -> &'static [&'static str] {
+    match platform {
+        Platform::Shopify => &["shop", "client_id", "places", "prices_without_vat"],
+        Platform::Woocommerce => &["prices_without_vat"],
+        Platform::Shoptet => &[],
+    }
+}
+
 /// The value of a key as it is stored; `None` when it cannot be one.
 pub fn accept(platform: Platform, key: &str, value: &str) -> Option<String> {
     match platform {

@@ -209,6 +209,7 @@ struct Row {
     files: Value,
     access: Option<Vec<u8>>,
     access_names: Vec<String>,
+    choices: Value,
     turn: i32,
     position: Value,
     report: Value,
@@ -244,12 +245,24 @@ impl Row {
         of(self.files.clone())
     }
 
+    fn choices(&self) -> Result<BTreeMap<String, String>, Error> {
+        of(self.choices.clone())
+    }
+
+    fn given(&self) -> Result<Vec<String>, Error> {
+        let mut names = self.access_names.clone();
+        names.extend(self.choices()?.into_keys());
+        names.sort();
+        Ok(names)
+    }
+
     fn old(&self) -> Result<OldShop, Error> {
         OldShop::parse(&self.address).ok_or_else(|| internal("unreadable address of a move"))
     }
 
     fn view(self, pictures: PictureCount) -> Result<Move, Error> {
         Ok(Move {
+            access: self.given()?,
             id: self.id,
             platform: self.platform()?,
             way: Way::parse(&self.way),
@@ -261,7 +274,6 @@ impl Row {
             result: of(self.result)?,
             address: self.address,
             failed_step: self.failed_step,
-            access: self.access_names,
             pictures,
             waiting_until: self.waiting_until,
             error: self.error,
@@ -280,7 +292,7 @@ macro_rules! rows {
         sqlx::query_as!(
             Row,
             "SELECT m.id, m.source_id, s.platform, s.typed_address AS address, m.market_id, m.way, m.status,
-                    m.failed_step, m.parts, m.files, m.access, m.access_names, m.turn, m.position,
+                    m.failed_step, m.parts, m.files, m.access, m.access_names, s.choices, m.turn, m.position,
                     m.report, m.result, m.waiting_until, m.error, m.error_detail, m.created_by,
                     m.created_at, m.updated_at, m.read_at, m.finished_at
              FROM shop_moves m JOIN move_sources s ON s.id = m.source_id " + $tail
@@ -606,11 +618,27 @@ fn opened(
     tenant: Uuid,
     r: &Row,
 ) -> Result<BTreeMap<String, String>, Error> {
-    let (Some(sealed), Some(secrets)) = (&r.access, secrets) else {
-        return Ok(BTreeMap::new());
-    };
-    let plain = secrets.open(sealed, &aad(tenant, r.id)).map_err(internal)?;
-    serde_json::from_slice(&plain).map_err(|_| internal("stored access is unreadable"))
+    let mut access = r.choices()?;
+    if let (Some(sealed), Some(secrets)) = (&r.access, secrets) {
+        let plain = secrets.open(sealed, &aad(tenant, r.id)).map_err(internal)?;
+        let keys: BTreeMap<String, String> =
+            serde_json::from_slice(&plain).map_err(|_| internal("stored access is unreadable"))?;
+        access.extend(keys);
+    }
+    Ok(access)
+}
+
+/// Whether an earlier run wrote what a key of the old shop opened.
+async fn brought_by_key(tx: &mut TenantTx, r: &Row) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM shop_moves
+                          WHERE source_id = $1 AND id <> $2 AND way = 'connection'
+                            AND result <> '{}') AS "x!""#,
+        r.source_id,
+        r.id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 pub async fn set_access(
@@ -664,10 +692,27 @@ pub async fn set_access(
             _ => invalid("invalid_access", format!("{name:?} cannot be this")),
         })?;
         if name == "shop" && access.get(name).is_some_and(|known| *known != value) {
+            if brought_by_key(tx, &r).await? {
+                return Err(conflict(
+                    "other_shop",
+                    "another shop was moved from this address",
+                ));
+            }
             access.remove("places");
         }
         access.insert(name.clone(), value);
     }
+    let kept = source::choices(platform);
+    let (choices, access): (BTreeMap<_, _>, BTreeMap<_, _>) = access
+        .into_iter()
+        .partition(|(name, _)| kept.contains(&name.as_str()));
+    sqlx::query!(
+        "UPDATE move_sources SET choices = $2 WHERE id = $1",
+        r.source_id,
+        to(&choices)?
+    )
+    .execute(&mut **tx)
+    .await?;
     let plain = serde_json::to_vec(&access).map_err(internal)?;
     let names: Vec<String> = access.keys().cloned().collect();
     sqlx::query!(
@@ -698,9 +743,10 @@ pub async fn keys(
 ) -> Result<(Platform, BTreeMap<String, String>), Error> {
     let r = row(tx, id).await?;
     let access = opened(Some(secrets), tx.tenant_id(), &r)?;
-    if Way::parse(&r.way) != Way::Connection || access.is_empty() {
+    if Way::parse(&r.way) != Way::Connection {
         return Err(conflict("nothing_to_read", "give the key first"));
     }
+    can_be_read(&r)?;
     Ok((r.platform()?, access))
 }
 
@@ -762,9 +808,10 @@ fn can_be_read(r: &Row) -> Result<(), Error> {
                 format!("match the columns of {name}"),
             ));
         }
-    } else if source::keys(r.platform()?)
-        .iter()
-        .any(|k| !r.access_names.iter().any(|n| n == k))
+    } else if let given = r.given()?
+        && source::keys(r.platform()?)
+            .iter()
+            .any(|k| !given.iter().any(|n| n == k))
     {
         return Err(conflict("nothing_to_read", "give the key first"));
     }
