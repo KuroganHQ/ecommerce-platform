@@ -60,6 +60,7 @@ pub const EDGE_PURGE: &str = "edge.purge";
 pub struct Extra {
     pub edge: EdgePurge,
     pub fetch: SafeClient,
+    pub shopify_url: String,
     pub urls: PublicUrls,
     pub ai: Ai,
     pub webhooks: Option<commerce::webhooks::Webhooks>,
@@ -105,6 +106,7 @@ impl Extra {
         Ok(Self {
             edge: EdgePurge::disabled(),
             fetch: SafeClient::new(Vec::<String>::new())?,
+            shopify_url: commerce::moving::shopify::ADMIN_URL.into(),
             urls: PublicUrls::default(),
             ai: Ai::fake(),
             webhooks: None,
@@ -192,6 +194,7 @@ pub fn all(
         storage: storage.clone(),
         fetch: e2.fetch.clone(),
         secrets: e2.webhooks.as_ref().map(|w| w.secrets.clone()),
+        shopify_url: e2.shopify_url.clone(),
     };
     let picture_mover = mover.clone();
     let urls = e4.urls.clone();

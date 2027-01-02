@@ -143,6 +143,8 @@ pub struct AppState {
     pub vies: commerce::vies::Vies,
     pub experiments: Option<commerce::experiments::ExperimentKey>,
     pub fetch: platform::http::SafeClient,
+    /// `SHOPIFY_ADMIN_URL`: where a shop that moves here from Shopify answers.
+    pub shopify_url: String,
     pub same_origin_ready: bool,
     pub self_signup: Option<Arc<rate_limit::StorefrontLimiter>>,
     pub billing: Option<commerce::billing::Billing>,

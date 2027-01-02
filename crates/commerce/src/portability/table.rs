@@ -80,7 +80,7 @@ fn delimiter(bytes: &[u8]) -> u8 {
     )
 }
 
-pub(crate) fn open(
+pub(super) fn open(
     bytes: &[u8],
     max_columns: usize,
     flexible: bool,
@@ -116,7 +116,7 @@ pub(crate) fn open(
     Ok((reader, headers))
 }
 
-pub(crate) fn each_row(
+pub(super) fn each_row(
     mut reader: csv::Reader<&[u8]>,
     max_cell: usize,
     mut f: impl FnMut(csv::Position, &csv::StringRecord),

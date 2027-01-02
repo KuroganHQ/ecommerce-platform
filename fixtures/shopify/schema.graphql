@@ -891,7 +891,6 @@ interface Node {
 type Order implements Node {
   billingAddress: MailingAddress
   cancelledAt: DateTime
-  closed: Boolean!
   currencyCode: CurrencyCode!
   customer: Customer
   displayFinancialStatus: OrderDisplayFinancialStatus

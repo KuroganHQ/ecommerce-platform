@@ -9,7 +9,6 @@ query Orders($range: String, $first: Boolean!) {
       name
       number
       test
-      closed
       processedAt
       cancelledAt
       displayFinancialStatus

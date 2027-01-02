@@ -13,7 +13,7 @@ const MAX_ALT: usize = 500;
 const MAX_SKU: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Source {
+enum Source {
     Same(Col),
     Grams,
     Tracker,
@@ -24,38 +24,26 @@ pub(crate) enum Source {
     PicturePosition,
     PictureAlt,
     VariantPicture,
-    CompareAt,
-    Taxable,
-    Policy,
-    Status,
-    Published,
-    SeoTitle,
-    SeoDescription,
 }
 
-impl Source {
-    /// Columns the product import leaves out and says so; a move of the whole shop reads them.
-    fn only_moved(self) -> bool {
-        matches!(
-            self,
-            Self::CompareAt
-                | Self::Taxable
-                | Self::Policy
-                | Self::Status
-                | Self::Published
-                | Self::SeoTitle
-                | Self::SeoDescription
-        )
-    }
+/// Headings of an export that changed over time, the older one first.
+pub(crate) mod headings {
+    pub const HANDLE: &[&str] = &["handle", "url handle"];
+    pub const DESCRIPTION: &[&str] = &["body (html)", "description"];
+    pub const SKU: &[&str] = &["variant sku", "sku"];
+    pub const PRICE: &[&str] = &["variant price", "price"];
+    pub const GRAMS: &[&str] = &["variant grams", "weight value (grams)"];
+    pub const TRACKER: &[&str] = &["variant inventory tracker", "inventory tracker"];
+    pub const QUANTITY: &[&str] = &["variant inventory qty", "inventory quantity"];
+    pub const BARCODES: &[&str] = &["variant barcode", "variant barcodes", "barcode", "barcodes"];
+    pub const PICTURE: &[&str] = &["image src", "product image url"];
+    pub const VARIANT_PICTURE: &[&str] = &["variant image", "variant image url"];
 }
 
 const COLUMNS: &[(&[&str], Source)] = &[
-    (&["handle", "url handle"], Source::Same(Col::Handle)),
+    (headings::HANDLE, Source::Same(Col::Handle)),
     (&["title"], Source::Same(Col::Title)),
-    (
-        &["body (html)", "description"],
-        Source::Same(Col::Description),
-    ),
+    (headings::DESCRIPTION, Source::Same(Col::Description)),
     (&["vendor"], Source::Same(Col::Brand)),
     (&["type"], Source::Same(Col::Categories)),
     (&["option1 name"], Source::Same(Col::OptionName(0))),
@@ -64,71 +52,40 @@ const COLUMNS: &[(&[&str], Source)] = &[
     (&["option2 value"], Source::Same(Col::OptionValue(1))),
     (&["option3 name"], Source::Same(Col::OptionName(2))),
     (&["option3 value"], Source::Same(Col::OptionValue(2))),
-    (&["variant sku", "sku"], Source::Same(Col::Sku)),
-    (&["variant price", "price"], Source::Same(Col::Price(0))),
-    (&["variant grams", "weight value (grams)"], Source::Grams),
-    (
-        &["variant inventory tracker", "inventory tracker"],
-        Source::Tracker,
-    ),
-    (
-        &["variant inventory qty", "inventory quantity"],
-        Source::Quantity,
-    ),
-    (
-        &["variant barcode", "variant barcodes", "barcode", "barcodes"],
-        Source::Barcodes,
-    ),
+    (headings::SKU, Source::Same(Col::Sku)),
+    (headings::PRICE, Source::Same(Col::Price(0))),
+    (headings::GRAMS, Source::Grams),
+    (headings::TRACKER, Source::Tracker),
+    (headings::QUANTITY, Source::Quantity),
+    (headings::BARCODES, Source::Barcodes),
     (&["gift card"], Source::GiftCard),
-    (&["image src", "product image url"], Source::Picture),
+    (headings::PICTURE, Source::Picture),
     (&["image position"], Source::PicturePosition),
     (&["image alt text"], Source::PictureAlt),
-    (
-        &["variant image", "variant image url"],
-        Source::VariantPicture,
-    ),
-    (
-        &["variant compare at price", "compare-at price"],
-        Source::CompareAt,
-    ),
-    (&["variant taxable", "charge tax"], Source::Taxable),
-    (
-        &[
-            "variant inventory policy",
-            "continue selling when out of stock",
-        ],
-        Source::Policy,
-    ),
-    (&["status"], Source::Status),
-    (
-        &["published", "published on online store"],
-        Source::Published,
-    ),
-    (&["seo title"], Source::SeoTitle),
-    (&["seo description"], Source::SeoDescription),
+    (headings::VARIANT_PICTURE, Source::VariantPicture),
 ];
 
-pub(crate) fn is_export(headers: &[String]) -> bool {
+pub(super) fn is_export(headers: &[String]) -> bool {
     let has = |name: &str| headers.iter().any(|h| h.eq_ignore_ascii_case(name));
     (has("handle") || has("url handle")) && has("title") && has("option1 value")
 }
 
-pub(crate) struct Record {
-    pub(crate) line: u64,
-    pub(crate) too_long: bool,
+struct Record {
+    line: u64,
+    too_long: bool,
     cells: HashMap<Source, String>,
 }
 
 impl Record {
-    pub(crate) fn get(&self, source: Source) -> Option<&str> {
+    fn get(&self, source: Source) -> Option<&str> {
         self.cells.get(&source).map(String::as_str)
     }
 
-    pub(crate) fn col(&self, col: Col) -> Option<&str> {
+    fn col(&self, col: Col) -> Option<&str> {
         self.get(Source::Same(col))
     }
 
-    pub(crate) fn is_variant(&self) -> bool {
+    fn is_variant(&self) -> bool {
         [Col::Title, Col::OptionValue(0), Col::Sku, Col::Price(0)]
             .iter()
             .any(|c| self.col(*c).is_some())
@@ -302,23 +259,11 @@ fn lines(records: &[Record], has_tracker: bool, problems: &mut Vec<(u64, Problem
         .collect()
 }
 
-/// The rows of a file by product, in the order of the file.
-pub(crate) struct Products {
-    sources: Vec<Option<Source>>,
-    filled: Vec<bool>,
-    pub(crate) rows: Vec<Vec<Record>>,
-}
-
-impl Products {
-    pub(crate) fn has(&self, source: Source) -> bool {
-        self.sources.contains(&Some(source))
-    }
-}
-
-pub(crate) fn products(
+pub(super) fn read(
     reader: csv::Reader<&[u8]>,
-    headers: &[String],
-) -> Result<Products, FileError> {
+    headers: Vec<String>,
+    price_markets: &[String],
+) -> Result<File, FileError> {
     let sources: Vec<Option<Source>> = headers
         .iter()
         .map(|h| {
@@ -352,33 +297,17 @@ pub(crate) fn products(
         });
         products[at].push(record);
     })?;
-    Ok(Products {
-        sources,
-        filled,
-        rows: products,
-    })
-}
-
-pub(super) fn read(
-    reader: csv::Reader<&[u8]>,
-    headers: Vec<String>,
-    price_markets: &[String],
-) -> Result<File, FileError> {
-    let products = products(reader, &headers)?;
-    let has_tracker = products.has(Source::Tracker);
+    let has_tracker = sources.contains(&Some(Source::Tracker));
     let mut problems = Vec::new();
     let mut lines: Vec<Line> = products
-        .rows
         .iter()
         .flat_map(|records| lines(records, has_tracker, &mut problems))
         .collect();
     lines.sort_by_key(|l| l.line);
     let ignored = headers
         .iter()
-        .zip(products.sources.iter().zip(products.filled))
-        .filter(|(h, (source, filled))| {
-            source.is_none_or(Source::only_moved) && *filled && !h.is_empty()
-        })
+        .zip(sources.iter().zip(filled))
+        .filter(|(h, (source, filled))| source.is_none() && *filled && !h.is_empty())
         .map(|(h, _)| h.clone())
         .collect();
     Ok(File {

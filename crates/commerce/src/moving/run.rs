@@ -610,7 +610,7 @@ pub async fn set_access(
         let known = if files_way {
             source::files(platform).iter().any(|k| k.name == name)
         } else {
-            source::keys(platform).contains(&name.as_str())
+            source::keys(platform).iter().any(|k| k.name == name)
         };
         let value = value.trim();
         if !known || value.len() > 2000 {
@@ -631,8 +631,17 @@ pub async fn set_access(
                 .check_https(value)
                 .map_err(|_| invalid("invalid_link", "the link must start with https://"))?;
             files.insert(name.clone(), MoveFile::expected(None, 0));
+            access.insert(name.clone(), value.to_owned());
+            continue;
         }
-        access.insert(name.clone(), value.to_owned());
+        let value = source::accept(platform, name, value).ok_or_else(|| match name.as_str() {
+            "shop" => invalid("invalid_shop_name", "this does not name the old shop"),
+            _ => invalid("invalid_access", format!("{name:?} cannot be this")),
+        })?;
+        if name == "shop" && access.get(name).is_some_and(|known| *known != value) {
+            access.remove("places");
+        }
+        access.insert(name.clone(), value);
     }
     let plain = serde_json::to_vec(&access).map_err(internal)?;
     let names: Vec<String> = access.keys().cloned().collect();
@@ -655,6 +664,30 @@ pub async fn set_access(
     )
     .await?;
     get(tx, id).await
+}
+
+/// The keys of a connection, to look at the old shop before it is read.
+pub async fn keys(
+    tx: &mut TenantTx,
+    secrets: &SecretBox,
+    id: Uuid,
+) -> Result<(Platform, BTreeMap<String, String>), Error> {
+    let r = row(tx, id).await?;
+    let access = opened(Some(secrets), tx.tenant_id(), &r)?;
+    if Way::parse(&r.way) != Way::Connection || access.is_empty() {
+        return Err(conflict("nothing_to_read", "give the key first"));
+    }
+    Ok((r.platform()?, access))
+}
+
+pub fn refusal(e: ReadError) -> Error {
+    match e {
+        ReadError::Credentials => invalid("key_refused", "the old shop refused the key"),
+        ReadError::Blocked(what) => invalid(source::reason(&what), what),
+        ReadError::RetryAt(at) => conflict("shop_asks_to_wait", at.to_rfc3339()),
+        ReadError::Other(e) => e,
+        e => invalid("unexpected_answer", e.to_string()),
+    }
 }
 
 fn step_job(tenant: Uuid, id: Uuid, turn: i32, at: Option<DateTime<Utc>>) -> NewJob<'static> {
@@ -708,7 +741,7 @@ pub async fn read(tx: &mut TenantTx, actor: &str, id: Uuid, input: &Parts) -> Re
         }
     } else if source::keys(r.platform()?)
         .iter()
-        .any(|k| !r.access_names.iter().any(|n| n == k))
+        .any(|k| k.required && !r.access_names.iter().any(|n| n == k.name))
     {
         return Err(conflict("nothing_to_read", "give the key first"));
     }
@@ -855,6 +888,8 @@ pub struct Worker {
     pub storage: Storage,
     pub fetch: SafeClient,
     pub secrets: Option<SecretBox>,
+    /// [`super::shopify::ADMIN_URL`], or the stand-in's.
+    pub shopify_url: String,
 }
 
 pub async fn fail(
@@ -1058,6 +1093,7 @@ async fn read_turn(
     let opening = Opening {
         storage: worker.storage.clone(),
         fetch: worker.fetch.clone(),
+        shopify_url: worker.shopify_url.clone(),
         tenant,
         id,
         platform: r.platform()?,
@@ -1170,7 +1206,7 @@ async fn read_turn(
 async fn stop(db: &PgPool, tenant: Uuid, me: (Uuid, i32), e: &ReadError) -> Result<(), Error> {
     let (code, detail) = match e {
         ReadError::Credentials => ("key_refused", String::new()),
-        ReadError::Blocked(what) => ("shop_blocks_us", what.clone()),
+        ReadError::Blocked(what) => (source::reason(what), what.clone()),
         e => ("unexpected", e.to_string()),
     };
     fail(db, tenant, me, code, &detail).await

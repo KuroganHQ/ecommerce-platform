@@ -311,6 +311,7 @@ async fn serve() -> anyhow::Result<()> {
             })
             .transpose()?,
         fetch: platform::http::SafeClient::from_env()?,
+        shopify_url: commerce::moving::shopify::admin_url(),
         same_origin_ready: checkout_cfg.same_origin_ready,
         domains: platform::config::DomainConfig::from_env(cfg.env)?,
         google: google_sign_in(cfg.env)?,

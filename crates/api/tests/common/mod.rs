@@ -217,6 +217,7 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
             EXPERIMENTS_SECRET.as_bytes(),
         )),
         fetch: platform::http::SafeClient::new(["localhost".to_owned()]).unwrap(),
+        shopify_url: commerce::moving::shopify::ADMIN_URL.into(),
         same_origin_ready: true,
         search_console: None,
         github: None,

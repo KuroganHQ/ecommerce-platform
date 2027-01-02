@@ -355,7 +355,7 @@ impl Files {
     }
 }
 
-fn page<'a, T>(all: &'a [T], after: Option<&str>) -> (&'a [T], Option<String>) {
+pub(super) fn page<'a, T>(all: &'a [T], after: Option<&str>) -> (&'a [T], Option<String>) {
     let from = after
         .and_then(|a| a.parse::<usize>().ok())
         .unwrap_or(0)

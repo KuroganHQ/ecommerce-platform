@@ -5,13 +5,13 @@ use std::time::Duration;
 use chrono::{TimeDelta, Utc};
 use platform::http::{Answer, FetchError, KeyedClient, Limits, SafeClient};
 use reqwest::header::{HeaderMap, HeaderValue};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::note;
 use crate::moving::reader::ReadError;
+use crate::moving::tabular::note;
 
 /// The newest version Shopify calls stable. Its schema is in `fixtures/shopify/schema.graphql`,
 /// written by `apps/mocks/scripts/shopify-schema.ts`.
@@ -23,12 +23,11 @@ const LIMITS: Limits = Limits {
     max_bytes: 32 * 1024 * 1024,
     timeout: Duration::from_secs(60),
 };
-const LONGEST_WAIT: Duration = Duration::from_secs(30);
+const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const TRY_AGAIN: TimeDelta = TimeDelta::seconds(60);
 
-/// What opens the shop. Sealed by the caller, never logged.
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// What opens the shop.
+#[derive(Clone)]
 pub enum Access {
     /// The merchant's own app: its token lasts a day and is asked for again.
     App {
@@ -145,7 +144,7 @@ impl Client {
             if let Some(got) = answer.header("x-shopify-api-version")
                 && got != API_VERSION
             {
-                return Err(ReadError::Invalid(note("api_version", None, got)));
+                return Err(ReadError::Invalid(note("unexpected_answer", got)));
             }
             let said: Said = serde_json::from_slice(&answer.body)
                 .map_err(|_| ReadError::Blocked("not_shopify".into()))?;
@@ -153,9 +152,8 @@ impl Client {
                 self.pace(|p| p.note(query, cost));
             }
             if said.errors.is_null() {
-                return serde_json::from_value(said.data.unwrap_or_default()).map_err(|e| {
-                    ReadError::Invalid(note("unexpected_answer", Some(query.name), e.to_string()))
-                });
+                return serde_json::from_value(said.data.unwrap_or_default())
+                    .map_err(|_| ReadError::Invalid(note("unexpected_answer", query.name)));
             }
             if said.errors[0]["extensions"]["code"] != "THROTTLED" {
                 return Err(refusal(query, &said.errors));
@@ -271,8 +269,8 @@ fn refusal(query: &Query, errors: &Value) -> ReadError {
         Some("SHOP_INACTIVE") => ReadError::Blocked("shop_frozen".into()),
         _ if message.contains("not approved") => ReadError::Scope(CUSTOMER_DATA.into()),
         _ => {
-            let message: String = message.chars().take(300).collect();
-            ReadError::Invalid(note("shopify_error", Some(query.name), message))
+            tracing::warn!(query = query.name, message, "Shopify refused a query");
+            ReadError::Invalid(note("unexpected_answer", query.name))
         }
     }
 }

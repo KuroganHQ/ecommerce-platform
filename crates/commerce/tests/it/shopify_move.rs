@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -10,9 +10,14 @@ use commerce::moving::reader::{Batch, Cursor, Part, ReadError, Reader};
 use commerce::moving::record::{
     Benefit, CategoryRef, Data, Decision, Place, Product, Record, Target, Tracking, Vat, Visibility,
 };
-use commerce::moving::shopify::{API_VERSION, Access, CUSTOMER_DATA, Connection, Files, Settings};
+use commerce::moving::shopify::{API_VERSION, Access, CUSTOMER_DATA, Connection, FILES, Files};
+use commerce::moving::source::Defaults;
+use commerce::moving::tabular::{self, Columns, MoveFile};
+use object_store::ObjectStoreExt;
+use object_store::path::Path;
 use platform::http::SafeClient;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 const PRODUCTS: &[u8] = include_bytes!("../../../../fixtures/shopify/products.csv");
 const OLD_PRODUCTS: &[u8] =
@@ -70,27 +75,46 @@ fn noted(record: &Record) -> Vec<&str> {
     record.notes.iter().map(|n| n.code.as_str()).collect()
 }
 
-fn usd() -> Settings {
-    Settings {
-        locale: "en".into(),
-        currency: "USD".into(),
-        vat: Vat::Included,
+async fn stored(files: &[(&str, &[u8])]) -> Files {
+    let (tenant, id) = (Uuid::now_v7(), Uuid::now_v7());
+    let storage = testkit::memory_storage();
+    let mut known = BTreeMap::new();
+    for (kind, bytes) in files {
+        let key = Path::from(format!("moves/{tenant}/{id}/files/{kind}"));
+        storage
+            .private
+            .put(&key, bytes.to_vec().into())
+            .await
+            .unwrap();
+        let file = MoveFile::expected(Some(format!("{kind}.csv")), bytes.len() as u64);
+        let columns = FILES.iter().find(|k| k.name == *kind).unwrap().columns;
+        let seen = tabular::inspect(bytes, &file, columns, false, &Columns::new()).unwrap();
+        assert!(seen.missing.is_empty(), "{kind}: {:?}", seen.missing);
+        known.insert((*kind).to_owned(), seen);
     }
-}
-
-fn open(files: &[(&str, &[u8])]) -> Files {
-    Files::open(files, &usd()).unwrap()
+    Files {
+        storage,
+        tenant,
+        id,
+        files: known,
+        defaults: Defaults {
+            locale: "en".into(),
+            currency: "USD".into(),
+            now: chrono::Utc::now(),
+        },
+    }
 }
 
 #[tokio::test]
 async fn a_product_file_gives_whole_products() {
     for (file, both) in [(PRODUCTS, true), (OLD_PRODUCTS, false)] {
-        let files = open(&[("products.csv", file)]);
+        let files = stored(&[("products", file)]).await;
         assert_eq!(files.parts(), [Part::Products]);
         let batch = all(&files, Part::Products).await.unwrap();
-        assert_eq!((batch.records.len(), batch.total), (1, Some(1)));
+        assert_eq!(batch.records.len(), 1);
         let record = &batch.records[0];
         assert_eq!(record.old_urls, ["/products/glazed-mug"]);
+        assert_eq!(noted(record), ["currency_assumed", "vat_assumed"]);
         let p = data!(record, Product);
         assert_eq!(p.texts[0].title.as_deref(), Some("Glazed Mug"));
         assert_eq!(p.brand.as_deref(), Some("Juniper Kiln"));
@@ -108,6 +132,7 @@ async fn a_product_file_gives_whole_products() {
         if both {
             assert_eq!(stock, Tracking::Unknown, "the file left the quantity out");
             assert_eq!(p.texts[0].seo_title.as_deref(), Some("Blue stoneware mug"));
+            assert_eq!(p.variants.len(), 2, "a row with a picture is no variant");
             let white = &p.variants[1];
             assert_eq!(white.sku.as_deref(), Some("0006-W"));
             assert_eq!(white.prices[0].regular, None);
@@ -122,29 +147,24 @@ async fn a_product_file_gives_whole_products() {
 
 const SHORT: &str = "Handle,Title,Option1 Name,Option1 Value,Variant SKU,Variant Inventory Tracker,\
 Variant Inventory Qty,Variant Inventory Policy,Variant Price,Variant Compare At Price,\
-Variant Taxable,Variant Barcode,Gift Card,Status,Published";
-
-async fn products(rows: &str, settings: &Settings) -> Batch {
-    let file = format!("{SHORT}\n{rows}\n");
-    let files = Files::open(&[("p.csv", file.as_bytes())], settings).unwrap();
-    all(&files, Part::Products).await.unwrap()
-}
+Variant Barcode,Gift Card,Status,Published";
 
 #[tokio::test]
 async fn prices_stock_and_visibility_of_a_file_say_no_more_than_the_file() {
-    let net = Settings {
-        vat: Vat::Excluded(None),
-        ..usd()
-    };
-    let batch = products(
-        "a,A,Title,Default Title,,,,deny,\"24,00\",24.00,true,123,false,active,true\n\
-         b,B,Title,Default Title,B-1,shopify,-3,continue,10.00,9.00,false,,false,draft,true\n\
-         c,C,Title,Default Title,C-1,shopify,1,deny,ask,,true,,false,active,false\n\
-         d,Card,Title,Default Title,D-1,,,deny,50.00,,false,,true,active,true",
-        &net,
-    )
-    .await;
-    assert_eq!(codes(&batch), [("gift_card", "Card")]);
+    let file = format!(
+        "{SHORT}\n\
+         a,A,Title,Default Title,,,,deny,\"24,00\",24.00,123,false,active,true\n\
+         b,B,Title,Default Title,B-1,shopify,-3,continue,10.00,9.00,,false,draft,true\n\
+         c,C,Title,Default Title,C-1,shopify,1,deny,ask,,,false,active,false\n\
+         d,Card,Title,Default Title,D-1,,,deny,50.00,,,true,active,true\n\
+         ,No handle,Title,Default Title,E-1,,,deny,50.00,,,false,active,true\n"
+    );
+    let files = stored(&[("products", file.as_bytes())]).await;
+    let batch = all(&files, Part::Products).await.unwrap();
+    assert_eq!(
+        codes(&batch),
+        [("gift_card", "Card"), ("row_incomplete", "products.csv:6")]
+    );
     let [a, b, c] = &batch.records[..] else {
         panic!("{batch:?}")
     };
@@ -154,28 +174,28 @@ async fn prices_stock_and_visibility_of_a_file_say_no_more_than_the_file() {
     assert_eq!(of(a).variants[0].sku, None);
     assert_eq!(price(&of(a)).amount, dec("24.00"), "a decimal comma");
     assert_eq!(price(&of(a)).regular, None, "the same price is no sale");
-    assert_eq!(price(&of(a)).vat, Vat::Excluded(None));
-    assert_eq!(noted(a), ["invalid_ean"]);
     let stock = |p: &Product| p.variants[0].stock.clone().unwrap();
     assert_eq!(stock(&of(a)).tracking, Tracking::Untracked);
     assert_eq!(stock(&of(b)).tracking, Tracking::Tracked(dec("0")));
     assert!(stock(&of(b)).sell_when_out && !stock(&of(a)).sell_when_out);
-    assert_eq!(price(&of(b)).vat, Vat::Excluded(Some(dec("0"))));
     assert_eq!(price(&of(b)).regular, None, "a lower price is no sale");
-    assert_eq!(of(a).visibility, Visibility::Public);
-    assert_eq!(of(b).visibility, Visibility::Hidden);
-    assert_eq!(of(c).visibility, Visibility::Hidden);
+    let seen = [a, b, c].map(|r| of(r).visibility);
+    assert_eq!(
+        seen,
+        [Visibility::Public, Visibility::Hidden, Visibility::Hidden]
+    );
     assert!(of(c).variants[0].prices.is_empty());
-    assert_eq!(noted(c), ["invalid_price"]);
+    assert!(noted(c).contains(&"price_unreadable"));
 }
 
 #[tokio::test]
 async fn people_and_orders_come_from_their_files() {
-    let files = open(&[
-        ("orders.csv", ORDERS),
-        ("customers.csv", CUSTOMERS),
-        ("redirects.csv", REDIRECTS),
-    ]);
+    let files = stored(&[
+        ("orders", ORDERS),
+        ("customers", CUSTOMERS),
+        ("redirects", REDIRECTS),
+    ])
+    .await;
     let parts = [
         Part::Customers,
         Part::Marketing,
@@ -202,11 +222,12 @@ async fn people_and_orders_come_from_their_files() {
     assert_eq!(orders.records.len(), 1, "both rows are one order");
     let order = data!(orders.records[0], Order);
     assert_eq!(orders.records[0].id, "1042");
+    assert!(noted(&orders.records[0]).is_empty());
     assert_eq!(order.number, "#1042");
     assert_eq!(order.placed_at.to_rfc3339(), "2026-12-10T14:13:52+00:00");
     assert_eq!(
         order.status.as_deref(),
-        Some("partially_refunded, fulfilled")
+        Some("partially refunded, fulfilled")
     );
     assert_eq!(
         (order.total, order.discount),
@@ -231,36 +252,20 @@ async fn people_and_orders_come_from_their_files() {
 }
 
 #[tokio::test]
-async fn files_are_known_by_their_header_and_joined() {
-    let unknown = Files::open(&[("notes.csv", b"a,b\n1,2\n")], &usd()).unwrap_err();
-    assert!(
-        matches!(&unknown, ReadError::Invalid(n) if n.code == "unknown_file" && n.at == "notes.csv")
-    );
-    let broken = Files::open(&[("x.csv", b"\xff\xfe")], &usd()).unwrap_err();
-    assert!(matches!(&broken, ReadError::Invalid(n) if n.code == "broken_file"));
-
-    let mut many = String::from("Redirect from,Redirect to\n");
-    for n in 0..1201 {
-        many.push_str(&format!("/old-{n},/products/p-{n}\n"));
-    }
-    let files = open(&[
-        ("1.csv", many.as_bytes()),
-        (
-            "2.csv",
-            b"Redirect from,Redirect to\n/old-7,/x\n/new,/y\n/half,\n",
-        ),
-    ]);
-    let first = files.read(&at(Part::Redirects, None)).await.unwrap();
-    assert_eq!((first.records.len(), first.total), (500, Some(1202)));
-    let whole = all(&files, Part::Redirects).await.unwrap();
-    assert_eq!(whole.records.len(), 1202);
-    assert_eq!(
-        codes(&whole),
-        [
-            ("unfinished_redirect", "2.csv:4"),
-            ("twice_in_the_files", "/old-7")
-        ]
-    );
+async fn an_order_somebody_waits_for_is_open() {
+    let file = b"Name,Created at,Total,Financial Status,Fulfillment Status,Cancelled at\n\
+        #1,2026-12-10 09:13:52 -0500,1.00,paid,fulfilled,\n\
+        #2,2026-12-10 09:13:52 -0500,1.00,paid,,\n\
+        #3,2026-12-10 09:13:52 -0500,1.00,pending,fulfilled,\n\
+        #4,2026-12-10 09:13:52 -0500,1.00,refunded,,\n\
+        #5,2026-12-10 09:13:52 -0500,1.00,pending,,2026-12-11 09:13:52 -0500\n\
+        #6,some day,1.00,paid,fulfilled,\n";
+    let batch = all(&stored(&[("orders", file)]).await, Part::Orders).await;
+    let batch = batch.unwrap();
+    let open = batch.records.iter().filter(|r| !r.notes.is_empty());
+    let open: Vec<_> = open.map(|r| data!(r, Order).number.as_str()).collect();
+    assert_eq!(open, ["#2", "#3"]);
+    assert_eq!(codes(&batch), [("order_date_unreadable", "orders.csv:7")]);
 }
 
 type Canned = (u16, Vec<(&'static str, String)>, Value);
@@ -421,7 +426,7 @@ async fn products_arrive_whole() {
         tee.old_urls,
         ["/products/tricko-basic", "/en/products/basic-tee"]
     );
-    assert_eq!(noted(tee), ["video_or_model"]);
+    assert_eq!(noted(tee), ["video_left_out"]);
     let p = data!(tee, Product);
     assert_eq!(p.options, ["Barva", "Velikost"]);
     assert_eq!(
@@ -504,7 +509,10 @@ async fn customers_keep_addresses_and_only_dated_consent_is_a_grant() {
     let server = Server::start().await;
     let shop = server.open();
     let batch = all(&shop, Part::Customers).await.unwrap();
-    assert_eq!(codes(&batch), [("no_email", "Karel Bezmailu")]);
+    assert_eq!(
+        codes(&batch),
+        [("customer_without_email", "Karel Bezmailu")]
+    );
     let jana = data!(batch.records[0], Customer);
     assert_eq!(jana.name.as_deref(), Some("Jana Nováková"));
     assert_eq!(jana.phone.as_deref(), Some("+420601000001"));
@@ -568,7 +576,7 @@ async fn orders_keep_what_was_paid_and_returned() {
     );
     let open = data!(batch.records[3], Order);
     assert_eq!(open.lines.len(), 10, "two are on the next page");
-    assert_eq!(noted(&batch.records[3]), ["open_order"]);
+    assert_eq!(noted(&batch.records[3]), ["order_open"]);
     let cancelled = data!(batch.records[4], Order);
     assert_eq!(
         cancelled.status.as_deref(),
@@ -589,10 +597,7 @@ async fn orders_hidden_after_60_days_are_named() {
     nodes.drain(..2);
     server.first("Orders", (200, vec![], json!({ "data": orders })));
     let batch = all(&server.open(), Part::Orders).await.unwrap();
-    assert_eq!(
-        codes(&batch)[0],
-        ("orders_older_than_60_days", "#1001 – #1002")
-    );
+    assert_eq!(codes(&batch)[0], ("orders_hidden", "#1001 – #1002"));
 }
 
 #[tokio::test]
@@ -658,16 +663,16 @@ async fn only_codes_we_can_state_whole_become_coupons() {
     assert_eq!(
         codes(&batch),
         [
-            ("coupon_once_per_customer", "JEDNOU"),
-            ("coupon_for_some_products", "JENTRICKA"),
-            ("coupon_per_item", "KAZDYKUS"),
-            ("coupon_for_some_customers", "VIP"),
-            ("coupon_minimum_quantity", "TRIKUSY"),
-            ("coupon_combines", "SPOLU"),
-            ("coupon_expired", "LONI"),
-            ("coupon_used_up", "VYCERPANO"),
+            ("coupon_rule_other", "JEDNOU"),
+            ("coupon_rule_other", "JENTRICKA"),
+            ("coupon_rule_other", "KAZDYKUS"),
+            ("coupon_rule_other", "VIP"),
+            ("coupon_rule_other", "TRIKUSY"),
+            ("coupon_rule_other", "SPOLU"),
+            ("coupon_over", "LONI"),
+            ("coupon_over", "VYCERPANO"),
             ("automatic_discount", "Víkendová sleva"),
-            ("coupon_buy_x_get_y", "2PLUS1"),
+            ("coupon_rule_other", "2PLUS1"),
         ]
     );
 }
@@ -812,7 +817,10 @@ async fn other_answers_never_look_like_an_empty_shop() {
         ((200, vec![], json!("<html>")), "blocked not_shopify"),
         ((429, wait, json!({})), "retry"),
         ((503, vec![], json!({})), "retry"),
-        ((200, old, json!({ "data": {} })), "invalid api_version"),
+        (
+            (200, old, json!({ "data": {} })),
+            "invalid unexpected_answer",
+        ),
         (
             (200, vec![], json!({ "data": {} })),
             "invalid unexpected_answer",
@@ -836,16 +844,16 @@ async fn a_check_names_what_the_key_lacks() {
     let server = Server::start().await;
     let found = server.open().check().await.unwrap();
     assert_eq!(
-        (found.name.as_str(), found.host.as_str()),
+        (found.name.as_str(), found.address.as_str()),
         ("Juniper Kiln", "juniper.example")
     );
-    assert!(found.missing_scopes.is_empty() && found.customer_data);
+    assert!(found.missing_rights.is_empty());
     let places: Vec<_> = found
         .places
         .iter()
-        .map(|(id, n)| (id.as_str(), n.as_str()))
+        .map(|p| (p.id.as_str(), p.name.as_str(), p.chosen))
         .collect();
-    assert_eq!(places, [("401", "Sklad"), ("402", "Prodejna")]);
+    assert_eq!(places, [("401", "Sklad", true), ("402", "Prodejna", true)]);
 
     let mut access = recorded("Access", &json!({}));
     access["currentAppInstallation"]["accessScopes"] =
@@ -857,7 +865,7 @@ async fn a_check_names_what_the_key_lacks() {
         None,
     );
     let found = server.open().check().await.unwrap();
-    assert!(!found.missing_scopes.contains(&"read_products"));
-    assert!(found.missing_scopes.contains(&"read_all_orders"));
-    assert!(!found.customer_data && found.places.is_empty());
+    let lacks = |right: &str| found.missing_rights.iter().any(|r| r == right);
+    assert!(!lacks("read_products") && lacks("read_all_orders"));
+    assert!(lacks(CUSTOMER_DATA) && found.places.is_empty());
 }

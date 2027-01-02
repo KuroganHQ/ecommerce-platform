@@ -217,7 +217,7 @@ pub struct Picture {
     pub sku: Option<Arc<str>>,
 }
 
-pub(crate) fn picture_url(v: &str) -> Result<String, Problem> {
+pub(super) fn picture_url(v: &str) -> Result<String, Problem> {
     let valid = v.len() <= MAX_URL
         && reqwest::Url::parse(v).is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
     if valid {

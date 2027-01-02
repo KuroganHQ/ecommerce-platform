@@ -6,18 +6,82 @@ mod connection;
 mod files;
 
 pub use client::{API_VERSION, Access, CUSTOMER_DATA};
-pub use connection::{Connection, Found, SCOPES};
-pub use files::{Files, Settings};
+pub use connection::{Connection, SCOPES};
+pub use files::{FILES, Files};
+
+use std::collections::BTreeMap;
+
+use platform::http::SafeClient;
 
 use super::decimal::Decimal;
-use super::record::{Note, Picture};
+use super::reader::ReadError;
+use super::record::Picture;
+use super::source::Key;
 
-fn note(code: &str, field: Option<&str>, at: impl Into<String>) -> Note {
-    Note {
-        code: code.into(),
-        field: field.map(Into::into),
-        at: at.into(),
+pub const KEYS: &[Key] = &[
+    Key::required("shop"),
+    Key::optional("client_id"),
+    Key::required("secret"),
+    Key::optional("places"),
+];
+/// Why a shop does not let us in ([`ReadError::Blocked`]), each with its own sentence.
+pub const REASONS: &[&str] = &[
+    "app_not_installed",
+    "shop_not_permitted",
+    "no_such_shop",
+    "shop_renamed",
+    "shop_frozen",
+    "shop_locked",
+    "not_shopify",
+];
+/// Where a shop's Admin API is; `SHOP` stands for its name.
+pub const ADMIN_URL: &str = "https://SHOP.myshopify.com";
+
+/// `SHOPIFY_ADMIN_URL`, for a stand-in with `SHOP` in it.
+pub fn admin_url() -> String {
+    let set = std::env::var("SHOPIFY_ADMIN_URL").ok();
+    set.and_then(filled).unwrap_or_else(|| ADMIN_URL.into())
+}
+
+/// A value as it is stored, or `None` when it cannot be one.
+pub fn accept(key: &str, value: &str) -> Option<String> {
+    match key {
+        "shop" => shop_address(value),
+        "places" => value
+            .split(',')
+            .all(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| value.to_owned()),
+        _ => Some(value.to_owned()),
     }
+}
+
+/// `admin_url` is [`ADMIN_URL`], or a stand-in's.
+pub fn connect(
+    http: SafeClient,
+    admin_url: &str,
+    keys: &BTreeMap<String, String>,
+) -> Result<Connection, ReadError> {
+    let key = |name: &str| keys.get(name).cloned();
+    let shop = key("shop").as_deref().and_then(shop_address);
+    let (Some(shop), Some(secret)) = (shop, key("secret")) else {
+        return Err(ReadError::Credentials);
+    };
+    let name = shop.trim_end_matches(".myshopify.com");
+    let access = match key("client_id") {
+        Some(client_id) if !secret.starts_with("shpat_") => Access::App {
+            client_id,
+            client_secret: secret,
+        },
+        _ => Access::Token(secret),
+    };
+    let places = key("places").unwrap_or_default();
+    let places = places.split(',').filter_map(filled).collect();
+    Ok(Connection::new(
+        http,
+        admin_url.replace("SHOP", name),
+        access,
+        places,
+    ))
 }
 
 fn filled(text: impl AsRef<str>) -> Option<String> {
@@ -52,6 +116,27 @@ fn place(pictures: &mut Vec<Picture>, url: &str, alt: Option<String>) -> usize {
         alt,
     });
     pictures.len() - 1
+}
+
+/// The payment and the delivery in Shopify's words, `partially_refunded` as `partially refunded`.
+fn status(words: [Option<&str>; 2], cancelled: bool) -> Option<String> {
+    let words = words.into_iter().flatten();
+    let words = cancelled.then_some("cancelled").into_iter().chain(words);
+    let words: Vec<String> = words
+        .map(|w| w.to_ascii_lowercase().replace('_', " "))
+        .collect();
+    filled(words.join(", "))
+}
+
+/// Somebody still waits for goods or for money.
+fn unfinished([paid, delivered]: [Option<&str>; 2], cancelled: bool) -> bool {
+    let is = |v: Option<&str>, words: &[&str]| {
+        v.is_some_and(|v| words.iter().any(|w| v.eq_ignore_ascii_case(w)))
+    };
+    !cancelled
+        && !is(paid, &["refunded", "voided"])
+        && (!is(delivered, &["fulfilled", "restocked"])
+            || is(paid, &["pending", "authorized", "partially_paid"]))
 }
 
 /// The `*.myshopify.com` name in what a merchant types: that name, or the address of their admin.

@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::time::{Duration, Instant};
 
 use platform::http::SafeClient;
 use serde::Deserialize;
@@ -7,7 +8,8 @@ use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 
 use super::client::{Access, CUSTOMER_DATA, Client, Query};
-use super::{filled, note, place, regular, sellable};
+use super::files::redirect;
+use super::{filled, place, regular, sellable, status, unfinished};
 use crate::catalog::products::MAX_VARIANTS;
 use crate::moving::decimal::Decimal;
 use crate::moving::reader::{Batch, Cursor, Part, ReadError, Reader};
@@ -16,6 +18,9 @@ use crate::moving::record::{
     Marketing, Menu, MenuItem, Note, Order, Page, PageKind, Picture, Place, Price, Product, Record,
     Redirect, Refund, SourceId, Stock, Target, Text, Tracking, Variant, Vat, Visibility,
 };
+use crate::moving::redirects;
+use crate::moving::source::{Connected, StockPlace};
+use crate::moving::tabular::note;
 use crate::portability::shopify::gtin;
 
 /// The rights to tick for the app, and nothing that writes.
@@ -34,7 +39,10 @@ pub const SCOPES: [&str; 12] = [
     "read_translations",
 ];
 const FIRST_ORDER: i64 = 1001;
+const OTHER_RULE: &str = "coupon_rule_other";
 const MAX_IDS: usize = 250;
+const FULL: usize = 250;
+const TURN: Duration = Duration::from_secs(8);
 
 macro_rules! query {
     ($name:literal) => {
@@ -43,19 +51,6 @@ macro_rules! query {
             text: include_str!(concat!("queries/", $name, ".graphql")),
         }
     };
-}
-
-/// What the key opens, for the page before anything is read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Found {
-    pub name: String,
-    /// The shop's own domain.
-    pub host: String,
-    pub missing_scopes: Vec<&'static str>,
-    /// Shopify hands over names, e-mails, phones and addresses.
-    pub customer_data: bool,
-    /// Where the shop keeps its stock: id and name.
-    pub places: Vec<(SourceId, String)>,
 }
 
 pub struct Connection {
@@ -349,7 +344,6 @@ struct ShopOrder {
     name: String,
     number: i64,
     test: bool,
-    closed: bool,
     processed_at: At,
     cancelled_at: Option<At>,
     display_financial_status: Option<String>,
@@ -556,26 +550,26 @@ struct Code {
 /// The benefit and the currency its amounts are in, or why we cannot state the rule.
 fn understood(kind: &str, r: &CodeRule) -> Result<(Benefit, Option<String>), &'static str> {
     match r.status.as_str() {
-        "EXPIRED" => return Err("coupon_expired"),
+        "EXPIRED" => return Err("coupon_over"),
         "ACTIVE" | "SCHEDULED" => {}
-        _ => return Err("coupon_rule"),
+        _ => return Err(OTHER_RULE),
     }
     if r.applies_once_per_customer {
-        return Err("coupon_once_per_customer");
+        return Err(OTHER_RULE);
     }
     if r.context.kind != "DiscountBuyerSelectionAll" {
-        return Err("coupon_for_some_customers");
+        return Err(OTHER_RULE);
     }
     if r.combines_with.values().any(|c| *c) {
-        return Err("coupon_combines");
+        return Err(OTHER_RULE);
     }
     if r.codes.page_info.has_next_page {
-        return Err("coupon_too_many_codes");
+        return Err(OTHER_RULE);
     }
     let minimum = match &r.minimum_requirement {
         Some(m) => {
             let m = m.greater_than_or_equal_to_subtotal.as_ref();
-            Some(m.ok_or("coupon_minimum_quantity")?)
+            Some(m.ok_or(OTHER_RULE)?)
         }
         None => None,
     };
@@ -591,24 +585,24 @@ fn understood(kind: &str, r: &CodeRule) -> Result<(Benefit, Option<String>), &'s
         return if plain {
             Ok((Benefit::FreeShipping, currency))
         } else {
-            Err("coupon_some_shipping")
+            Err(OTHER_RULE)
         };
     }
-    let gets = r.customer_gets.as_ref().ok_or("coupon_rule")?;
+    let gets = r.customer_gets.as_ref().ok_or(OTHER_RULE)?;
     if gets.items.kind != "AllDiscountItems" || !gets.applies_on_one_time_purchase {
-        return Err("coupon_for_some_products");
+        return Err(OTHER_RULE);
     }
     match (&gets.value.percentage, &gets.value.amount) {
         (Some(share), None) => {
             let percent = Decimal::parse(&format!("{:.2}", share * 100.0));
-            let percent = percent.filter(|p| !p.is_zero()).ok_or("coupon_rule")?;
+            let percent = percent.filter(|p| !p.is_zero()).ok_or(OTHER_RULE)?;
             Ok((Benefit::Percent(percent), currency))
         }
         (None, Some(off)) if gets.value.applies_on_each_item == Some(false) => {
             Ok((Benefit::Fixed(off.amount), Some(off.currency_code.clone())))
         }
-        (None, Some(_)) => Err("coupon_per_item"),
-        _ => Err("coupon_rule"),
+        (None, Some(_)) => Err(OTHER_RULE),
+        _ => Err(OTHER_RULE),
     }
 }
 
@@ -672,10 +666,6 @@ fn old_urls(folder: &str, handle: &str, texts: &[Text], others: &[String]) -> Ve
         .collect()
 }
 
-fn lower(status: &str) -> String {
-    status.to_ascii_lowercase()
-}
-
 impl Connection {
     /// `base` is `https://` and the shop's [`super::shop_address`]. `places` are the chosen
     /// locations; none means all of them.
@@ -687,7 +677,7 @@ impl Connection {
         }
     }
 
-    pub async fn check(&self) -> Result<Found, ReadError> {
+    pub async fn check(&self) -> Result<Connected, ReadError> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Answer {
@@ -710,25 +700,32 @@ impl Connection {
             name: String,
         }
         let answer: Answer = self.client.ask(query!("Access"), json!({})).await?;
-        let missing_scopes = answer.current_app_installation.missing();
-        let places = if missing_scopes.contains(&"read_locations") {
-            Vec::new()
-        } else {
-            let places: Root<Place> = self.client.ask(query!("Places"), json!({})).await?;
-            let places = places.page.nodes.into_iter();
-            places.map(|p| (number(&p.id), p.name)).collect()
-        };
-        let customer_data = missing_scopes.contains(&"read_customers")
-            || match self.people(query!("Marketing"), None).await {
-                Ok(_) => true,
-                Err(ReadError::Scope(scope)) if scope == CUSTOMER_DATA => false,
-                Err(e) => return Err(e),
-            };
-        Ok(Found {
+        let missing = answer.current_app_installation.missing();
+        let mut places = Vec::new();
+        if !missing.contains(&"read_locations") {
+            let all: Root<Place> = self.client.ask(query!("Places"), json!({})).await?;
+            places.extend(all.page.nodes.into_iter().map(|p| {
+                let id = number(&p.id);
+                StockPlace {
+                    chosen: self.places.is_empty() || self.places.contains(&id),
+                    name: p.name,
+                    id,
+                }
+            }));
+        }
+        let mut missing_rights: Vec<String> = missing.iter().map(|m| (*m).to_owned()).collect();
+        if !missing.contains(&"read_customers") {
+            match self.people(query!("Marketing"), None).await {
+                Err(ReadError::Scope(right)) => missing_rights.push(right),
+                people => {
+                    people?;
+                }
+            }
+        }
+        Ok(Connected {
             name: answer.shop.name,
-            host: answer.shop.primary_domain.host,
-            missing_scopes,
-            customer_data,
+            address: answer.shop.primary_domain.host,
+            missing_rights,
             places,
         })
     }
@@ -755,9 +752,10 @@ impl Connection {
             let a: Answer = self.client.ask(query!("Setup"), json!({})).await?;
             let (primary, others): (Vec<_>, Vec<_>) =
                 a.shop_locales.into_iter().partition(|l| l.primary);
-            let primary = primary.into_iter().next().ok_or_else(|| {
-                ReadError::Invalid(note("unexpected_answer", Some("shopLocales"), ""))
-            })?;
+            let primary = primary
+                .into_iter()
+                .next()
+                .ok_or_else(|| ReadError::Invalid(note("unexpected_answer", "")))?;
             Ok(Setup {
                 currency: a.shop.currency_code,
                 taxes_included: a.shop.taxes_included,
@@ -788,7 +786,6 @@ impl Connection {
             _ if root.page.page_info.has_next_page => {
                 return Err(ReadError::Invalid(note(
                     "unexpected_answer",
-                    Some(query.name),
                     last.unwrap_or_default(),
                 )));
             }
@@ -823,7 +820,7 @@ impl Connection {
             let variables = json!({ "id": id, "after": list.page_info.end_cursor });
             let answer: Answer<T> = self.client.ask(query, variables).await?;
             let Some(node) = answer.node else {
-                return Err(ReadError::Invalid(note("changed_while_reading", None, id)));
+                return Err(ReadError::Invalid(note("changed_while_reading", id)));
             };
             list.nodes.extend(node.items.nodes);
             list.page_info = node.items.page_info;
@@ -867,7 +864,7 @@ impl Connection {
             }];
             texts.extend(translated.remove(&c.id).unwrap_or_default());
             let by_rules = !c.sources.is_empty();
-            let notes = by_rules.then(|| note("category_rules_lost", None, c.title));
+            let notes = by_rules.then(|| note("category_rules_lost", c.title));
             let hidden = c.resource_publications_count.is_some_and(|p| p.count == 0);
             batch.records.push(Record {
                 id: number(&c.id),
@@ -896,7 +893,7 @@ impl Connection {
         let mut kept = Vec::new();
         for mut p in nodes {
             if p.is_gift_card {
-                batch.skipped.push(note("gift_card", None, p.title));
+                batch.skipped.push(note("gift_card", p.title));
                 continue;
             }
             self.rest(
@@ -907,7 +904,7 @@ impl Connection {
             )
             .await?;
             if p.variants.nodes.len() > MAX_VARIANTS {
-                batch.skipped.push(note("too_many_variants", None, p.title));
+                batch.skipped.push(note("too_many_variants", p.title));
                 continue;
             }
             self.rest(query!("ProductMedia"), &p.id, &mut p.media, usize::MAX)
@@ -999,8 +996,8 @@ impl Connection {
         for p in people {
             let (name, phone) = (p.name(), p.phone());
             let Some(email) = p.default_email_address else {
-                let who = name.or(phone).unwrap_or_else(|| number(&p.id));
-                batch.skipped.push(note("no_email", None, who));
+                let who = name.unwrap_or_default();
+                batch.skipped.push(note("customer_without_email", who));
                 continue;
             };
             let mut addresses = p.addresses_v2.nodes;
@@ -1077,7 +1074,7 @@ impl Connection {
         }
         for mut o in orders {
             if o.test {
-                batch.skipped.push(note("test_order", None, o.name));
+                batch.skipped.push(note("test_order", o.name));
                 continue;
             }
             self.rest(query!("OrderLines"), &o.id, &mut o.line_items, usize::MAX)
@@ -1104,7 +1101,7 @@ impl Connection {
             Some(number) => format!("#{FIRST_ORDER} – #{}", number - 1),
             None => String::new(),
         };
-        Ok(Some(note("orders_older_than_60_days", None, at)))
+        Ok(Some(note("orders_hidden", at)))
     }
 
     /// Pages, then the posts of all blogs; `posts` marks where the second list begins.
@@ -1165,14 +1162,12 @@ impl Connection {
                 "main-menu" => Place::Main,
                 "footer" => Place::Footer,
                 _ => {
-                    batch
-                        .skipped
-                        .push(note("menu_without_place", None, m.title));
+                    batch.skipped.push(note("menu_without_place", m.title));
                     continue;
                 }
             };
             let untranslated = !setup.others.is_empty();
-            let notes = untranslated.then(|| note("menu_in_one_language", None, m.title));
+            let notes = untranslated.then(|| note("menu_in_one_language", m.title));
             batch.records.push(Record {
                 id: number(&m.id),
                 old_urls: vec![],
@@ -1193,19 +1188,18 @@ impl Connection {
         for d in discounts {
             let Rule { kind, title, code } = d.discount;
             let Some(rule) = code else {
-                let why = match kind.as_str() {
-                    "DiscountCodeBxgy" => "coupon_buy_x_get_y",
-                    "DiscountCodeApp" => "coupon_of_an_app",
-                    "DiscountCodeBasic" | "DiscountCodeFreeShipping" => "coupon_rule",
-                    _ => "automatic_discount",
+                let skipped = if kind.starts_with("DiscountAutomatic") {
+                    note("automatic_discount", title)
+                } else {
+                    note("coupon_rule_other", title)
                 };
-                batch.skipped.push(note(why, None, title));
+                batch.skipped.push(skipped);
                 continue;
             };
             let (benefit, currency) = match understood(&kind, &rule) {
                 Ok(known) => known,
                 Err(why) => {
-                    batch.skipped.push(note(why, None, title));
+                    batch.skipped.push(note(why, title));
                     continue;
                 }
             };
@@ -1217,7 +1211,7 @@ impl Connection {
                     .usage_limit
                     .map(|l| l.saturating_sub(c.async_usage_count));
                 if uses_left == Some(0) {
-                    batch.skipped.push(note("coupon_used_up", None, c.code));
+                    batch.skipped.push(note("coupon_over", c.code));
                     continue;
                 }
                 batch.records.push(Record {
@@ -1239,20 +1233,50 @@ impl Connection {
         Ok(batch)
     }
 
-    async fn redirects(&self, after: Option<&str>) -> Result<Batch, ReadError> {
-        let (nodes, mut batch) = self
-            .page(query!("Redirects"), after, |r: &ShopRedirect| &r.id)
-            .await?;
-        batch.records.extend(nodes.into_iter().map(|r| Record {
-            id: number(&r.id),
-            old_urls: vec![],
-            notes: vec![],
-            data: Data::Redirect(Redirect {
+    /// All at once: one may lead to another, and the last one of such a row is written first.
+    async fn redirects(&self) -> Result<Batch, ReadError> {
+        let (mut all, mut after) = (Vec::new(), None);
+        loop {
+            let (nodes, batch) = self
+                .page(query!("Redirects"), after.as_deref(), |r: &ShopRedirect| {
+                    &r.id
+                })
+                .await?;
+            all.extend(nodes.into_iter().map(|r| Redirect {
                 from: r.path,
                 to: r.target,
-            }),
-        }));
-        Ok(batch)
+            }));
+            after = batch.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        let total = all.len() as u64;
+        let ordered = redirects::in_order(all);
+        let circles = ordered.circles.iter();
+        Ok(Batch {
+            records: ordered.targets_first.iter().map(redirect).collect(),
+            skipped: circles
+                .map(|r| note("redirect_circle", r.from.as_str()))
+                .collect(),
+            total: Some(total),
+            next: None,
+        })
+    }
+
+    async fn part(&self, part: Part, after: Option<&str>) -> Result<Batch, ReadError> {
+        match part {
+            Part::Categories => self.collections(after).await,
+            Part::Products => self.products(after).await,
+            Part::Customers => self.customers(after).await,
+            Part::Marketing => self.marketing(after).await,
+            Part::Orders => self.orders(after).await,
+            Part::Pages => self.pages(after).await,
+            Part::Menus => self.menus().await,
+            Part::Coupons => self.coupons(after).await,
+            Part::Redirects => self.redirects().await,
+            Part::Reviews => Ok(Batch::default()),
+        }
     }
 }
 
@@ -1332,16 +1356,13 @@ fn product(
                 let alt = i.alt_text.and_then(filled);
                 at.insert(medium.id, place(&mut pictures, &i.url, alt));
             }
-            None => notes.push(note("video_or_model", Some("pictures"), &p.title)),
+            None => notes.push(note("video_left_out", &*p.title)),
         }
     }
     let variants = p.variants.nodes.into_iter().map(|v| {
         let values: Vec<String> = v.selected_options.into_iter().map(|o| o.value).collect();
-        let ean = v.barcode.as_deref().and_then(gtin);
-        if ean.is_none() && v.barcode.and_then(filled).is_some() {
-            let which = format!("{} {}", p.title, values.join(" / "));
-            notes.push(note("invalid_ean", Some("ean"), which));
-        }
+        let ean = v.barcode.and_then(filled);
+        let ean = ean.map(|b| gtin(&b).unwrap_or(b));
         let vat = match (setup.taxes_included, v.taxable) {
             (true, _) => Vat::Included,
             (false, true) => Vat::Excluded(None),
@@ -1413,17 +1434,16 @@ fn product(
 }
 
 fn order(o: ShopOrder) -> Record {
-    let open = !o.closed && o.cancelled_at.is_none();
-    let financial = o.display_financial_status.as_deref().map(lower);
-    let fulfillment = lower(&o.display_fulfillment_status);
-    let cancelled = o.cancelled_at.map(|_| "cancelled".to_owned());
-    let status = [cancelled, financial, Some(fulfillment)];
-    let status: Vec<String> = status.into_iter().flatten().collect();
+    let paid = o.display_financial_status.as_deref();
+    let words = [paid, Some(&*o.display_fulfillment_status)];
+    let cancelled = o.cancelled_at.is_some();
+    let open = unfinished(words, cancelled);
+    let status = status(words, cancelled);
     Record {
         id: number(&o.id),
         old_urls: vec![],
         notes: open
-            .then(|| note("open_order", None, &o.name))
+            .then(|| note("order_open", &*o.name))
             .into_iter()
             .collect(),
         data: Data::Order(Box::new(Order {
@@ -1432,7 +1452,7 @@ fn order(o: ShopOrder) -> Record {
             customer: o.customer.map(|c| number(&c.id)),
             email: o.email.and_then(filled),
             phone: o.phone.and_then(filled),
-            status: filled(status.join(", ")),
+            status,
             currency: o.currency_code,
             total: o.total_price_set.amount(),
             tax: o.total_tax_set.map(|m| m.amount()),
@@ -1479,19 +1499,21 @@ impl Reader for Connection {
         ]
     }
 
+    /// Shopify's pages are small and every read asks for a new token, so one read takes several.
     async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
-        let after = cursor.after.as_deref();
-        match cursor.part {
-            Part::Categories => self.collections(after).await,
-            Part::Products => self.products(after).await,
-            Part::Customers => self.customers(after).await,
-            Part::Marketing => self.marketing(after).await,
-            Part::Orders => self.orders(after).await,
-            Part::Pages => self.pages(after).await,
-            Part::Menus => self.menus().await,
-            Part::Coupons => self.coupons(after).await,
-            Part::Redirects => self.redirects(after).await,
-            Part::Reviews => Ok(Batch::default()),
+        let started = Instant::now();
+        let mut read = self.part(cursor.part, cursor.after.as_deref()).await?;
+        while let Some(after) = read.next.clone()
+            && read.records.len() <= FULL
+            && started.elapsed() < TURN
+        {
+            let Ok(more) = self.part(cursor.part, Some(&after)).await else {
+                break;
+            };
+            read.records.extend(more.records);
+            read.skipped.extend(more.skipped);
+            read.next = more.next;
         }
+        Ok(read)
     }
 }

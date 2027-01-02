@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::html::OldShop;
 use super::reader::{Batch, Cursor, Part, Platform, ReadError, Reader};
+use super::shopify;
 use super::shoptet;
 use super::tabular::{Column, MoveFile};
 
@@ -56,13 +57,87 @@ pub struct Defaults {
 pub fn files(platform: Platform) -> &'static [FileKind] {
     match platform {
         Platform::Shoptet => shoptet::FILES,
-        Platform::Shopify | Platform::Woocommerce => &[],
+        Platform::Shopify => shopify::FILES,
+        Platform::Woocommerce => &[],
     }
 }
 
-pub fn keys(platform: Platform) -> &'static [&'static str] {
+#[derive(Debug, Clone, Copy)]
+pub struct Key {
+    pub name: &'static str,
+    pub required: bool,
+}
+
+impl Key {
+    pub const fn required(name: &'static str) -> Self {
+        Self {
+            name,
+            required: true,
+        }
+    }
+
+    pub const fn optional(name: &'static str) -> Self {
+        Self {
+            name,
+            required: false,
+        }
+    }
+}
+
+pub fn keys(platform: Platform) -> &'static [Key] {
     match platform {
-        Platform::Shoptet | Platform::Shopify | Platform::Woocommerce => &[],
+        Platform::Shopify => shopify::KEYS,
+        Platform::Shoptet | Platform::Woocommerce => &[],
+    }
+}
+
+/// The value of a key as it is stored; `None` when it cannot be one.
+pub fn accept(platform: Platform, key: &str, value: &str) -> Option<String> {
+    match platform {
+        Platform::Shopify => shopify::accept(key, value),
+        Platform::Shoptet | Platform::Woocommerce => Some(value.to_owned()),
+    }
+}
+
+/// The code of a [`ReadError::Blocked`] that has a sentence of its own.
+pub fn reason(blocked: &str) -> &'static str {
+    let known = shopify::REASONS.iter().find(|r| **r == blocked);
+    known.copied().unwrap_or("shop_blocks_us")
+}
+
+/// What a key opens, before anything is read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Connected {
+    /// The old shop's name.
+    pub name: String,
+    /// Its own domain.
+    pub address: String,
+    /// What the key may not read, in the platform's words. `protected_customer_data`: names,
+    /// e-mails, phones and addresses are held back.
+    pub missing_rights: Vec<String>,
+    /// Where the old shop keeps its stock, when it knows more than one place or names it.
+    pub places: Vec<StockPlace>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct StockPlace {
+    pub id: String,
+    pub name: String,
+    /// Its pieces count for the stock here.
+    pub chosen: bool,
+}
+
+pub async fn connected(
+    platform: Platform,
+    fetch: SafeClient,
+    shopify_url: &str,
+    access: &BTreeMap<String, String>,
+) -> Result<Connected, ReadError> {
+    match platform {
+        Platform::Shopify => shopify::connect(fetch, shopify_url, access)?.check().await,
+        Platform::Shoptet | Platform::Woocommerce => {
+            Err(ReadError::Blocked("unknown platform".into()))
+        }
     }
 }
 
@@ -75,6 +150,7 @@ pub fn ways(platform: Platform) -> Vec<Way> {
 pub struct Opening {
     pub storage: Storage,
     pub fetch: SafeClient,
+    pub shopify_url: String,
     pub tenant: Uuid,
     pub id: Uuid,
     pub platform: Platform,
@@ -87,6 +163,8 @@ pub struct Opening {
 
 pub enum Source {
     Shoptet(shoptet::Files),
+    Shopify(Box<shopify::Connection>),
+    ShopifyFiles(shopify::Files),
 }
 
 pub fn open(o: Opening) -> Result<Source, ReadError> {
@@ -99,6 +177,17 @@ pub fn open(o: Opening) -> Result<Source, ReadError> {
             shop: o.shop,
             defaults: o.defaults,
         })),
+        (Platform::Shopify, Way::Connection) => {
+            let shop = shopify::connect(o.fetch, &o.shopify_url, &o.access)?;
+            Ok(Source::Shopify(Box::new(shop)))
+        }
+        (Platform::Shopify, Way::Files) => Ok(Source::ShopifyFiles(shopify::Files {
+            storage: o.storage,
+            tenant: o.tenant,
+            id: o.id,
+            files: o.files,
+            defaults: o.defaults,
+        })),
         _ => Err(ReadError::Blocked("unknown platform".into())),
     }
 }
@@ -107,12 +196,16 @@ impl Reader for Source {
     fn parts(&self) -> Vec<Part> {
         match self {
             Self::Shoptet(r) => r.parts(),
+            Self::Shopify(r) => r.parts(),
+            Self::ShopifyFiles(r) => r.parts(),
         }
     }
 
     async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
         match self {
             Self::Shoptet(r) => r.read(cursor).await,
+            Self::Shopify(r) => r.read(cursor).await,
+            Self::ShopifyFiles(r) => r.read(cursor).await,
         }
     }
 }
