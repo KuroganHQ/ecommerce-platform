@@ -382,7 +382,7 @@ export const move: Shape<typeof en> = {
   shopify: {
     k1: "V Shopify otevřete Settings → Apps → Develop apps a pak Build apps in Dev Dashboard.",
     k2: "Zvolte Create app. V části Start from Dev Dashboard ji pojmenujte, třeba Move, a zvolte Create.",
-    k3: "V nové verzi vyplňte App URL: https://shopify.dev/apps/default-app-home, do pole Scopes vložte práva zespodu a zvolte Release.",
+    k3: "V nové verzi vyplňte App URL: https://shopify.dev/apps/default-app-home, do pole Scopes vložte práva, která najdete pod tímto návodem, a zvolte Release.",
     k4: "V aplikaci otevřete Settings → Access requests. U Protected customer data access zvolte Manage, zaškrtněte jméno, e-mail, telefon a adresu a zvolte Request access.",
     k5: "Vraťte se do aplikace, zvolte Install app, svůj obchod a Install.",
     k6: "Znovu otevřete Settings aplikace a zkopírujte sem Client ID a Client secret.",

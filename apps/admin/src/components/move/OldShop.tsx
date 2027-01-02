@@ -86,7 +86,9 @@ function Missing(props: { rights: Rights; missing: string[] }) {
       <For each={told()}>
         {(right) => (
           <Alert tone="warning" title={t(right.text)}>
-            <For each={right.steps}>{(step) => <p>{t(step)}</p>}</For>
+            <div class="flex flex-col gap-2">
+              <For each={right.steps}>{(step) => <p>{t(step)}</p>}</For>
+            </div>
           </Alert>
         )}
       </For>

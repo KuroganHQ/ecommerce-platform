@@ -1025,6 +1025,8 @@ async fn a_connected_shop_moves_once_and_its_secret_goes(db: PgPool) {
     let m = run.read(id).await;
     assert_eq!((m.status, m.error), (MoveStatus::Ready, None));
     assert!(m.report.parts.iter().all(|p| p.complete), "{:?}", m.report);
+    let orders = m.report.get(Part::Orders).unwrap();
+    assert_eq!(orders.sums["CZK"], 521_900, "without the one that stays");
     let done = run.write(id).await;
     assert_eq!(done.status, MoveStatus::Done);
     assert_eq!(

@@ -85,7 +85,9 @@ impl Writer {
         part: &mut PartReport,
     ) -> Result<(), Error> {
         for record in records {
-            if let Data::Order(o) = &record.data {
+            if let Data::Order(o) = &record.data
+                && !nobodys(o)
+            {
                 let minor = o.total.minor(exponent(&o.currency)).unwrap_or(0);
                 *part.sums.entry(cut(&o.currency, 3)).or_default() += minor;
                 part.from = Some(part.from.map_or(o.placed_at, |t| t.min(o.placed_at)));
@@ -117,7 +119,7 @@ impl Writer {
                     Decision::Granted { .. } => Outcome::of(Done::Created),
                     Decision::Refused { .. } => Outcome::left_out("consent_refused", ""),
                 },
-                Data::Order(o) if o.email.is_none() && o.customer.is_none() => {
+                Data::Order(o) if nobodys(o) => {
                     Outcome::left_out("order_without_email", o.number.as_str())
                 }
                 _ => Outcome::of(Done::Created),
@@ -442,6 +444,10 @@ impl Writer {
         }
         Err(internal("no free number for an archived order"))
     }
+}
+
+fn nobodys(o: &Order) -> bool {
+    o.email.is_none() && o.customer.is_none()
 }
 
 fn exponent(currency: &str) -> u32 {
