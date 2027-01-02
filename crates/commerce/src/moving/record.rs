@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use super::decimal::Decimal;
 
@@ -13,7 +14,7 @@ pub type SourceId = String;
 pub type At = DateTime<Utc>;
 
 /// Something left out or assumed, for the report.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Note {
     /// Stable snake_case; the admin translates it.
     pub code: String,
@@ -129,6 +130,8 @@ pub struct Variant {
 #[serde(rename_all = "snake_case")]
 pub enum Vat {
     Included,
+    /// Included, and the old shop names the rate: the product keeps a reduced rate here.
+    IncludedAt(Decimal),
     /// The rate, when the old shop names it; else the standard rate of the market's country.
     Excluded(Option<Decimal>),
 }
