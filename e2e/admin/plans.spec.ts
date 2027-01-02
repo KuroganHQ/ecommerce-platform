@@ -295,3 +295,42 @@ test("a newsletter that had no room says both numbers and stays a draft", async 
   await expect(main.getByText(/1,200 recipients and your plan had 300 emails left/)).toBeVisible();
   await expect(main.getByRole("link", { name: "See the plans" })).toBeVisible();
 });
+
+for (const [name, state, said] of [
+  ["waits", { status: "scheduled", scheduled_at: inDays(3) }, /returns to your drafts/],
+  ["was not sent", { status: "draft", stopped_by_closing: true }, /closed when its time came/],
+  [
+    "was cut short",
+    { status: "cancelled", stopped_by_closing: true },
+    /some people did not get it/,
+  ],
+] as [string, Json, RegExp][])
+  test(`a newsletter that ${name} because the shop is closed says so`, async ({ page }) => {
+    const campaign = {
+      id: "0193d1f0-0000-7000-8000-0000000d0002",
+      name: "Winter news",
+      segment_id: null,
+      content: { cs: { subject: "Zima", preheader: "", blocks: [] } },
+      scheduled_at: null,
+      started_at: null,
+      finished_at: null,
+      created_at: inDays(-20),
+      updated_at: inDays(0),
+      stats: {},
+      refused: null,
+      stopped_by_closing: false,
+      ...state,
+    };
+    const closed = { state: "closed", closed_at: inDays(-2) };
+    await shopWith(page, overview({ shop: closed, limits: launch }), {
+      answer: async (path) => {
+        if (path.endsWith(`/campaigns/${campaign.id}`)) return { status: 200, json: campaign };
+        if (path.endsWith("/segments")) return { status: 200, json: { items: [] } };
+        return undefined;
+      },
+    });
+    await page.goto(`/marketing/campaigns/${campaign.id}`);
+    const main = page.getByRole("main");
+    await expect(main.getByText(said)).toBeVisible();
+    await expectAccessible(page, `a newsletter that ${name}`);
+  });

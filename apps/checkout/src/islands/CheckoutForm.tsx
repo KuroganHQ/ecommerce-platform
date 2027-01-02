@@ -79,6 +79,8 @@ export function checkoutProblem(m: M, code: string | null): string {
       return t(m, "checkout.stock");
     case "order_already_placed":
       return t(m, "checkout.already_placed");
+    case "shop_closed":
+      return t(m, "checkout.shop_closed");
     case "pickup_point_gone":
       return t(m, "checkout.points_gone");
     case "cod_not_at_this_point":

@@ -70,6 +70,7 @@ const REASONS = [
   "flow_disabled",
   "flow_cancelled",
   "schedule_exhausted",
+  "shop_closed",
   "order_missing",
   "order_not_delivered",
   "order_closed",

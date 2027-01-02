@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE campaigns SET status = 'scheduled', scheduled_at = $2, updated_at = now(),\n                refused_needs = NULL, refused_left = NULL, stopped_by_closing = false\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "783e552bd14a646c475d29ab9025c75ab10326b1eeb968bd35058c3f67c844a2"
+}
