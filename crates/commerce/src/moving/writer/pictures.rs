@@ -44,6 +44,17 @@ pub async fn turn(
     tenant: Uuid,
     move_id: Uuid,
 ) -> Result<Left, Error> {
+    let mut alone = tenant_tx(db, tenant).await?;
+    let mine = sqlx::query_scalar!(
+        r#"SELECT pg_try_advisory_xact_lock(
+                      hashtextextended('move.pictures:' || $1::uuid::text, 0)) AS "mine!""#,
+        tenant
+    )
+    .fetch_one(&mut *alone)
+    .await?;
+    if !mine {
+        return Ok(Left::Soon);
+    }
     let started = Instant::now();
     while started.elapsed() < TURN {
         let mut tx = tenant_tx(db, tenant).await?;
@@ -94,6 +105,7 @@ pub async fn turn(
     )
     .fetch_one(&mut *tx)
     .await?;
+    alone.rollback().await?;
     Ok(match (left.waiting, left.processing) {
         (0, 0) => Left::Nothing,
         (0, _) => Left::Soon,

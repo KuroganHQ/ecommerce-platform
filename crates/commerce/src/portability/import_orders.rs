@@ -242,7 +242,6 @@ pub async fn classify(
     report: &mut DataImportReport,
 ) -> Result<(), Error> {
     let numbers: Vec<String> = records.iter().map(|r| r.number.clone()).collect();
-    let emails: Vec<String> = records.iter().map(|r| r.email.clone()).collect();
     let here = sqlx::query!(
         r#"SELECT number, EXISTS (SELECT 1 FROM move_mappings m
                                   WHERE m.kind = 'order' AND m.entity_id = a.id) AS "moved!"
@@ -253,15 +252,18 @@ pub async fn classify(
     .await?;
     let (moved, existing): (Vec<_>, Vec<_>) = here.into_iter().partition(|r| r.moved);
     let moved: HashSet<String> = moved.into_iter().map(|r| r.number).collect();
-    for r in records {
-        if moved.contains(&r.number) {
-            let why = format!(
-                "order {} came with the move of a whole shop and stays as it is",
-                r.number
-            );
-            report.error(r.line, Some("order_number"), "number_taken", why);
-        }
+    let (taken, records): (Vec<&Record>, Vec<&Record>) =
+        records.iter().partition(|r| moved.contains(&r.number));
+    for r in taken {
+        report.records -= 1;
+        report.invalid_rows += u32::try_from(r.lines.len().max(1)).unwrap_or(u32::MAX);
+        let why = format!(
+            "order {} came with the move of a whole shop and stays as it is",
+            r.number
+        );
+        report.error(r.line, Some("order_number"), "number_taken", why);
     }
+    let emails: Vec<String> = records.iter().map(|r| r.email.clone()).collect();
     let linked = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM unnest($1::text[]) AS e(email)
            WHERE EXISTS (SELECT 1 FROM customers c WHERE c.email = e.email)"#,
@@ -270,8 +272,7 @@ pub async fn classify(
     .fetch_one(&mut **tx)
     .await?;
     report.existing = u32::try_from(existing.len()).unwrap_or(u32::MAX);
-    let taken = u32::try_from(moved.len()).unwrap_or(u32::MAX);
-    report.new = report.records.saturating_sub(report.existing + taken);
+    report.new = report.records.saturating_sub(report.existing);
     if !moved.is_empty() {
         report.count("number_taken", moved.len());
     }

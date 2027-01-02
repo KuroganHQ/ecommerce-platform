@@ -1521,6 +1521,7 @@ async fn the_daily_import_does_not_replace_a_moved_order(owner: PgPool) {
     let run = w.daily_orders(daily).await;
     let report = run.report.unwrap();
     assert_eq!((report.new, report.existing), (1, 0), "{report:?}");
+    assert_eq!((report.records, report.invalid_rows), (1, 1));
     assert_eq!(report.counts["number_taken"], 1);
     assert_eq!(
         (report.errors[0].line, report.errors[0].code.as_str()),
@@ -1764,6 +1765,44 @@ async fn a_picture_counts_when_the_shop_can_show_it(owner: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn two_chains_of_picture_jobs_bring_a_picture_once(owner: PgPool) {
+    let w = World::new(owner).await;
+    w.put("/slow/a.jpg", jpeg(10));
+    let mut thing = product("1", "Hrnek", vec![variant("A", "10", "1")]);
+    if let Data::Product(p) = &mut thing.data {
+        p.pictures = vec![commerce::moving::record::Picture {
+            url: format!("{}/slow/a.jpg", w.base),
+            alt: None,
+        }];
+    }
+    let id = w.staged("stary.example", &[thing]).await;
+    w.write(id).await;
+    let chain = || {
+        let job = (Uuid::now_v7(), 0);
+        run::pictures_step(&w.db, &w.worker, w.shop.tenant, id, job)
+    };
+    let (first, second, ()) = tokio::join!(
+        chain(),
+        async {
+            w.web.slow_asked.acquire().await.unwrap().forget();
+            chain().await
+        },
+        async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            w.web.slow_goes.add_permits(2);
+        }
+    );
+    first.unwrap();
+    second.unwrap();
+    assert_eq!(w.product("A").await.media.len(), 1);
+    let copies: i64 = sqlx::query_scalar("SELECT count(*) FROM assets WHERE filename = 'a.jpg'")
+        .fetch_one(&mut *w.tx().await)
+        .await
+        .unwrap();
+    assert_eq!(copies, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn an_erased_person_does_not_come_back_with_something_new(owner: PgPool) {
     let w = World::new(owner).await;
     let customers = String::from_utf8(fixture("customers.csv")).unwrap();
@@ -1957,6 +1996,35 @@ async fn the_newest_word_about_the_newsletter_counts(owner: PgPool) {
     let id = w.staged("stary.example", &refused(10)).await;
     w.write(id).await;
     assert_eq!(status().await, "unsubscribed", "said no there after that");
+
+    let mut tx = w.tx().await;
+    sqlx::query(
+        "WITH account AS (INSERT INTO customers (tenant_id, email, locale)
+                          VALUES ($1, 'ne@example.com', 'cs') RETURNING id)
+         INSERT INTO consent_records (tenant_id, subject_type, subject_id, purpose, granted,
+                                      text_version, source, at)
+         SELECT $1, 'customer', id::text, 'email_marketing', true, 'v1', 'web',
+                now() - interval '5 days' FROM account",
+    )
+    .bind(w.shop.tenant)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE subscribers SET status = 'subscribed'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let id = w.staged("stary.example", &refused(7)).await;
+    w.write(id).await;
+    assert_eq!(
+        status().await,
+        "subscribed",
+        "agreed in the account after that"
+    );
+    let id = w.staged("stary.example", &refused(3)).await;
+    w.write(id).await;
+    assert_eq!(status().await, "unsubscribed");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

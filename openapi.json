@@ -46638,7 +46638,7 @@
           "records": {
             "type": "integer",
             "format": "int32",
-            "description": "Valid records (orders: orders, not lines). Apply imports all but those of `number_taken`.",
+            "description": "Valid records that apply will import (orders: orders, not lines).",
             "minimum": 0
           },
           "rows": {

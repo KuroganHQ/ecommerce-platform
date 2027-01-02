@@ -165,6 +165,35 @@ test("moves the shop and ends with the list for switching over", async () => {
   await expect(card("Your shop is moving")).toHaveCount(0);
 });
 
+test("the CSV import leaves a moved order alone and does not count it", async () => {
+  await openPage(page, "Settings", "Import", "CSV import");
+  await page.getByLabel("What to import").selectOption({ label: "Old orders" });
+  const orders = [
+    "order_number,placed_at,email,currency,total",
+    "2026001,2026-12-01,petr@example.test,CZK,100",
+    "DAILY-1,2026-12-01,petr@example.test,CZK,50",
+  ].join("\n");
+  await page.getByLabel("CSV file (at most 20 MB)").setInputFiles(file("daily.csv", orders));
+  await page.getByRole("button", { name: "Upload and check" }).click();
+  const errors = page.getByRole("table", { name: "Rows with errors" });
+  await expect(errors.getByRole("row", { name: /^2 / })).toContainText("order 2026001 came with", {
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: /^Import 1 / }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
+  await expect(
+    page.getByRole("status").getByText("Imported, 1 row with errors", { exact: true }),
+  ).toBeVisible({ timeout: 30_000 });
+  await openPage(page, "Settings", "Import", "CSV import");
+  await expect(page.getByText("1 imported, rows with errors: 1")).toBeVisible();
+  expect(
+    sql(
+      `SELECT string_agg(email, ',' ORDER BY number) FROM archived_orders
+       WHERE tenant_id = '${tenant}' AND number IN ('2026001', 'DAILY-1')`,
+    ),
+  ).toBe("mira@example.test,petr@example.test");
+});
+
 test("opens the next run from the same shop and says what it will change", async () => {
   test.setTimeout(240_000);
   await page.goto("/move");
