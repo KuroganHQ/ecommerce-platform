@@ -3039,7 +3039,8 @@ export const sk: Dictionary = {
     file_too_large: "Súbor je väčší ako 20 MB.",
     invalid_ean: "Niektorý kód EAN má chybnú kontrolnú číslicu alebo dĺžku.",
     invalid_sku: "SKU musí mať 1 – 64 viditeľných znakov bez medzier.",
-    invalid_slug: "Slug môže obsahovať len malé písmená, číslice a pomlčky.",
+    invalid_slug: "V adrese použite len malé písmená, číslice a pomlčky.",
+    unsupported_country: "V tejto krajine zatiaľ obchod založiť nemožno. Vyberte inú.",
     invalid_translation: "Každý vyplnený jazyk potrebuje názov a slug.",
     invalid_gpsr: "Každá osoba v GPSR potrebuje meno, adresu a e-mail alebo web.",
     invalid_unit: "Jednotku a obsah vyplňte spoločne (obsah najviac na 4 desatinné miesta).",
@@ -3376,6 +3377,8 @@ export const sk: Dictionary = {
       price_list:
         "Ceny produktov sa zapisujú do cenníka. Založte ho a zaškrtnite v ňom trh, kde predávate.",
       product: "Na začiatok stačí jeden: názov, fotka, cena a počet kusov.",
+      bring_products:
+        "E-shop už máte inde, takže nemusíte nič prepisovať. Najprv uvidíte, čo sa prenesie, až potom sa niečo zmení.",
       product_draft: "Produkt už máte, zákazníci ho však nevidia. Doplňte ho a zverejnite.",
       product_not_for_sale:
         "Produkt je zverejnený, ale nedá sa kúpiť. Doplňte mu cenu a počet kusov na sklade.",
@@ -3405,6 +3408,7 @@ export const sk: Dictionary = {
     do: {
       price_list: "Založiť cenník",
       product: "Pridať produkt",
+      bring_products: "Preniesť produkty",
       product_draft: "Dokončiť produkt",
       product_not_for_sale: "Doplniť produkt",
       manufacturer: "Doplniť výrobcu",
@@ -7655,10 +7659,27 @@ export const sk: Dictionary = {
     haveAccount: "Už máte účet? Prihláste sa",
     link: "Ste tu prvýkrát? Založte si obchod",
     storeTitle: "Založte si obchod",
-    storeLead: "Pomenujte obchod a zvoľte jeho adresu. Vlastnú doménu môžete pripojiť neskôr.",
+    storeLead:
+      "Stačí vyplniť štyri veci a obchod je na svete. Vlastnú doménu môžete pripojiť neskôr.",
     storeName: "Názov obchodu",
     storeSlug: "Adresa obchodu",
     storeSlugHint: "Malé písmená, číslice a pomlčky, napríklad moj-obchod.",
+    addressFree: "Adresa je voľná",
+    addressTaken: "Táto adresa je obsadená. Pridajte k nej slovo, napríklad mesto.",
+    addressRefused: "Túto adresu použiť nemožno. Zvoľte inú.",
+    country: "Krajina vášho podnikania",
+    countryGives:
+      "Mena: {{currency}}. Jazyk obchodu: {{language}}. Ďalšie krajiny môžete pridať neskôr.",
+    countryHint: "Podľa nej obchod dostane menu, DPH a jazyk.",
+    countryChoose: "Vyberte krajinu",
+    haveShop: "Máte už e-shop?",
+    from: {
+      no: "Nie, začínam",
+      shopify: "Shopify",
+      shoptet: "Shoptet",
+      woocommerce: "WooCommerce",
+      other: "Áno, inde",
+    },
     createStore: "Založiť obchod",
   },
   billing: {

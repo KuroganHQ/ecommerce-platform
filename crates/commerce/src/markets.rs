@@ -8,7 +8,72 @@ use serde_json::json;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::money::Currency;
 use crate::{audit, pricing, unique_violation};
+
+/// What a new shop starts with in the country of its business.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct HomeMarket {
+    /// ISO 3166-1 alpha-2.
+    pub country: &'static str,
+    /// The market's name, as the country calls itself.
+    pub name: &'static str,
+    pub currency: Currency,
+    /// The language of the shop's texts: the country's own where we have templates in it.
+    pub locale: &'static str,
+}
+
+impl HomeMarket {
+    const fn new(
+        country: &'static str,
+        name: &'static str,
+        currency: Currency,
+        locale: &'static str,
+    ) -> Self {
+        Self {
+            country,
+            name,
+            currency,
+            locale,
+        }
+    }
+
+    pub fn of(country: &str) -> Option<&'static Self> {
+        HOME_MARKETS.iter().find(|m| m.country == country)
+    }
+}
+
+pub const CZECHIA: HomeMarket = HomeMarket::new("CZ", "Česko", Currency::Czk, "cs");
+
+pub const HOME_MARKETS: [HomeMarket; 27] = [
+    HomeMarket::new("AT", "Österreich", Currency::Eur, "en"),
+    HomeMarket::new("BE", "Belgique / België", Currency::Eur, "en"),
+    HomeMarket::new("BG", "България", Currency::Eur, "en"),
+    HomeMarket::new("CY", "Κύπρος", Currency::Eur, "en"),
+    CZECHIA,
+    HomeMarket::new("DE", "Deutschland", Currency::Eur, "en"),
+    HomeMarket::new("DK", "Danmark", Currency::Dkk, "en"),
+    HomeMarket::new("EE", "Eesti", Currency::Eur, "en"),
+    HomeMarket::new("ES", "España", Currency::Eur, "en"),
+    HomeMarket::new("FI", "Suomi", Currency::Eur, "en"),
+    HomeMarket::new("FR", "France", Currency::Eur, "en"),
+    HomeMarket::new("GR", "Ελλάδα", Currency::Eur, "en"),
+    HomeMarket::new("HR", "Hrvatska", Currency::Eur, "en"),
+    HomeMarket::new("HU", "Magyarország", Currency::Huf, "en"),
+    HomeMarket::new("IE", "Ireland", Currency::Eur, "en"),
+    HomeMarket::new("IT", "Italia", Currency::Eur, "en"),
+    HomeMarket::new("LT", "Lietuva", Currency::Eur, "en"),
+    HomeMarket::new("LU", "Luxembourg", Currency::Eur, "en"),
+    HomeMarket::new("LV", "Latvija", Currency::Eur, "en"),
+    HomeMarket::new("MT", "Malta", Currency::Eur, "en"),
+    HomeMarket::new("NL", "Nederland", Currency::Eur, "en"),
+    HomeMarket::new("PL", "Polska", Currency::Pln, "en"),
+    HomeMarket::new("PT", "Portugal", Currency::Eur, "en"),
+    HomeMarket::new("RO", "România", Currency::Ron, "en"),
+    HomeMarket::new("SE", "Sverige", Currency::Sek, "en"),
+    HomeMarket::new("SI", "Slovenija", Currency::Eur, "en"),
+    HomeMarket::new("SK", "Slovensko", Currency::Eur, "sk"),
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Market {
@@ -482,6 +547,19 @@ mod tests {
 
     fn code_of(m: NewMarket) -> &'static str {
         m.validate().unwrap_err().code()
+    }
+
+    #[test]
+    fn a_shop_can_start_in_every_country_with_our_vat() {
+        let offered = HOME_MARKETS.map(|m| m.country);
+        assert_eq!(offered, crate::tax::EU_COUNTRIES);
+        for m in HOME_MARKETS {
+            assert!(
+                crate::content::legal::TEMPLATE_LOCALES.contains(&m.locale),
+                "{}",
+                m.country
+            );
+        }
     }
 
     #[test]
