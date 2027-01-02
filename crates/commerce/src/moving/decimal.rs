@@ -70,6 +70,31 @@ impl Decimal {
         to_minor(div_round_half_up(n, d))
     }
 
+    pub fn plus(self, other: Self) -> Option<Self> {
+        let scale = self.scale.max(other.scale);
+        let units = |d: Self| d.units.checked_mul(10i128.checked_pow(scale - d.scale)?);
+        Self::bounded(units(self)?.checked_add(units(other)?)?, scale)
+    }
+
+    pub fn minus(self, other: Self) -> Option<Self> {
+        self.plus(Self {
+            units: -other.units,
+            ..other
+        })
+    }
+
+    pub fn times(self, other: Self) -> Option<Self> {
+        Self::bounded(
+            self.units.checked_mul(other.units)?,
+            self.scale + other.scale,
+        )
+    }
+
+    fn bounded(units: i128, scale: u32) -> Option<Self> {
+        let digits = units.unsigned_abs().checked_ilog10().map_or(0, |n| n + 1);
+        (scale <= MAX_SCALE && digits as usize <= MAX_DIGITS).then_some(Self { units, scale })
+    }
+
     /// The value when it has no fraction (`6`, `6.00`).
     pub fn whole(self) -> Option<i64> {
         let one = 10i128.checked_pow(self.scale)?;
@@ -153,6 +178,17 @@ mod tests {
         assert_eq!(dec("0.005").minor(2), Some(1));
         assert_eq!(dec("1290.5").minor(0), Some(1291));
         assert_eq!(dec("100").minor_with_vat(dec("5.5"), 2), Some(10550));
+    }
+
+    #[test]
+    fn computes_exactly_or_not_at_all() {
+        assert_eq!(dec("48.00").minus(dec("4.5")), Some(dec("43.50")));
+        assert_eq!(dec("0.1").plus(dec("0.20")), Some(dec("0.30")));
+        assert_eq!(dec("24.00").times(dec("2")), Some(dec("48.00")));
+        assert_eq!(dec("2").minus(dec("3")), Some(dec("-1")));
+        let most = dec(&"9".repeat(18));
+        assert_eq!(most.plus(dec("1")), None);
+        assert_eq!(most.times(most), None);
     }
 
     #[test]
