@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, SubsecRound, TimeDelta, Utc};
 use platform::Error;
-use platform::config::DomainConfig;
+use platform::config::{DomainConfig, is_local};
 use platform::db::{TenantTx, tenant_tx};
 use platform::http::{Limits, SafeClient};
 use platform::queue::{self, NewJob};
@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::markets::invalid;
 use crate::storefront::purge::DOMAIN_CHANGED_EVENT;
-use crate::tenancy::{self, is_local};
+use crate::tenancy;
 
 pub const JOB: &str = "domains.check";
 

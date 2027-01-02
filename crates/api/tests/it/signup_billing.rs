@@ -254,11 +254,11 @@ async fn a_free_address_is_found_before_the_store_exists(db: PgPool) {
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    let free = json!({ "hostname": "mine.localhost", "free": true });
+    let free = json!({ "free": true });
     assert_eq!(look("rival", "mine").await, (StatusCode::OK, free));
     let (status, _) = create_store(&s, &sign(&claims("owner")), "mine").await;
     assert_eq!(status, StatusCode::CREATED);
-    let taken = json!({ "hostname": "mine.localhost", "free": false });
+    let taken = json!({ "free": false });
     assert_eq!(look("rival", "mine").await, (StatusCode::OK, taken));
     for (slug, code) in [("checkout", "reserved_slug"), ("No%20Way", "invalid_slug")] {
         let (status, body) = look("rival", slug).await;

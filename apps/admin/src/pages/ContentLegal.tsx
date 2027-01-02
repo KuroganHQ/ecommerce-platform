@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Checkbox,
+  LoadingState,
   linkClass,
   SelectField,
   showToast,
@@ -21,7 +22,7 @@ import { lacksLegalPage, legalInput, legalPageOf, missingLabel } from "../lib/co
 import { tenantKey, useMembership } from "../lib/me.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
 import { useHomeMarket } from "../lib/queries.ts";
-import { countryName, EU_COUNTRIES } from "./TaxProfile.tsx";
+import { countryName, EU_COUNTRIES, homeCountry } from "./TaxProfile.tsx";
 
 const FIELDS = [
   "company_name",
@@ -69,17 +70,19 @@ export default function ContentLegal() {
     returns_address: "",
   });
   const home = useHomeMarket();
-  const homeCountry = () => EU_COUNTRIES.find((c) => home.market()?.country_codes.includes(c));
   const [loaded, setLoaded] = createSignal(""),
     [error, setError] = createSignal<string>(),
-    [locales, setLocales] = createSignal<string[]>([]),
+    [pickedLocales, setLocales] = createSignal<string[]>(),
     [installed, setInstalled] = createSignal<Schemas["InstallResult"]>();
+  const locales = () =>
+    pickedLocales() ??
+    CONTENT_LOCALES.filter((l) => home.settled() && l === (home.market()?.default_locale ?? "cs"));
+  const formOf = () => JSON.stringify(tenantKey("legal-entity"));
   createEffect(() => {
-    const key = JSON.stringify(tenantKey("legal-entity"));
+    const key = formOf();
     if (entity.data && home.settled() && loaded() !== key) {
       const saved = legalInput(entity.data);
-      setDraft({ ...saved, country: saved.country || (homeCountry() ?? "") });
-      setLocales(CONTENT_LOCALES.filter((l) => l === (home.market()?.default_locale ?? "cs")));
+      setDraft({ ...saved, country: saved.country || (homeCountry(home.market()) ?? "") });
       setLoaded(key);
       setInstalled(undefined);
       setError(undefined);
@@ -307,52 +310,57 @@ export default function ContentLegal() {
           </Show>
           <QueryState query={entity}>
             {() => (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (can("admin")) save.mutate();
-                }}
-                class="flex flex-col gap-5"
+              <Show
+                when={loaded() === formOf()}
+                fallback={<LoadingState label={t("common.loading")} />}
               >
-                <div class="grid gap-5 sm:grid-cols-2">
-                  <For each={FIELDS}>
-                    {(field) =>
-                      field === "country" ? (
-                        <SelectField
-                          label={t("content.country")}
-                          value={draft().country}
-                          disabled={!can("admin")}
-                          options={countries().map((c) => ({
-                            value: c,
-                            label: c ? countryName(c) : t("content.chooseCountry"),
-                          }))}
-                          onChange={(country) => setDraft((d) => ({ ...d, country }))}
-                        />
-                      ) : (
-                        <TextField
-                          label={t(`content.${field}`)}
-                          value={draft()[field]}
-                          readOnly={!can("admin")}
-                          description={
-                            field === "returns_address"
-                              ? t("content.returnsEmpty", { address: companyAddress() })
-                              : undefined
-                          }
-                          type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
-                          onChange={(value) => setDraft((d) => ({ ...d, [field]: value }))}
-                        />
-                      )
-                    }
-                  </For>
-                </div>
-                <Show when={can("admin")}>
-                  <div class="border-t border-border pt-4">
-                    <Button type="submit" variant="confirm" loading={save.isPending}>
-                      {t("common.save")}
-                    </Button>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (can("admin")) save.mutate();
+                  }}
+                  class="flex flex-col gap-5"
+                >
+                  <div class="grid gap-5 sm:grid-cols-2">
+                    <For each={FIELDS}>
+                      {(field) =>
+                        field === "country" ? (
+                          <SelectField
+                            label={t("content.country")}
+                            value={draft().country}
+                            disabled={!can("admin")}
+                            options={countries().map((c) => ({
+                              value: c,
+                              label: c ? countryName(c) : t("content.chooseCountry"),
+                            }))}
+                            onChange={(country) => setDraft((d) => ({ ...d, country }))}
+                          />
+                        ) : (
+                          <TextField
+                            label={t(`content.${field}`)}
+                            value={draft()[field]}
+                            readOnly={!can("admin")}
+                            description={
+                              field === "returns_address"
+                                ? t("content.returnsEmpty", { address: companyAddress() })
+                                : undefined
+                            }
+                            type={field === "email" ? "email" : field === "phone" ? "tel" : "text"}
+                            onChange={(value) => setDraft((d) => ({ ...d, [field]: value }))}
+                          />
+                        )
+                      }
+                    </For>
                   </div>
-                </Show>
-              </form>
+                  <Show when={can("admin")}>
+                    <div class="border-t border-border pt-4">
+                      <Button type="submit" variant="confirm" loading={save.isPending}>
+                        {t("common.save")}
+                      </Button>
+                    </div>
+                  </Show>
+                </form>
+              </Show>
             )}
           </QueryState>
         </Card>
@@ -379,7 +387,7 @@ export default function ContentLegal() {
                       label={languageName(l)}
                       checked={locales().includes(l)}
                       onChange={(on) =>
-                        setLocales((ls) => (on ? [...ls, l] : ls.filter((x) => x !== l)))
+                        setLocales(on ? [...locales(), l] : locales().filter((x) => x !== l))
                       }
                     />
                   )}

@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use platform::Error;
-use platform::config::DomainConfig;
+use platform::config::{DomainConfig, is_local};
 use platform::db::{TenantTx, tenant_tx};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -124,11 +124,6 @@ fn invalid(code: &'static str, detail: &str) -> Error {
     }
 }
 
-/// Local development hostnames resolve to loopback, so there is nothing to verify.
-pub(crate) fn is_local(host: &str) -> bool {
-    host.ends_with(".localhost")
-}
-
 /// Where a merchant with a running shop comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -161,23 +156,17 @@ fn shop_hostname(slug: &str, shop_domain: &str) -> String {
     format!("{slug}.{shop_domain}")
 }
 
-pub async fn address_is_free(
-    db: &PgPool,
-    slug: &str,
-    shop_domain: &str,
-) -> Result<(String, bool), Error> {
+pub async fn address_is_free(db: &PgPool, slug: &str, shop_domain: &str) -> Result<bool, Error> {
     validate_slug(slug)?;
-    let hostname = shop_hostname(slug, shop_domain);
-    let free = sqlx::query_scalar!(
+    Ok(sqlx::query_scalar!(
         r#"SELECT NOT EXISTS (SELECT 1 FROM platform.tenants WHERE slug = $1)
               AND NOT EXISTS (SELECT 1 FROM platform.hostname_claims WHERE hostname = $2)
                   AS "free!""#,
         slug,
-        hostname
+        shop_hostname(slug, shop_domain)
     )
     .fetch_one(db)
-    .await?;
-    Ok((hostname, free))
+    .await?)
 }
 
 pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTenant, Error> {

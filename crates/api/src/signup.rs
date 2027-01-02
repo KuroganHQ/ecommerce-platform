@@ -200,8 +200,6 @@ struct AddressQuery {
 
 #[derive(Serialize, ToSchema)]
 pub struct StoreAddress {
-    /// `<slug>.<shop_domain>`
-    pub hostname: String,
     pub free: bool,
 }
 
@@ -240,6 +238,6 @@ async fn store_address(
         });
     }
     let q = query_params(query)?;
-    let (hostname, free) = tenancy::address_is_free(&s.db, &q.slug, &s.domains.shop_domain).await?;
-    Ok(Json(StoreAddress { hostname, free }).into_response())
+    let free = tenancy::address_is_free(&s.db, &q.slug, &s.domains.shop_domain).await?;
+    Ok(Json(StoreAddress { free }).into_response())
 }

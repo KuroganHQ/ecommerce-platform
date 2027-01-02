@@ -45,6 +45,8 @@ async function newcomer(
             memberships: shops,
           });
         if (path === "POST /admin/v1/stores") {
+          if ((shop.sent.at(-1)?.body as Json | undefined)?.slug === "race")
+            return reply({ code: "already_exists" }, 409);
           shops = [{ tenant_id: NEW_SHOP, name: "Dílna", slug: "dilna", role: "owner" }];
           movingFrom = (shop.sent.at(-1)?.body as Json | undefined)?.moving_from;
           return reply({ tenant_id: NEW_SHOP, hostname: "dilna.shops.example" }, 201);
@@ -77,7 +79,7 @@ async function newcomer(
     if (route.request().method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
     if (slug === "admin")
       return route.fulfill({ headers, status: 422, json: { code: "reserved_slug" } });
-    const json = { hostname: `${slug}.shops.example`, free: slug !== "dilna" };
+    const json = { free: slug !== "dilna" };
     return route.fulfill({ headers, json });
   });
   return shop;
@@ -126,6 +128,19 @@ test.describe("the form for a new shop", () => {
     await expect(address(page)).toHaveAccessibleDescription(/cannot be used/);
     await page.getByLabel("Shop name").fill("Another name");
     await expect(address(page), "a typed address stays").toHaveValue("admin");
+  });
+
+  test("an address lost to somebody else is named only while it is in the field", async ({
+    page,
+  }) => {
+    await newcomer(page, true);
+    await page.goto("/");
+    await page.getByLabel("Shop name").fill("Race");
+    await page.getByRole("button", { name: "Create shop" }).click();
+    await expect(page.getByRole("alert")).toContainText("This address is taken");
+    await address(page).fill("race-brno");
+    await expect(page.getByRole("status")).toContainText("The address is free");
+    await expect(page.getByRole("alert")).toHaveCount(0);
   });
 
   test("starts in the merchant's country and opens the shop start", async ({ page }) => {

@@ -54,13 +54,13 @@ export function CreateStore(props: { signup: Schemas["SignupStatus"] }) {
   }));
 
   const create = createMutation(() => ({
-    mutationFn: async () => {
+    mutationFn: async (slug: string) => {
       const from = answer();
       const store = await unwrap(
         api.POST("/admin/v1/stores", {
           body: {
             name: name().trim(),
-            slug: slug(),
+            slug,
             country: country(),
             moving_from: from === "no" ? null : from,
           },
@@ -87,13 +87,16 @@ export function CreateStore(props: { signup: Schemas["SignupStatus"] }) {
     const refused = address.error instanceof ApiError && address.error.status === 422;
     return refused ? t("signup.addressRefused") : undefined;
   };
-  const failure = () =>
-    create.error && (isTaken(create.error) ? t("signup.addressTaken") : errorMessage(create.error));
+  const failure = () => {
+    if (!create.error) return undefined;
+    if (!isTaken(create.error)) return errorMessage(create.error);
+    return create.variables === slug() ? t("signup.addressTaken") : undefined;
+  };
 
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     if (problem()) addressInput?.focus();
-    else if (!create.isPending) create.mutate();
+    else if (!create.isPending) create.mutate(slug());
   };
 
   return (

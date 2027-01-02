@@ -462,6 +462,11 @@ pub struct DomainConfig {
 
 pub const LOCAL_SHOP_DOMAIN: &str = "localhost";
 
+/// Local development hostnames resolve to loopback, so there is nothing to verify.
+pub fn is_local(host: &str) -> bool {
+    host.ends_with(".localhost")
+}
+
 fn shop_domain(lookup: Lookup) -> Result<String, ConfigError> {
     let invalid = |reason: &str| ConfigError::Invalid {
         name: "SHOP_DOMAIN",
@@ -510,7 +515,7 @@ impl DomainConfig {
             })
             .collect::<Result<_, _>>()?;
         let shop_domain = shop_domain(lookup)?;
-        if !dev && shop_domain == LOCAL_SHOP_DOMAIN && flag(lookup, "SELF_SIGNUP")? {
+        if !dev && is_local(&format!("shop.{shop_domain}")) && flag(lookup, "SELF_SIGNUP")? {
             return Err(ConfigError::Missing("SHOP_DOMAIN"));
         }
         Ok(Self {
@@ -1538,7 +1543,11 @@ mod tests {
         let on = ("SELF_SIGNUP", "1");
         assert_eq!(domain(AppEnv::Dev, &[on]).unwrap(), "localhost");
         assert_eq!(domain(AppEnv::Prod, &[]).unwrap(), "localhost");
-        for local in [&[on][..], &[on, ("SHOP_DOMAIN", "localhost")]] {
+        for local in [
+            &[on][..],
+            &[on, ("SHOP_DOMAIN", "localhost")],
+            &[on, ("SHOP_DOMAIN", "shops.localhost")],
+        ] {
             let refused = domain(AppEnv::Prod, local).unwrap_err();
             assert_eq!(refused, "missing required environment variable SHOP_DOMAIN");
         }
