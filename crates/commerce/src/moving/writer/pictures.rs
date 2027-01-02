@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use platform::Error;
-use platform::db::tenant_tx;
+use platform::db::{TenantTx, tenant_tx};
 use platform::http::SafeClient;
 use platform::storage::Storage;
 use sqlx::PgPool;
@@ -20,6 +20,8 @@ use crate::moving::{ORIGIN, begin, internal};
 
 const AT_ONCE: usize = 6;
 const TURN: Duration = Duration::from_secs(20);
+/// Copies of one move that wait for their sizes: another shop's picture is never behind more.
+const IN_PREPARATION: i64 = 20;
 /// Pictures a product can have.
 const MAX_GALLERY: usize = 100;
 
@@ -52,6 +54,9 @@ pub async fn turn(
     let started = Instant::now();
     while started.elapsed() < TURN {
         let mut tx = tenant_tx(db, tenant).await?;
+        if in_preparation(&mut tx, move_id).await? >= IN_PREPARATION {
+            break;
+        }
         let next = sqlx::query!(
             "SELECT kind, entity_id FROM move_pictures
              WHERE move_id = $1 AND status = 'waiting' ORDER BY id LIMIT 1",
@@ -88,6 +93,7 @@ pub async fn turn(
     }
     finish_texts(db, tenant, move_id).await?;
     let mut tx = tenant_tx(db, tenant).await?;
+    let full = in_preparation(&mut tx, move_id).await? >= IN_PREPARATION;
     let left = sqlx::query!(
         r#"SELECT count(*) FILTER (WHERE status = 'waiting') AS "waiting!",
                   count(*) FILTER (WHERE status = 'processing') AS "processing!"
@@ -99,8 +105,19 @@ pub async fn turn(
     Ok(match (left.waiting, left.processing) {
         (0, 0) => Left::Nothing,
         (0, _) => Left::Soon,
+        _ if full => Left::Soon,
         _ => Left::Now,
     })
+}
+
+async fn in_preparation(tx: &mut TenantTx, move_id: Uuid) -> Result<i64, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM move_pictures p JOIN assets a ON a.id = p.asset_id
+           WHERE p.move_id = $1 AND a.status = 'processing'"#,
+        move_id
+    )
+    .fetch_one(&mut **tx)
+    .await?)
 }
 
 type Copied = BTreeMap<String, Result<Uuid, String>>;
@@ -224,7 +241,7 @@ fn page_input(page: &content::Page) -> PageInput {
 }
 
 async fn cover_of(
-    tx: &mut platform::db::TenantTx,
+    tx: &mut TenantTx,
     actor: &str,
     (kind, entity): (&str, Uuid),
     asset: Uuid,

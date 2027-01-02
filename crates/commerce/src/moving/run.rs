@@ -1336,7 +1336,7 @@ pub async fn pictures_step(
     let left = pictures::turn(db, &worker.storage, &worker.fetch, tenant, id).await?;
     let wait = match left {
         pictures::Left::Now => 0,
-        pictures::Left::Soon => 15,
+        pictures::Left::Soon => 5,
         pictures::Left::Nothing if writing => 5,
         pictures::Left::Nothing => return Ok(()),
     };

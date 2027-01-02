@@ -1334,3 +1334,39 @@ async fn an_unfinished_move_ends_with_its_files(owner: PgPool) {
     tx.commit().await.unwrap();
     assert_eq!(w.get(m.id).await.status, MoveStatus::Cancelled);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_large_move_leaves_room_for_the_pictures_of_others(owner: PgPool) {
+    let w = World::new(owner).await;
+    let shelf: Vec<Record> = (0..40)
+        .map(|n| {
+            let sku = format!("P-{n}");
+            w.put(&format!("/{n}.jpg"), jpeg(n));
+            let mut r = product(&sku, &sku, vec![variant(&sku, "10", "1")]);
+            if let Data::Product(p) = &mut r.data {
+                p.pictures = vec![commerce::moving::record::Picture {
+                    url: format!("{}/{n}.jpg", w.base),
+                    alt: None,
+                }];
+            }
+            r
+        })
+        .collect();
+    let id = w.staged("stary.example", &shelf).await;
+    w.write(id).await;
+    let turn = async || {
+        let chain = (Uuid::now_v7(), 0);
+        run::pictures_step(&w.db, &w.worker, w.shop.tenant, id, chain)
+            .await
+            .unwrap();
+        w.get(id).await.pictures
+    };
+    let after = turn().await;
+    assert_eq!((after.processing, after.waiting), (20, 20));
+    assert_eq!(turn().await.processing, 20, "none is added while they wait");
+    for _ in 0..3 {
+        w.pictures(id).await;
+    }
+    let after = w.get(id).await.pictures;
+    assert_eq!((after.done, after.processing, after.waiting), (40, 0, 0));
+}
