@@ -223,7 +223,7 @@ async fn an_order_that_exists_is_served_to_its_end(db: PgPool) {
     let view = c.fill(&cart).await;
     let (status, placed) = c.place(&cart, &view, "in-time").await;
     assert_eq!(status, StatusCode::CREATED, "{placed}");
-    let attempt = placed["attempt_id"].as_str().unwrap();
+    let attempt = placed["payment"]["attempt_id"].as_str().unwrap();
     let page = placed["confirmation_url"].as_str().unwrap();
     let token = page.rsplit_once("/o/").unwrap().1;
 
@@ -302,7 +302,7 @@ async fn the_edge_learns_the_moment_and_then_what_to_say(db: PgPool) {
         ("cookies", "draft", "cookies"),
     ] {
         let page = json!({"kind": "legal", "legal_type": legal_type, "status": page_status,
-            "translations": {"cs": {"title": slug, "slug": slug, "body_html": "<p>x</p>"}}});
+            "translations": [{"locale": "cs", "title": slug, "slug": slug}]});
         let (status, body) = c.staff(Call::post("/admin/v1/pages", page)).await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
     }

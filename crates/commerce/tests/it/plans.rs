@@ -173,7 +173,6 @@ async fn next_month_has_its_own_allowance(db: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_closed_shop_sends_no_newsletter_and_says_so(db: PgPool) {
     let c = setup(&db).await;
-    let now = Utc::now();
     let (waiting, half_sent) = (c.campaign().await, c.campaign().await);
     for id in [waiting, half_sent] {
         c.schedule(id, None).await.unwrap();
@@ -187,10 +186,10 @@ async fn a_closed_shop_sends_no_newsletter_and_says_so(db: PgPool) {
     tx.commit().await.unwrap();
 
     testkit::closed(&c.runtime, c.shop.tenant).await;
-    let after = c.run(waiting, now).await;
+    let after = c.run(waiting, Utc::now()).await;
     assert_eq!(after.status, CampaignStatus::Draft);
     assert!(after.stopped_by_closing && after.scheduled_at.is_none());
-    let after = c.run(half_sent, now).await;
+    let after = c.run(half_sent, Utc::now()).await;
     assert_eq!(after.status, CampaignStatus::Cancelled);
     assert!(after.stopped_by_closing && after.finished_at.is_some());
     assert_eq!(after.stats.recipients, 0);
