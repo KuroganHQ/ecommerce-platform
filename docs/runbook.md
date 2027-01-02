@@ -210,6 +210,33 @@ settings of components, theme rules and limits are read from the code while the 
 The sample app `examples/app-order-notes` runs in the local stack, and `make seed` puts it into the catalog. It exists only
 where `SAMPLE_APP_URL` is set; do not set it in production.
 
+## 5d. Plans of the shops (SHOP-307)
+
+Names, prices, limits and the trial stand in `crates/commerce/src/plans.rs` and nowhere else. A shop that signs
+up gets a trial of 30 days; one made with `create-tenant` has no plan and no limits. Shops pay to the platform's
+own Stripe account, the one of `STRIPE_SECRET_KEY`.
+
+Switching it on, once per Stripe account (test mode first):
+
+1. In Stripe, Developers, Webhooks: an endpoint for `https://<api>/webhooks/stripe/billing` with
+   `checkout.session.completed` and every `customer.subscription.*` event. Its secret is
+   `STRIPE_BILLING_WEBHOOK_SECRET`, for the API and the worker. Plans are on when this and the Stripe key are set;
+   without them no trial ends and nothing is sold.
+2. `api admin sync-plans` writes three products, twelve prices and two portal settings (one for each currency).
+   Run it again after every change in `plans.rs`; a second run changes nothing. A new price gets the lookup key of the
+   old one, and shops that pay the old price keep it and their plan. An unknown parameter means that the API version
+   of the Stripe account is too old for `trial_update_behavior`.
+3. In Stripe, Settings, Billing, Subscriptions and emails: after the last retry of a failed payment choose **cancel
+   the subscription** or **mark it as unpaid**. Left as "past due", a shop keeps its plan without paying.
+4. VAT: prices are without it. Set up Stripe Tax, then `BILLING_AUTOMATIC_TAX=1`.
+
+What a shop has comes from Stripe, read again on every event, on the way back from Stripe and by `billing.sweep`
+every 30 minutes, so a lost webhook is late, never wrong. Look at `platform.subscriptions` and
+`platform.tenants.lapsed_at`. The worker log line `the price of a subscription names no plan` means a price made by
+hand in Stripe: give it the metadata `plan` (`launch`, `grow` or `scale`).
+
+A newsletter that no longer fits when its time comes goes back to a draft and says why.
+
 ## 6. Analytics and privacy
 
 - Before consent: only edge counters per route template and day, no identifiers, no cookies.
@@ -395,6 +422,10 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       with the application fee on the connected account; webhooks signature-verified; an
       `account.updated` capability loss disables the payment method. Verify: Stripe dashboard
       test payments + webhook delivery log.
+- [ ] **Plans of the shops**: section 5d in test mode. Built from Stripe's public documents and only tried against
+      `apps/mocks` and the parameter check of stripe-mock. Verify with a real account: a plan bought in the trial (the
+      first invoice comes when the trial ends), a change to a larger and a smaller plan in the portal, during the trial
+      too, a card that fails until the last retry, and a cancellation.
 - [ ] **TatraPay**: set `TATRAPAY_RETURN_URL` to the public https address of the API plus
       `/webhooks/tatrapay/return`. With `docker-compose.yml` an empty value keeps TatraPay off; left
       out, it falls back to a local address and the API does not start in production. Each merchant

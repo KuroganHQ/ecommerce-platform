@@ -433,7 +433,7 @@ async fn the_return_from_checkout_needs_no_event(db: PgPool) {
     assert_eq!(
         (shown.amount_minor, shown.currency, shown.interval),
         (
-            Some(1_190_00),
+            Some(119_000),
             Some(BillingCurrency::Czk),
             Some(BillingInterval::Month)
         )

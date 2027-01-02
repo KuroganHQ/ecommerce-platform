@@ -10,6 +10,9 @@ const STEPS = ["product", "payment", "delivery", "company", "legal_pages"].map((
 }));
 const sold = { sales: [], page_requests: 0, consented_sessions: 0, conversion_rate: null };
 
+const price = { month: 59_000, year: 590_000 };
+const PLANS = [{ plan: "launch", czk: price, eur: price, limits: { products: 500 } }];
+
 async function newcomer(page: Page, on: boolean, locale = "en") {
   let shops: Json[] = [];
   const reply = (json: Json, status = 200) => ({ status, json });
@@ -18,7 +21,9 @@ async function newcomer(page: Page, on: boolean, locale = "en") {
     {
       answer: async (path) => {
         if (path.endsWith(" /signup"))
-          return on ? reply({ enabled: true, accepted: true }) : reply({ code: "not_found" }, 404);
+          return on
+            ? reply({ enabled: true, accepted: true, trial_days: 30, plans: PLANS })
+            : reply({ code: "not_found" }, 404);
         if (path === "GET /admin/v1/me")
           return reply({
             user_id: "owner",
@@ -58,6 +63,7 @@ test("a visitor asks for a link from the sign-in page", async ({ page }) => {
   await signedOut(page);
   await page.goto("/login");
   await page.getByRole("link", { name: "New here? Create a shop" }).click();
+  await expect(page.getByText("30 days free, no card needed")).toBeVisible();
   await page.getByLabel("Email").fill("new@example.test");
   await expectAccessible(page, "signup");
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();

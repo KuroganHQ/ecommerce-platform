@@ -123,12 +123,12 @@ pub const PLANS: [Plan; 3] = [
     Plan {
         plan: PaidPlan::Launch,
         czk: PlanPrice {
-            month: 590_00,
-            year: 5_900_00,
+            month: 59_000,
+            year: 590_000,
         },
         eur: PlanPrice {
-            month: 24_00,
-            year: 240_00,
+            month: 2_400,
+            year: 24_000,
         },
         limits: PlanLimits {
             products: 500,
@@ -143,12 +143,12 @@ pub const PLANS: [Plan; 3] = [
     Plan {
         plan: PaidPlan::Grow,
         czk: PlanPrice {
-            month: 1_190_00,
-            year: 11_900_00,
+            month: 119_000,
+            year: 1_190_000,
         },
         eur: PlanPrice {
-            month: 49_00,
-            year: 490_00,
+            month: 4_900,
+            year: 49_000,
         },
         limits: PlanLimits {
             products: 5_000,
@@ -163,12 +163,12 @@ pub const PLANS: [Plan; 3] = [
     Plan {
         plan: PaidPlan::Scale,
         czk: PlanPrice {
-            month: 2_390_00,
-            year: 23_900_00,
+            month: 239_000,
+            year: 2_390_000,
         },
         eur: PlanPrice {
-            month: 99_00,
-            year: 990_00,
+            month: 9_900,
+            year: 99_000,
         },
         limits: PlanLimits {
             products: 25_000,
