@@ -177,23 +177,23 @@ async function createShop(page: Page, answer: string) {
   await page.getByRole("button", { name: "Create shop" }).click();
 }
 
-for (const [answer, from] of [
-  ["Shopify", "shopify"],
-  ["Shoptet", "shoptet"],
-  ["WooCommerce", "woocommerce"],
-  ["Yes, somewhere else", "other"],
+for (const [answer, from, leads] of [
+  ["Shopify", "shopify", "/imports"],
+  ["Shoptet", "shoptet", "/move?from=shoptet"],
+  ["WooCommerce", "woocommerce", "/imports"],
+  ["Yes, somewhere else", "other", "/imports"],
 ] as const)
   test(`a shop from elsewhere is brought over first (${answer})`, async ({ page }) => {
     const shop = await newcomer(page, true);
     await createShop(page, answer);
-    await expect(page).toHaveURL("/imports");
+    await expect(page).toHaveURL(leads);
     expect(shop.sent).toMatchObject([{ body: { moving_from: from } }]);
     await page.goto("/");
     const next = page.locator('[aria-current="step"]');
     await expect(next).toContainText("You have a shop elsewhere");
     await expect(next.getByRole("link", { name: "Bring the products" })).toHaveAttribute(
       "href",
-      "/imports",
+      leads,
     );
     await expect(page.getByRole("region", { name: "A shop from a short description" })).toHaveCount(
       0,
