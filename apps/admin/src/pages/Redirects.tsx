@@ -13,7 +13,7 @@ import {
 } from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { refusal } from "../lib/content-api.ts";
@@ -195,7 +195,7 @@ export default function Redirects() {
                 ) : undefined
               }
             >
-              <table class={tableClass} aria-label={t("redirects.title")}>
+              <Table aria-label={t("redirects.title")}>
                 <thead>
                   <tr>
                     <Th>
@@ -251,7 +251,7 @@ export default function Redirects() {
                     )}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

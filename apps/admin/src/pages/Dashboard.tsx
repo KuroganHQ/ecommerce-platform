@@ -16,7 +16,7 @@ import { ColumnChart } from "../components/ColumnChart.tsx";
 import { DateInput } from "../components/DateInput.tsx";
 import { Jumps } from "../components/Jumps.tsx";
 import { useHashTarget } from "../components/order/shared.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { locale, t } from "../i18n/index.ts";
 import {
   changeOf,
@@ -500,56 +500,54 @@ function Overview(props: { data: Dashboard }) {
             when={d().top_products.length > 0}
             fallback={<p class="text-sm text-muted-foreground">{t("dashboard.nothing")}</p>}
           >
-            <div class="overflow-x-auto">
-              <table class={tableClass} aria-labelledby="top-products">
-                <thead>
-                  <tr>
-                    <Th>{t("dashboard.product")}</Th>
-                    <Th class="text-right">{t("dashboard.units")}</Th>
-                    <Th class="text-right">{t("dashboard.revenue")}</Th>
-                  </tr>
-                </thead>
-                <For each={soldIn()}>
-                  {(currency) => (
-                    <tbody>
-                      <Show when={soldIn().length > 1}>
-                        <tr>
-                          <th
-                            scope="rowgroup"
-                            colspan="3"
-                            class={`${tdClass} bg-subtle text-left font-semibold text-heading`}
-                          >
-                            {[currency, marketsOf(currency).join(", ")].filter(Boolean).join(" · ")}
-                          </th>
+            <Table aria-labelledby="top-products">
+              <thead>
+                <tr>
+                  <Th>{t("dashboard.product")}</Th>
+                  <Th class="text-right">{t("dashboard.units")}</Th>
+                  <Th class="text-right">{t("dashboard.revenue")}</Th>
+                </tr>
+              </thead>
+              <For each={soldIn()}>
+                {(currency) => (
+                  <tbody>
+                    <Show when={soldIn().length > 1}>
+                      <tr>
+                        <th
+                          scope="rowgroup"
+                          colspan="3"
+                          class={`${tdClass} bg-subtle text-left font-semibold text-heading`}
+                        >
+                          {[currency, marketsOf(currency).join(", ")].filter(Boolean).join(" · ")}
+                        </th>
+                      </tr>
+                    </Show>
+                    <For each={d().top_products.filter((p) => p.currency === currency)}>
+                      {(p) => (
+                        <tr class="hover:bg-subtle">
+                          <td class={tdClass}>
+                            <Show when={p.product_id} fallback={p.name}>
+                              {(id) => (
+                                <A
+                                  href={`/products/${id()}`}
+                                  class="font-semibold text-heading hover:text-accent-700 hover:underline"
+                                >
+                                  {p.name}
+                                </A>
+                              )}
+                            </Show>
+                          </td>
+                          <td class={`${tdClass} figures text-right`}>{num(p.units)}</td>
+                          <td class={`${tdClass} figures text-right whitespace-nowrap`}>
+                            {money(p.revenue_minor, p.currency)}
+                          </td>
                         </tr>
-                      </Show>
-                      <For each={d().top_products.filter((p) => p.currency === currency)}>
-                        {(p) => (
-                          <tr class="hover:bg-subtle">
-                            <td class={tdClass}>
-                              <Show when={p.product_id} fallback={p.name}>
-                                {(id) => (
-                                  <A
-                                    href={`/products/${id()}`}
-                                    class="font-semibold text-heading hover:text-accent-700 hover:underline"
-                                  >
-                                    {p.name}
-                                  </A>
-                                )}
-                              </Show>
-                            </td>
-                            <td class={`${tdClass} figures text-right`}>{num(p.units)}</td>
-                            <td class={`${tdClass} figures text-right whitespace-nowrap`}>
-                              {money(p.revenue_minor, p.currency)}
-                            </td>
-                          </tr>
-                        )}
-                      </For>
-                    </tbody>
-                  )}
-                </For>
-              </table>
-            </div>
+                      )}
+                    </For>
+                  </tbody>
+                )}
+              </For>
+            </Table>
           </Show>
         </Panel>
 
@@ -687,7 +685,7 @@ function BarList(props: {
 
 function SearchTable(props: { id: string; rows: readonly Schemas["QueryCount"][] }) {
   return (
-    <table class={tableClass} aria-labelledby={props.id}>
+    <Table aria-labelledby={props.id}>
       <thead>
         <tr>
           <Th>{t("dashboard.query")}</Th>
@@ -704,7 +702,7 @@ function SearchTable(props: { id: string; rows: readonly Schemas["QueryCount"][]
           )}
         </For>
       </tbody>
-    </table>
+    </Table>
   );
 }
 

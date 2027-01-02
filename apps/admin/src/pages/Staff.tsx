@@ -13,7 +13,7 @@ import {
 } from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { ErrorText } from "../components/Plan.tsx";
 import { RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDate, t } from "../i18n/index.ts";
@@ -136,7 +136,7 @@ export default function Staff() {
         {(data) => (
           <div class="flex flex-col gap-3">
             <Card padding="none">
-              <table class={tableClass}>
+              <Table>
                 <thead>
                   <tr>
                     <Th>{t("staff.person")}</Th>
@@ -208,7 +208,7 @@ export default function Staff() {
                     )}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
             <Show when={!can("owner")}>
               <p class="text-sm text-muted-foreground">{t("staff.ownerOnly")}</p>

@@ -14,7 +14,7 @@ import {
 } from "../../lib/experiments.ts";
 import { useLook } from "../../lib/queries.ts";
 import { HomeChange } from "../home/HomeChange.tsx";
-import { Th, tableClass, tdClass } from "../Page.tsx";
+import { Table, Th, tdClass } from "../Page.tsx";
 import { LookChange } from "../theme/LookChange.tsx";
 import { SIDES } from "./Versions.tsx";
 
@@ -95,8 +95,8 @@ export function ChangeView(props: {
             <p class="text-sm text-foreground">{say(changeMessage(props.experiment))}</p>
             <For each={locales()}>
               {(l) => (
-                <section class="overflow-x-auto rounded-md border border-border">
-                  <table class={tableClass} aria-label={localeName(l)}>
+                <section class="overflow-clip rounded-md border border-border">
+                  <Table aria-label={localeName(l)}>
                     <thead>
                       <tr>
                         <Th>{localeName(l)}</Th>
@@ -132,7 +132,7 @@ export function ChangeView(props: {
                         )}
                       </For>
                     </tbody>
-                  </table>
+                  </Table>
                 </section>
               )}
             </For>
@@ -167,8 +167,8 @@ function Numbers(props: { detail: Detail; readout: Schemas["Readout"] }) {
       <Show when={props.detail.experiment.status === "running"}>
         <p class="text-sm font-semibold text-heading">{t("experiments.readout.preliminary")}</p>
       </Show>
-      <div class="overflow-hidden rounded-md border border-border">
-        <table class={tableClass}>
+      <div class="overflow-clip rounded-md border border-border">
+        <Table>
           <caption class="sr-only">{t("experiments.readout.caption")}</caption>
           <thead>
             <tr>
@@ -196,7 +196,7 @@ function Numbers(props: { detail: Detail; readout: Schemas["Readout"] }) {
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
       </div>
       <Show when={promotable(props.detail.experiment) && r().variant.subjects}>
         <div class="flex flex-col gap-1 text-sm">

@@ -17,7 +17,7 @@ import { DateTimeField } from "../components/DateTimeField.tsx";
 import { DiscountStatus } from "../components/DiscountStatus.tsx";
 import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
 import { optionsField } from "../components/filter-fields.tsx";
-import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, Table, Th, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import { errorMessage, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
@@ -337,7 +337,7 @@ export default function Coupons() {
         }
         noMatch={{ title: t("coupons.noMatches") }}
       >
-        <table class={tableClass}>
+        <Table>
           <thead>
             <tr>
               <Th>{t("coupons.code")}</Th>
@@ -395,7 +395,7 @@ export default function Coupons() {
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
       </FilteredList>
 
       <Dialog

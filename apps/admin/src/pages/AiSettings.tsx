@@ -12,7 +12,7 @@ import {
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, Index, Show } from "solid-js";
 import { Jumps } from "../components/Jumps.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { errorMessage, formatDate, languageName, locale, plural, t } from "../i18n/index.ts";
 import { requestsLeft, useAiUsage } from "../lib/ai.ts";
 import { formatNumber } from "../lib/analytics.ts";
@@ -98,7 +98,7 @@ function Usage(props: { u: Schemas["UsageSummary"] }) {
         <Show when={props.u.by_feature.length > 0}>
           <Collapse summary={t("ai.showDetails")}>
             <div class="flex flex-col gap-4">
-              <table class={tableClass} aria-label={t("ai.byFeature")}>
+              <Table aria-label={t("ai.byFeature")}>
                 <thead>
                   <tr>
                     <Th>{t("ai.feature")}</Th>
@@ -121,7 +121,7 @@ function Usage(props: { u: Schemas["UsageSummary"] }) {
                     )}
                   </For>
                 </tbody>
-              </table>
+              </Table>
               <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm [&_dt]:text-muted-foreground">
                 <dt>{t("ai.tokensCol")}</dt>
                 <dd class="figures">

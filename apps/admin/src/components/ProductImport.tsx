@@ -6,7 +6,7 @@ import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { formatMoney, parseMoney } from "../lib/money.ts";
 import { download } from "../lib/portability.ts";
 import { useMarkets } from "../lib/queries.ts";
-import { Th, tableClass, tdClass } from "./Page.tsx";
+import { Table, Th, tdClass } from "./Page.tsx";
 
 type Report = Schemas["DataImportReport"];
 type Format = "semicolon" | "comma";
@@ -246,7 +246,7 @@ export function ProductChanges(props: { report: Report }) {
       title={t("data.products.changes")}
       description={t("data.products.changesDesc")}
     >
-      <table class={tableClass} aria-labelledby="product-changes">
+      <Table aria-labelledby="product-changes">
         <thead>
           <tr>
             <Th class="hidden @2xl:table-cell">{t("data.line")}</Th>
@@ -294,7 +294,7 @@ export function ProductChanges(props: { report: Report }) {
             )}
           </For>
         </tbody>
-      </table>
+      </Table>
     </Card>
   );
 }

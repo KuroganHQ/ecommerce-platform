@@ -25,7 +25,7 @@ import { createSignal, For, Show } from "solid-js";
 import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
 import { daysField, optionsField, pickField } from "../components/filter-fields.tsx";
 import { customerName } from "../components/order/shared.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { RowButton } from "../components/Row.tsx";
 import {
   errorMessage,
@@ -281,7 +281,7 @@ function MessageLog() {
         }
         noMatch={{ title: t("emails.noMatches") }}
       >
-        <table class={tableClass} aria-label={t("emails.log")}>
+        <Table aria-label={t("emails.log")}>
           <thead>
             <tr>
               <Th>{t("emails.email")}</Th>
@@ -326,7 +326,7 @@ function MessageLog() {
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
       </FilteredList>
       <Dialog
         open={open() !== null}
@@ -447,7 +447,7 @@ function Suppressions() {
                 ) : undefined
               }
             >
-              <table class={tableClass} aria-label={t("emails.suppressions")}>
+              <Table aria-label={t("emails.suppressions")}>
                 <thead>
                   <tr>
                     <Th>{t("emails.address")}</Th>
@@ -485,7 +485,7 @@ function Suppressions() {
                     )}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

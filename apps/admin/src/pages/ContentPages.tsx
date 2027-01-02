@@ -12,7 +12,7 @@ import {
 import { A, useLocation, useNavigate } from "@solidjs/router";
 import { createMutation } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { formatDate, formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { firstContent, refusal, useContentPages } from "../lib/content-api.ts";
@@ -112,7 +112,7 @@ export default function ContentPages() {
                     rows().length + (blog() ? 0 : 1),
                   )}
                 </p>
-                <table class={tableClass} aria-label={t(blog() ? "content.blog" : "content.pages")}>
+                <Table aria-label={t(blog() ? "content.blog" : "content.pages")}>
                   <thead>
                     <tr>
                       <Th>{t("content.title")}</Th>
@@ -229,7 +229,7 @@ export default function ContentPages() {
                       }}
                     </For>
                   </tbody>
-                </table>
+                </Table>
               </Card>
               <Show when={rows().length === 0}>{empty()}</Show>
             </Show>

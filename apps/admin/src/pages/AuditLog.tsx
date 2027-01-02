@@ -12,7 +12,7 @@ import { createQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
 import { daysField, optionsField } from "../components/filter-fields.tsx";
-import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, Table, Th, tdClass } from "../components/Page.tsx";
 import { formatDateTime, locale, plural, type TextKey, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { actorName, peopleOptions, sentence } from "../lib/audit.ts";
@@ -147,7 +147,7 @@ export default function AuditLog() {
             description: filter().q ? t("audit.noMatchesDesc") : undefined,
           }}
         >
-          <table class={tableClass} aria-label={t("audit.title")}>
+          <Table aria-label={t("audit.title")}>
             <thead>
               <tr>
                 <Th>{t("audit.what")}</Th>
@@ -184,7 +184,7 @@ export default function AuditLog() {
                 )}
               </For>
             </tbody>
-          </table>
+          </Table>
         </FilteredList>
       </Show>
 

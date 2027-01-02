@@ -2,7 +2,7 @@ import { Alert, Button, buttonClass, Card, EmptyState, linkClass, showToast } fr
 import { A } from "@solidjs/router";
 import { createMutation, createQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { formatDateTime, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { contentError } from "../lib/content-api.ts";
@@ -77,7 +77,7 @@ export default function ExportFeeds() {
             }
           >
             <Card padding="none">
-              <table class={tableClass} aria-label={t("content.feeds")}>
+              <Table aria-label={t("content.feeds")}>
                 <thead>
                   <tr>
                     <Th>{t("content.channel")}</Th>
@@ -179,7 +179,7 @@ export default function ExportFeeds() {
                     </tbody>
                   )}
                 </For>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

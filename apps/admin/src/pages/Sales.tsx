@@ -18,7 +18,7 @@ import { DateTimeField } from "../components/DateTimeField.tsx";
 import { DiscountStatus } from "../components/DiscountStatus.tsx";
 import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
 import { optionsField } from "../components/filter-fields.tsx";
-import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, Table, Th, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import {
@@ -314,7 +314,7 @@ export default function Sales() {
         }
         noMatch={{ title: t("sales.noMatches") }}
       >
-        <table class={tableClass}>
+        <Table>
           <thead>
             <tr>
               <Th>{t("sales.name")}</Th>
@@ -364,7 +364,7 @@ export default function Sales() {
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
       </FilteredList>
 
       <Dialog

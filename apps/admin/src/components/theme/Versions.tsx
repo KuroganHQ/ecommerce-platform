@@ -26,7 +26,7 @@ import {
   runTone,
   statusTone,
 } from "../../lib/themes.ts";
-import { QueryState, Th, tableClass, tdClass } from "../Page.tsx";
+import { QueryState, Table, Th, tdClass } from "../Page.tsx";
 import { VersionChanges } from "../ThemeAiEditor.tsx";
 
 type Version = Schemas["RevisionSummary"];
@@ -195,7 +195,7 @@ export function VersionHistory(
     <section aria-label={t("themes.history")} class="rounded-lg border border-border px-4 py-2">
       <Collapse summary={t("themes.showHistory", { count: props.versions.length })}>
         <div class="-mx-4 -mb-2 -ml-9 border-t border-border">
-          <table class={tableClass} aria-label={t("themes.history")}>
+          <Table aria-label={t("themes.history")}>
             <thead>
               <tr>
                 <Th>{t("themes.look")}</Th>
@@ -255,7 +255,7 @@ export function VersionHistory(
                 )}
               </Index>
             </tbody>
-          </table>
+          </Table>
         </div>
       </Collapse>
     </section>
@@ -339,7 +339,7 @@ function Report(props: { detail: Schemas["RevisionDetail"]; waiting: Version | u
         </Alert>
       </Show>
       <Show when={report().steps.length}>
-        <table class={tableClass} aria-label={t("themes.steps")}>
+        <Table aria-label={t("themes.steps")}>
           <thead>
             <tr>
               <Th>{t("themes.step")}</Th>
@@ -372,7 +372,7 @@ function Report(props: { detail: Schemas["RevisionDetail"]; waiting: Version | u
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
       </Show>
       <Show when={props.detail.screenshots.length}>
         <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label={t("themes.screenshots")}>
@@ -396,13 +396,8 @@ function Report(props: { detail: Schemas["RevisionDetail"]; waiting: Version | u
       <Show when={report().pages.length}>
         <Collapse summary={t("themes.measured")}>
           <p class="mb-2 text-sm text-muted-foreground">{t("themes.budgetCaption")}</p>
-          <section
-            aria-label={t("themes.measured")}
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable region must be reachable by keyboard
-            tabIndex={0}
-            class="w-0 min-w-full overflow-x-auto rounded-md border border-border"
-          >
-            <table class={tableClass} aria-label={t("themes.measured")}>
+          <div class="w-0 min-w-full overflow-clip rounded-md border border-border">
+            <Table aria-label={t("themes.measured")}>
               <thead>
                 <tr>
                   <Th>{t("themes.page")}</Th>
@@ -442,8 +437,8 @@ function Report(props: { detail: Schemas["RevisionDetail"]; waiting: Version | u
                   )}
                 </For>
               </tbody>
-            </table>
-          </section>
+            </Table>
+          </div>
         </Collapse>
       </Show>
       <Show when={r().parent_id && r().has_source}>

@@ -14,7 +14,7 @@ import {
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { formatDateTime, locale, t } from "../i18n/index.ts";
 import { formatNumber } from "../lib/analytics.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -90,7 +90,7 @@ function Exports() {
               />
             }
           >
-            <table class={tableClass} aria-labelledby="export-title">
+            <Table aria-labelledby="export-title">
               <thead>
                 <tr>
                   <Th>{t("data.created")}</Th>
@@ -129,7 +129,7 @@ function Exports() {
                   )}
                 </For>
               </tbody>
-            </table>
+            </Table>
           </Show>
         )}
       </QueryState>

@@ -18,7 +18,7 @@ import { ApiProblem } from "../components/CheckoutSettings.tsx";
 import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
 import { amountField, daysField, optionsField } from "../components/filter-fields.tsx";
 import { adminMoney } from "../components/order/shared.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { formatDate, locale, plural, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -158,7 +158,7 @@ export default function BankTransactions() {
 
 function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
   return (
-    <table class={tableClass}>
+    <Table>
       <thead>
         <tr>
           <Th>{t("pay.counterparty")}</Th>
@@ -225,7 +225,7 @@ function TransactionTable(props: { rows: Schemas["BankTransaction"][] }) {
           }}
         </For>
       </tbody>
-    </table>
+    </Table>
   );
 }
 

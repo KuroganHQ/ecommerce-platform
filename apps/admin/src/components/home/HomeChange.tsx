@@ -6,7 +6,7 @@ import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import { type Difference, type HomeContent, homeDifferences } from "../../lib/home-diff.ts";
 import { sectionForm } from "../../lib/home-page.ts";
 import { tenantKey } from "../../lib/me.ts";
-import { Th, tableClass, tdClass } from "../Page.tsx";
+import { Table, Th, tdClass } from "../Page.tsx";
 import { headingOf, nameOf, typeName } from "./names.ts";
 
 type Section = HomeContent["sections"][number];
@@ -49,8 +49,8 @@ export function HomeChange(props: { tested: HomeContent; promoted: boolean }) {
           when={found().length > 0}
           fallback={<Alert tone="warning">{t("experiments.home.same")}</Alert>}
         >
-          <section class="overflow-x-auto rounded-md border border-border">
-            <table class={tableClass} aria-label={t("experiments.change.home")}>
+          <section class="overflow-clip rounded-md border border-border">
+            <Table aria-label={t("experiments.change.home")}>
               <thead>
                 <tr>
                   <Th>{t("experiments.home.section")}</Th>
@@ -71,7 +71,7 @@ export function HomeChange(props: { tested: HomeContent; promoted: boolean }) {
                   )}
                 </For>
               </tbody>
-            </table>
+            </Table>
           </section>
         </Show>
       )}

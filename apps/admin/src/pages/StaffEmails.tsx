@@ -1,7 +1,7 @@
 import { Alert, Button, Card, showToast, TextField, Toggle } from "@platform/ui";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, Index, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { errorMessage, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey, useMembership } from "../lib/me.ts";
@@ -94,7 +94,7 @@ export default function StaffEmails() {
       <Show when={emails.data}>
         <div class="flex max-w-3xl flex-col gap-4">
           <Card padding="none">
-            <table class={tableClass}>
+            <Table>
               <thead>
                 <tr>
                   <Th>{t("staff.person")}</Th>
@@ -136,7 +136,7 @@ export default function StaffEmails() {
                   )}
                 </Index>
               </tbody>
-            </table>
+            </Table>
           </Card>
           <Card title={t("staffEmails.lowStock")} description={t("staffEmails.lowStockDesc")}>
             <Show

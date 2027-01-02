@@ -2,7 +2,7 @@ import { Alert, Card, Collapse } from "@platform/ui";
 import { For, type JSX, Show } from "solid-js";
 import { t } from "../i18n/index.ts";
 import type { Schemas } from "../lib/api.ts";
-import { Th, tableClass, tdClass } from "./Page.tsx";
+import { Table, Th, tdClass } from "./Page.tsx";
 
 const MAIN = ["products", "new_products", "updated_products", "skipped_items"] as const;
 const MORE = ["variants", "new_categories", "new_parameters", "new_images", "redirects"] as const;
@@ -40,7 +40,7 @@ function Items(props: {
   return (
     <Show when={props.rows.length}>
       <Collapse summary={props.summary}>
-        <table class={tableClass} aria-label={props.title}>
+        <Table aria-label={props.title}>
           <thead>
             <tr>
               <Th>{t("content.itemId")}</Th>
@@ -60,7 +60,7 @@ function Items(props: {
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
       </Collapse>
     </Show>
   );

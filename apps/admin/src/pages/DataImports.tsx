@@ -18,7 +18,7 @@ import {
 import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Match, onCleanup, Show, Switch } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tableClass, tdClass } from "../components/Page.tsx";
 import {
   ProductChanges,
   ProductExport,
@@ -637,7 +637,7 @@ function ImportList() {
             }
           >
             <Card title={t("data.history")} count={data.items.length} padding="none">
-              <table class={tableClass} aria-label={t("data.history")}>
+              <Table aria-label={t("data.history")}>
                 <thead>
                   <tr>
                     <Th>{t("data.import")}</Th>
@@ -678,7 +678,7 @@ function ImportList() {
                     )}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

@@ -17,7 +17,7 @@ import {
 } from "@platform/ui";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { parameterName } from "../components/ParameterValues.tsx";
 import { errorMessage, locale, plural, t } from "../i18n/index.ts";
 import { api, idempotencyKey, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -154,74 +154,72 @@ export default function Parameters() {
             </Show>
             <p class="mb-4 text-sm text-muted-foreground">{t("parameters.whereFilled")}</p>
             <Card padding="none">
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("products.colName")}</Th>
-                      <Th class="hidden @2xl:table-cell">{t("parameters.kind")}</Th>
-                      <Th class="hidden @2xl:table-cell">{t("parameters.inShop")}</Th>
-                      <Th class="text-right">{t("parameters.products")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={byName(page.items)}>
-                      {(p) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={tdClass}>
-                            <button
-                              type="button"
-                              class="rounded-sm text-left font-semibold text-heading hover:text-accent-700 hover:underline"
-                              onClick={() => open(p)}
-                            >
-                              {parameterName(p)}
-                            </button>
-                            <span class="block text-sm text-muted-foreground @2xl:hidden">
-                              {kindName(p)} · {shownWhere(p)}
-                            </span>
-                          </td>
-                          <td class={`${tdClass} hidden @2xl:table-cell`}>{kindName(p)}</td>
-                          <td class={`${tdClass} hidden @2xl:table-cell`}>
-                            <Show
-                              when={p.filterable}
-                              fallback={<span class="text-muted-foreground">{shownWhere(p)}</span>}
-                            >
-                              <Badge tone="info">{shownWhere(p)}</Badge>
-                            </Show>
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>{p.product_count}</td>
-                          <td class={`${tdClass} w-10 pl-0 text-right`}>
-                            <Menu
-                              triggerLabel={`${t("common.actions")}: ${parameterName(p)}`}
-                              trigger={<Icon name="ellipsis_v" />}
-                              triggerClass={buttonClass({
-                                category: "tertiary",
-                                size: "small",
-                                iconOnly: true,
-                              })}
-                              items={[
-                                {
-                                  label: t("common.edit"),
-                                  icon: "pencil",
-                                  onSelect: () => open(p),
-                                },
-                                {
-                                  label: t("common.delete"),
-                                  icon: "remove",
-                                  danger: true,
-                                  separatorBefore: true,
-                                  onSelect: () => setDeleting(p),
-                                },
-                              ]}
-                            />
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>{t("products.colName")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("parameters.kind")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("parameters.inShop")}</Th>
+                    <Th class="text-right">{t("parameters.products")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={byName(page.items)}>
+                    {(p) => (
+                      <tr class="hover:bg-subtle">
+                        <td class={tdClass}>
+                          <button
+                            type="button"
+                            class="rounded-sm text-left font-semibold text-heading hover:text-accent-700 hover:underline"
+                            onClick={() => open(p)}
+                          >
+                            {parameterName(p)}
+                          </button>
+                          <span class="block text-sm text-muted-foreground @2xl:hidden">
+                            {kindName(p)} · {shownWhere(p)}
+                          </span>
+                        </td>
+                        <td class={`${tdClass} hidden @2xl:table-cell`}>{kindName(p)}</td>
+                        <td class={`${tdClass} hidden @2xl:table-cell`}>
+                          <Show
+                            when={p.filterable}
+                            fallback={<span class="text-muted-foreground">{shownWhere(p)}</span>}
+                          >
+                            <Badge tone="info">{shownWhere(p)}</Badge>
+                          </Show>
+                        </td>
+                        <td class={`${tdClass} figures text-right`}>{p.product_count}</td>
+                        <td class={`${tdClass} w-10 pl-0 text-right`}>
+                          <Menu
+                            triggerLabel={`${t("common.actions")}: ${parameterName(p)}`}
+                            trigger={<Icon name="ellipsis_v" />}
+                            triggerClass={buttonClass({
+                              category: "tertiary",
+                              size: "small",
+                              iconOnly: true,
+                            })}
+                            items={[
+                              {
+                                label: t("common.edit"),
+                                icon: "pencil",
+                                onSelect: () => open(p),
+                              },
+                              {
+                                label: t("common.delete"),
+                                icon: "remove",
+                                danger: true,
+                                separatorBefore: true,
+                                onSelect: () => setDeleting(p),
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </Table>
             </Card>
           </Show>
         )}

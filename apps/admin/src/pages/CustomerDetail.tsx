@@ -14,7 +14,7 @@ import { For, type JSX, Show } from "solid-js";
 import { Journey } from "../components/order/Journey.tsx";
 import { Address } from "../components/order/OrderSections.tsx";
 import { viewMoney } from "../components/order/shared.tsx";
-import { PageHeader, QueryState, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, tdClass } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { formatDate, languageName, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -161,7 +161,7 @@ function Facts(props: { customer: Customer }) {
 
 function OrderRows(props: { orders: Schemas["AdminOrderSummary"][] }) {
   return (
-    <table class={tableClass} aria-label={t("customers.orders")}>
+    <Table aria-label={t("customers.orders")}>
       <thead class="sr-only">
         <tr>
           <th scope="col">{t("orders.order")}</th>
@@ -199,7 +199,7 @@ function OrderRows(props: { orders: Schemas["AdminOrderSummary"][] }) {
           }}
         </For>
       </tbody>
-    </table>
+    </Table>
   );
 }
 

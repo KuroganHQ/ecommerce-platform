@@ -86,4 +86,4 @@ export function QueryState<T>(props: {
 }
 
 // Table styles live in @platform/ui; re-exported so existing pages keep their imports.
-export { Th, tableClass, tdClass } from "@platform/ui";
+export { Table, Th, tableClass, tdClass } from "@platform/ui";
