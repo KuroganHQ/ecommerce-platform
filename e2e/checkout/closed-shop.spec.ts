@@ -14,14 +14,17 @@ import {
   tooWide,
 } from "../admin/support";
 import {
+  ACCOUNT,
   acceptAndPlace,
   CZ,
   checkoutOf,
   choosePickupPoint,
   fakePay,
   fillContactAndAddress,
+  mail,
   newPage,
   order,
+  signInByEmail,
   toCheckout,
 } from "./support";
 
@@ -67,7 +70,8 @@ test("the shop closes at its minute, serves old orders and opens with the paymen
 }) => {
   test.setTimeout(240_000);
   const admin = await signInOwner(browser);
-  const paying = await atCheckout(browser, `closed-paying-${run}@example.test`);
+  const buyer = `closed-paying-${run}@example.test`;
+  const paying = await atCheckout(browser, buyer);
   await acceptAndPlace(paying);
   await paying.waitForURL(/\/_p\/fake-pay\//);
   const choosing = await atCheckout(browser, `closed-choosing-${run}@example.test`);
@@ -117,11 +121,6 @@ test("the shop closes at its minute, serves old orders and opens with the paymen
   await expect(paying.getByRole("heading", { name: /^Objednávka / })).toBeVisible();
   await shot(paying, "order-paid-when-closed");
   const { number } = await order(paying, CZ, token);
-  await visitor.goto(`${checkoutOf(CZ)}/withdraw`);
-  await visitor.getByLabel("Číslo objednávky").fill(number);
-  await visitor.getByLabel("E-mail").fill(`closed-paying-${run}@example.test`);
-  await visitor.getByRole("button", { name: "Poslat potvrzovací odkaz" }).click();
-  await expect(visitor.getByText(/poslali jsme na e-mail potvrzovací odkaz/)).toBeVisible();
 
   await admin.goto("/orders/new");
   await expect(
@@ -137,7 +136,32 @@ test("the shop closes at its minute, serves old orders and opens with the paymen
   await admin.getByRole("button", { name: "Create label", exact: true }).first().click();
   const dialog = admin.getByRole("dialog");
   await dialog.getByRole("button", { name: "Create label", exact: true }).click();
-  await expect(admin.getByRole("button", { name: "Mark as shipped" }).first()).toBeVisible();
+  for (const step of ["Mark as shipped", "Mark as delivered"])
+    await admin.getByRole("button", { name: step, exact: true }).first().click();
+  await eventually(async () => (await order(paying, CZ, token)).status === "delivered");
+
+  await visitor.goto(`${checkoutOf(CZ)}/withdraw`);
+  await visitor.getByLabel("Číslo objednávky").fill(number);
+  await visitor.getByLabel("E-mail").fill(buyer);
+  await visitor.getByRole("button", { name: "Poslat potvrzovací odkaz" }).click();
+  await expect(visitor.getByText(/poslali jsme na e-mail potvrzovací odkaz/)).toBeVisible();
+  const sent = await mail(buyer, "Potvrďte odstoupení od smlouvy");
+  await visitor.goto(/https?:\/\/\S+\/withdraw\?t=[0-9a-f]{64}/.exec(sent.Text)?.[0] ?? "");
+  await visitor.getByRole("checkbox", { name: /Henley/ }).check();
+  await visitor.getByRole("button", { name: "Pokračovat" }).click();
+  await visitor.getByRole("button", { name: "Potvrdit odstoupení" }).click();
+  await expect(visitor.getByRole("heading", { name: "Odstoupení přijato" })).toBeVisible();
+
+  await visitor.goto(`${ACCOUNT}/account`);
+  await signInByEmail(visitor, buyer);
+  await visitor.getByRole("link", { name: new RegExp(number) }).click();
+  const again = visitor.getByRole("button", { name: "Objednat znovu" });
+  await expect(again).toBeEnabled();
+  await again.click();
+  await expect(visitor.getByRole("alert")).toHaveText(
+    "Obchod je teď zavřený a nové objednávky nepřijímá.",
+  );
+  await shot(visitor, "account-order-again");
 
   await admin.goto("/billing");
   await expect(admin.getByText(/^It closed on .* opens again at once\.$/)).toBeVisible();
