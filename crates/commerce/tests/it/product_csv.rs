@@ -992,3 +992,35 @@ async fn what_does_not_fit_the_plan_is_imported_as_a_draft(db: PgPool) {
         "the same file publishes them"
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_import_and_deleting_its_category_do_not_block_each_other(db: PgPool) {
+    let c = setup(db).await;
+    let csv = "title\tsku\tcategories\tprice_cz\nMug\tM-1\ttrika\t10\n";
+    let run = c.analyzed(csv).await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    imports::apply(&mut tx, "boss", run.id).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let mut prices = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    pricing::refresh_category_sales(&mut prices).await.unwrap();
+    let delete = async {
+        let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await?;
+        commerce::catalog::categories::delete(&mut tx, "boss", c.shop.category).await?;
+        tx.commit().await.map_err(platform::Error::from)
+    };
+    let import = async {
+        testkit::until_waiting(&c.owner, 1).await;
+        let (db, tenant) = (&c.runtime, c.shop.tenant);
+        imports::run_step(db, &c.storage, &c.fetch, tenant, run.id, "apply").await
+    };
+    let release = async {
+        testkit::until_waiting(&c.owner, 2).await;
+        prices.commit().await.unwrap();
+    };
+    let (deleted, imported, ()) = tokio::join!(delete, import, release);
+    assert!(
+        deleted.is_ok() && imported.is_ok(),
+        "{deleted:?} {imported:?}"
+    );
+}

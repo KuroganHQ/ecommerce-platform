@@ -1653,6 +1653,7 @@ async fn write(
         let slug = free_slug(tx, false, &shop.locale, &slugify(address, 200)).await?;
         let mut input = document(shop, before.as_ref(), rows, &category_ids, &slug)?;
         let status = before.map(|p| p.status);
+        pricing::intervals::lock(tx).await?;
         held_back = products::hold_back_without_room(tx, status, &mut input).await?;
         let saved = match product {
             Some(id) => products::replace(tx, actor, id, &input).await?,
