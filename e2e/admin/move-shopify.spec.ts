@@ -203,3 +203,38 @@ test("brings what is new a week later and keeps the work done here", async () =>
   const jana = `SELECT status FROM subscribers WHERE email = 'jana@example.com'`;
   expect(sql(`${jana} AND tenant_id = '${tenant}'`)).toBe("unsubscribed");
 });
+
+test("a key typed for one old shop never lands in the move of another", async () => {
+  await page.goto("/move");
+  await page.getByRole("button", { name: "Move another shop" }).click();
+  let answer = () => {};
+  const answered = new Promise<void>((done) => {
+    answer = done;
+  });
+  await page.route("**/admin/v1/moves", async (route) => {
+    if (route.request().method() === "GET") await answered;
+    await route.fallback();
+  });
+  const start = async (tab: Page, address: string) => {
+    await tab.getByRole("radio", { name: "Shopify" }).check();
+    await tab.getByRole("textbox", { name: "Address of your shop" }).fill(address);
+    await tab.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(tab.getByText(`Moving from ${address}`, { exact: true })).toBeVisible();
+  };
+  await start(page, "first.example");
+  const secret = page.getByLabel("Client secret or access token");
+  await secret.fill("the key of the first shop");
+
+  const other = await context.newPage();
+  await useEnglish(other);
+  await other.goto("/move");
+  await other.getByRole("button", { name: "End the move" }).click();
+  await other.getByRole("dialog").getByRole("button", { name: "End the move" }).click();
+  await other.getByRole("button", { name: "Move another shop" }).click();
+  await start(other, "second.example");
+
+  answer();
+  await expect(page.getByText("Moving from second.example", { exact: true })).toBeVisible();
+  await expect(secret).toHaveValue("");
+  await other.close();
+});
