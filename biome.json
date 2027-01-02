@@ -12,6 +12,7 @@
       "!openapi.json",
       "!openapi.storefront.json",
       "!.sqlx",
+      "!fixtures/shopify/answers",
       "!prototypes"
     ]
   },
