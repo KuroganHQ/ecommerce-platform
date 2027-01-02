@@ -201,7 +201,7 @@ export function BlockEditor(props: {
         {(block, i) => (
           <fieldset
             data-block={i}
-            class="relative min-w-0 overflow-hidden rounded-lg border border-border bg-background"
+            class="relative min-w-0 overflow-clip rounded-lg border border-border bg-background"
           >
             <legend class="float-left flex h-10 w-full items-center border-b border-border bg-subtle pr-28 pl-4 text-sm font-semibold text-heading">
               {i + 1}. {t(`content.${block().type}`)}

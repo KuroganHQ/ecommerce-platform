@@ -1,9 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { expectAccessible, signInOwner } from "./support";
+import { adminApi, emptyPage, expectAccessible, run, signInOwner } from "./support";
 
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
 let page: Page;
+let content = "";
 
 test.beforeAll(async ({ browser }) => {
   page = await signInOwner(browser);
@@ -11,6 +12,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  if (content) await adminApi(page, "DELETE", `/pages/${content}`);
   await page.context().close();
 });
 
@@ -58,4 +60,27 @@ test("a mouse reaches the last column of a long list from the bottom of the wind
   expect(await hiddenPart()).toBeGreaterThan(0);
   await dragAlongBottom(600);
   await expect.poll(hiddenPart).toBeLessThanOrEqual(0);
+});
+
+test("a mouse reaches the last column of a long table in the page editor", async () => {
+  await emptyPage(page, `Wide table ${run}`);
+  content = page.url().split("/").pop() ?? "";
+  await page.setViewportSize({ width: 1090, height: 420 });
+  await page.getByRole("button", { name: "Add block", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Table", exact: true }).click();
+  for (let i = 0; i < 4; i++)
+    await page.getByRole("button", { name: "Add column", exact: true }).click();
+  for (let i = 0; i < 8; i++)
+    await page.getByRole("button", { name: "Add row", exact: true }).click();
+  const first = page.getByLabel("Heading of column 1", { exact: true });
+  const last = page.getByLabel("Heading of column 6", { exact: true });
+  await first.evaluate((field) => field.scrollIntoView({ block: "center" }));
+  await expect(last).not.toBeInViewport();
+  const from = (await first.boundingBox())?.x ?? 0;
+  await page.mouse.move(from + 20, 420 - 6);
+  await page.mouse.down();
+  await page.mouse.move(from + 620, 420 - 6, { steps: 8 });
+  await page.mouse.up();
+  await expect(last).toBeInViewport();
+  await expect(first).not.toBeInViewport();
 });

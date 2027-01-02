@@ -10,7 +10,7 @@ const stickyNames =
 export const tdClass = "h-row px-3 py-2.5 align-middle";
 
 const scrollbarClass =
-  "sticky bottom-(--bottom-bar,0px) z-20 h-3 overflow-x-auto overflow-y-hidden bg-background [&::-webkit-scrollbar]:h-3 " +
+  "sticky bottom-(--bottom-bar) z-20 h-3 overflow-x-auto overflow-y-hidden bg-background [&::-webkit-scrollbar]:h-3 " +
   "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-3 [&::-webkit-scrollbar-thumb]:border-solid " +
   "[&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-input [&::-webkit-scrollbar-thumb]:bg-clip-padding " +
   "[&::-webkit-scrollbar-thumb:hover]:bg-input-hover supports-[not_selector(::-webkit-scrollbar)]:[scrollbar-width:thin]";
