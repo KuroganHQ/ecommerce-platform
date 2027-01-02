@@ -391,7 +391,7 @@ export const move = {
       s3: "Choose Generate CSV.",
     },
     content: {
-      title: "Pages, articles and the menu",
+      title: "Pages, posts and the menu",
       text: "It also holds the old addresses of products, so links keep working.",
       s1: "In WordPress open Tools → Export.",
       s2: "Choose All content.",

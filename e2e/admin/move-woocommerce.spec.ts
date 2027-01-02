@@ -78,10 +78,10 @@ test("says what is wrong with the key and goes on with a right one", async () =>
 test("counts everything the key opens", async () => {
   await expect(part("Categories")).toContainText("3");
   await expect(part("Products")).toContainText("11");
-  await expect(part("Products")).toContainText("left out: 4");
+  await expect(part("Products")).toContainText("4 left out");
   await expect(part("Customers")).toContainText("2");
   await expect(part("Past orders")).toContainText("714");
-  await expect(part("Pages and articles")).toContainText("3");
+  await expect(part("Pages and posts")).toContainText("3");
   await expect(card("What needs your hand")).toContainText("1050");
   await expectAccessible(page, "woo-report");
   expect(await page.content()).not.toContain("cs_read");
@@ -124,9 +124,9 @@ test("the same shop by files finds its products again and asks about VAT", async
       .setInputFiles({ name: as, mimeType, buffer: readFileSync(fixture(file)) });
   await upload("Products", "products.csv", "products.csv", "text/csv");
   await expect(card("Products").getByText("We understand this file")).toBeVisible();
-  await upload("Pages, articles and the menu", "content.wxr.xml", "wordpress.xml", "text/xml");
+  await upload("Pages, posts and the menu", "content.wxr.xml", "wordpress.xml", "text/xml");
   await expect(
-    card("Pages, articles and the menu").getByText("We understand this file"),
+    card("Pages, posts and the menu").getByText("We understand this file"),
   ).toBeVisible();
   await expectAccessible(page, "woo-files");
   await check();
