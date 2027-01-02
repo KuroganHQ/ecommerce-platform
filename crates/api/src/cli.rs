@@ -9,7 +9,7 @@ use clap::Subcommand;
 use commerce::domain_checks::{self, Checker};
 use commerce::tenancy::{self, CreatedTenant, NewTenant};
 use commerce::themes::{self, ArtifactKind};
-use platform::config::{AppEnv, DomainConfig, S3Config, StorefrontConfig};
+use platform::config::{AppEnv, DomainConfig, LOCAL_SHOP_DOMAIN, S3Config, StorefrontConfig};
 use platform::http::SafeClient;
 use platform::storage::Storage;
 use serde_json::json;
@@ -17,7 +17,7 @@ use sqlx::PgPool;
 
 #[derive(Debug, Subcommand)]
 pub enum AdminCommand {
-    /// Create a tenant with a default CZ market, the `<slug>.localhost` domain and an owner
+    /// Create a tenant with a default CZ market, the `<slug>.<SHOP_DOMAIN>` domain and an owner
     /// (created in the auth service if new, then invited by magic link).
     CreateTenant {
         #[arg(long)]
@@ -188,7 +188,8 @@ pub async fn run(db: &PgPool, cmd: AdminCommand) -> anyhow::Result<()> {
             name,
             owner_email,
         } => {
-            let created = create_tenant(db, &env, &slug, &name, &owner_email).await?;
+            let shop_domain = domain_config()?.shop_domain;
+            let created = create_tenant(db, &env, &slug, &name, &owner_email, &shop_domain).await?;
             print_json(&json!({
                 "tenant_id": created.tenant_id,
                 "market_id": created.market_id,
@@ -237,6 +238,7 @@ async fn create_tenant(
     slug: &str,
     name: &str,
     owner_email: &str,
+    shop_domain: &str,
 ) -> anyhow::Result<CreatedTenant> {
     // Fail on a bad slug before touching the auth service.
     tenancy::validate_slug(slug)?;
@@ -253,6 +255,9 @@ async fn create_tenant(
             owner_user_id: &user_id,
             owner_email,
             signup_user_id: None,
+            home: &commerce::markets::CZECHIA,
+            shop_domain,
+            moving_from: None,
         },
     )
     .await?;
@@ -330,7 +335,8 @@ async fn seed_demo(db: &PgPool, env: &CliEnv, owner_email: &str) -> anyhow::Resu
     let tenant_id = match existing {
         Some(id) => id,
         None => {
-            create_tenant(db, env, crate::seed::TENANT, "Lnen & Co.", owner_email)
+            let (slug, name) = (crate::seed::TENANT, "Lnen & Co.");
+            create_tenant(db, env, slug, name, owner_email, LOCAL_SHOP_DOMAIN)
                 .await?
                 .tenant_id
         }
@@ -352,7 +358,7 @@ async fn seed_demo(db: &PgPool, env: &CliEnv, owner_email: &str) -> anyhow::Resu
             Some(id) => id,
             None => {
                 let owner = "developer@order-notes.example";
-                create_tenant(db, env, slug, "Order notes", owner)
+                create_tenant(db, env, slug, "Order notes", owner, LOCAL_SHOP_DOMAIN)
                     .await?
                     .tenant_id
             }

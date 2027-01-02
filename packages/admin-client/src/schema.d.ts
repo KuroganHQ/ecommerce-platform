@@ -4808,6 +4808,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/stores/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a new shop can take an address. Only for a signed-in user without a shop
+         *     (`409 store_limit_reached`), rate-limited per user (`429 rate_limited`). `404` unless
+         *     `SELF_SIGNUP=1`.
+         */
+        get: operations["store_address"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/subscribers": {
         parameters: {
             query?: never;
@@ -11359,6 +11380,7 @@ export interface components {
             gap?: components["schemas"]["StepGap"] | null;
             kind: components["schemas"]["StepKind"];
             market?: components["schemas"]["StepMarket"] | null;
+            moving_from?: components["schemas"]["MovingFrom"] | null;
             need: components["schemas"]["StepNeed"];
             /**
              * Format: uuid
@@ -11779,6 +11801,16 @@ export interface components {
             asset_id: string;
             /** @description Only decoration, without a description. */
             decorative?: boolean;
+        };
+        /** @description What a new shop starts with in the country of its business. */
+        HomeMarket: {
+            /** @description ISO 3166-1 alpha-2. */
+            country: string;
+            currency: components["schemas"]["Currency"];
+            /** @description The language of the shop's texts: the country's own where we have templates in it. */
+            locale: string;
+            /** @description The market's name, as the country calls itself. */
+            name: string;
         };
         HomePage: {
             cache: components["schemas"]["CacheHints"];
@@ -13110,6 +13142,11 @@ export interface components {
             /** Format: uuid */
             next_cursor?: string | null;
         };
+        /**
+         * @description Where a merchant with a running shop comes from.
+         * @enum {string}
+         */
+        MovingFrom: "shopify" | "shoptet" | "woocommerce" | "other";
         /** @description An app of this shop, for its developer. */
         MyApp: {
             /**
@@ -13385,6 +13422,13 @@ export interface components {
             products?: string[];
         };
         NewStore: {
+            /**
+             * @description The country of the business, one of `countries` in `GET /signup`. Its market, currency,
+             *     price list and language are the ones the shop starts with.
+             * @example CZ
+             */
+            country: string;
+            moving_from?: components["schemas"]["MovingFrom"] | null;
             name: string;
             /** @description The store's subdomain: 1-63 lowercase letters, digits or single inner hyphens. */
             slug: string;
@@ -16319,7 +16363,11 @@ export interface components {
             email: string;
         };
         SignupStatus: {
+            /** @description Where a shop can start, and the currency and language it gets there. */
+            countries: components["schemas"]["HomeMarket"][];
             enabled: boolean;
+            /** @description A new shop lives at `<slug>.<shop_domain>`. */
+            shop_domain: string;
         };
         SimulateAccountInput: {
             /**
@@ -16507,7 +16555,7 @@ export interface components {
          * @description The first thing a step still lacks.
          * @enum {string}
          */
-        StepGap: "price_list" | "product" | "product_draft" | "product_not_for_sale" | "manufacturer" | "payment" | "payment_test_only" | "cash_without_delivery" | "delivery" | "carrier_off" | "delivery_elsewhere" | "delivery_too_heavy" | "company" | "tax" | "legal_pages" | "legal_pages_draft" | "logo" | "look" | "domain" | "domain_waiting" | "test_order";
+        StepGap: "price_list" | "product" | "bring_products" | "product_draft" | "product_not_for_sale" | "manufacturer" | "payment" | "payment_test_only" | "cash_without_delivery" | "delivery" | "carrier_off" | "delivery_elsewhere" | "delivery_too_heavy" | "company" | "tax" | "legal_pages" | "legal_pages_draft" | "logo" | "look" | "domain" | "domain_waiting" | "test_order";
         /** @enum {string} */
         StepKind: "product" | "payment" | "delivery" | "company" | "legal_pages" | "brand" | "domain" | "test_order";
         StepMarket: {
@@ -16526,6 +16574,9 @@ export interface components {
         StockState: "in_stock" | "low_stock" | "backorder" | "out_of_stock";
         /** @enum {string} */
         StopReason: "manual" | "promoted" | "srm" | "harm" | "max_duration";
+        StoreAddress: {
+            free: boolean;
+        };
         /** @description The unpublished home page. */
         StoredDraft: {
             hero: components["schemas"]["HomeHero"];
@@ -31327,7 +31378,81 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description invalid_slug | reserved_slug | invalid_name | unsupported_country */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    store_address: {
+        parameters: {
+            query: {
+                /** @description The subdomain the shop would get. */
+                slug: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreAddress"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description store_limit_reached */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description invalid_slug | reserved_slug */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description rate_limited */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

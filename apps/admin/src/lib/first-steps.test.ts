@@ -6,6 +6,7 @@ import { sk } from "../i18n/sk.ts";
 import type { Role, Schemas } from "./api.ts";
 import { plan } from "./first-steps.ts";
 import { canOpen } from "./nav.ts";
+import { MOVE_PAGE } from "./signup.ts";
 
 type Step = Schemas["FirstStep"];
 
@@ -62,6 +63,7 @@ describe("the first steps of a shop", () => {
     const market = { id: "m1", name: "Slovensko" };
     expect(place("price_list")).toBe("/price-lists");
     expect(place("product")).toBe("/products/new");
+    expect(place("bring_products", { moving_from: "shopify" })).toBe(MOVE_PAGE.shopify);
     expect(place("product_draft", { product_id: "p1" })).toBe("/products/p1");
     expect(place("product_not_for_sale", { product_id: "p1", market })).toBe("/products/p1");
     expect(place("manufacturer", { product_id: "p1" })).toBe("/products/p1#compliance");
@@ -93,6 +95,8 @@ describe("the first steps of a shop", () => {
     expect(kinds("staff")).toEqual([]);
     const priced = [step("product", "checkout", "product"), ...EMPTY.slice(1)];
     expect(kinds("staff", priced)).toEqual(["product"]);
+    const moving = [step("product", "checkout", "bring_products"), ...EMPTY.slice(1)];
+    expect(kinds("staff", moving)).toEqual([]);
     expect(kinds("admin")).toEqual([...REQUIRED, "brand"]);
     expect(kinds("owner")).toEqual([...REQUIRED, "brand", "domain"]);
     expect(plan(done(priced, "product"), as("staff"))).toMatchObject({
