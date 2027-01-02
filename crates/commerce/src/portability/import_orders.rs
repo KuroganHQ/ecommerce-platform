@@ -1,9 +1,7 @@
 //! Historical order rows (A28): one row per order line, rows of one `order_number` form the
 //! order (order columns may repeat on every row but must not disagree). Orders land in
 //! `archived_orders` only: no payment, stock movement, invoice, email, webhook or analytics
-//! event, ever. Re-importing a number replaces the archived record, except one that came with a
-//! move of a whole shop: that number is taken. The order is linked to the customer account with the
-//! same email when there is one.
+//! event, ever. The order is linked to the customer account with the same email when there is one.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -246,9 +244,8 @@ pub async fn classify(
     let numbers: Vec<String> = records.iter().map(|r| r.number.clone()).collect();
     let emails: Vec<String> = records.iter().map(|r| r.email.clone()).collect();
     let here = sqlx::query!(
-        r#"SELECT number, (details IS NOT NULL
-                           OR EXISTS (SELECT 1 FROM move_mappings m
-                                      WHERE m.kind = 'order' AND m.entity_id = a.id)) AS "moved!"
+        r#"SELECT number, EXISTS (SELECT 1 FROM move_mappings m
+                                  WHERE m.kind = 'order' AND m.entity_id = a.id) AS "moved!"
            FROM archived_orders a WHERE number = ANY($1)"#,
         &numbers
     )

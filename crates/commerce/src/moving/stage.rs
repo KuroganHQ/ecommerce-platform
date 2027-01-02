@@ -11,8 +11,6 @@ use super::internal;
 use super::reader::Part;
 use super::record::Record;
 
-const LATE: chrono::Duration = chrono::Duration::hours(1);
-
 pub fn upload_key(tenant: Uuid, id: Uuid, kind: &str) -> Path {
     Path::from(format!("move-uploads/{tenant}/{id}/{kind}"))
 }
@@ -118,7 +116,8 @@ pub async fn sweep_later(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
         json!({ "keys": folders }),
     );
     job.tenant_id = Some(tenant);
-    job.run_at = Some(chrono::Utc::now() + LATE);
+    let no_upload_is_left = chrono::Duration::from_std(4 * crate::media::UPLOAD_URL_TTL);
+    job.run_at = Some(chrono::Utc::now() + no_upload_is_left.map_err(internal)?);
     queue::enqueue(&mut **tx, &job).await?;
     Ok(())
 }

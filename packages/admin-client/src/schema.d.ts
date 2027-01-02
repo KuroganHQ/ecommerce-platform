@@ -10639,7 +10639,7 @@ export interface components {
             }[];
             /**
              * Format: int32
-             * @description Valid records that apply will import (orders: orders, not lines).
+             * @description Valid records (orders: orders, not lines). Apply imports all but those of `number_taken`.
              */
             records: number;
             /**

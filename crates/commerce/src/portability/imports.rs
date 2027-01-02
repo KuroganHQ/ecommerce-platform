@@ -156,7 +156,7 @@ pub struct DataImportReport {
     pub headers: Vec<String>,
     /// Data rows in the file.
     pub rows: u32,
-    /// Valid records that apply will import (orders: orders, not lines).
+    /// Valid records (orders: orders, not lines). Apply imports all but those of `number_taken`.
     pub records: u32,
     /// Rows with at least one error; they are skipped (a bad line drops its whole order).
     pub invalid_rows: u32,
