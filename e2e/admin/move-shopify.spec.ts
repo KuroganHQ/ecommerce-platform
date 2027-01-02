@@ -68,7 +68,19 @@ test("shows how to make the key and asks for the right address", async () => {
   await page.getByRole("radio", { name: "Shopify" }).check();
   await expect(page.getByRole("radio", { name: /^Connect it with a key/ })).toBeChecked();
   await page.getByRole("textbox", { name: "Address of your shop" }).fill("juniper.example");
+  const list = "**/admin/v1/moves";
+  await page.route(list, async (route) => {
+    if (route.request().method() === "GET") await new Promise((r) => setTimeout(r, 1000));
+    await route.fallback();
+  });
+  const listed = page.waitForResponse((r) => r.url().endsWith("/moves") && r.status() === 200);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const typed = card("Give us a key that can only read").getByLabel("Client ID");
+  await typed.fill("typed before the page heard back");
+  await listed;
+  await page.waitForTimeout(300);
+  await expect(typed).toHaveValue("typed before the page heard back");
+  await page.unroute(list);
 
   const keys = card("Give us a key that can only read");
   await expect(keys.getByLabel("Rights for Scopes", { exact: true })).toHaveValue(
@@ -101,10 +113,8 @@ test("says what a wrong secret, a missing right and held back people mean", asyn
   await read();
   await expect(card("What you will have")).toContainText("Shopify holds back your customers'");
   await expect(card("What needs your hand")).toContainText("Some parts could not be read.");
-  await page.getByRole("button", { name: "Change the key" }).click();
-
   await become({ customerData: "granted" });
-  await shop.getByRole("button", { name: "Ask again" }).click();
+  await page.getByRole("button", { name: "Change the key" }).click();
   await expect(shop).toContainText("The key can read everything we need.");
 });
 

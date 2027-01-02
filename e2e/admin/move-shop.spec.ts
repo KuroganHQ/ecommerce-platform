@@ -80,6 +80,7 @@ test("starts from the old shop's address and says what nobody can move", async (
   await openPage(page, "Settings", "Import", "Move a whole shop");
   await expect(card("Nobody can move these")).toContainText("Passwords");
   await expectAccessible(page, "move-start");
+  await page.getByRole("radio", { name: "Shoptet" }).check();
   await page.getByRole("textbox", { name: "Address of your shop" }).fill("www.old-mugs.example/");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("Moving from old-mugs.example", { exact: true })).toBeVisible();
