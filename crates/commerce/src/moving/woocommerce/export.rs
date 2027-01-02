@@ -118,17 +118,22 @@ impl Files {
 
 impl Reader for Files {
     fn parts(&self) -> Vec<Part> {
-        let products = self.file(PRODUCTS).map(|_| Part::Products);
-        let content = self.file(CONTENT).map(|_| [Part::Pages, Part::Menus]);
-        products
-            .into_iter()
-            .chain(content.into_iter().flatten())
-            .collect()
+        let has_content = self.file(CONTENT).is_some();
+        [
+            (Part::Categories, has_content),
+            (Part::Products, self.file(PRODUCTS).is_some()),
+            (Part::Pages, has_content),
+            (Part::Menus, has_content),
+        ]
+        .into_iter()
+        .filter_map(|(part, is_here)| is_here.then_some(part))
+        .collect()
     }
 
     async fn read(&self, cursor: &Cursor) -> Result<Batch, ReadError> {
         let content = async || Ok::<_, ReadError>(self.content().await?.unwrap_or_default());
         let all = match cursor.part {
+            Part::Categories => content().await?.categories,
             Part::Products => self.products().await?,
             Part::Pages => content().await?.pages,
             Part::Menus => content().await?.menus,

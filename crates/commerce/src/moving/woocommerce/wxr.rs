@@ -7,9 +7,10 @@ use chrono::NaiveDateTime;
 use quick_xml::Reader;
 use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesStart, Event};
+use serde_json::{Value, json};
 
 use super::content::{self, Article, Entry};
-use super::filled;
+use super::{filled, shop};
 use crate::moving::reader::ReadError;
 use crate::moving::record::{At, Note, PageKind, Picture, Place, Record, SourceId};
 use crate::moving::tabular::note;
@@ -55,6 +56,7 @@ pub(super) struct Content {
     pub pages: Vec<Result<Record, Note>>,
     pub menus: Vec<Result<Record, Note>>,
     pub products: HashMap<SourceId, Published>,
+    pub categories: Vec<Result<Record, Note>>,
 }
 
 fn unreadable(position: u64) -> ReadError {
@@ -147,6 +149,7 @@ pub(super) fn read(bytes: &[u8], locale: &str) -> Result<Content, ReadError> {
     let mut pictures: HashMap<SourceId, Picture> = HashMap::new();
     let mut articles: Vec<Item> = Vec::new();
     let mut entries: Vec<Item> = Vec::new();
+    let mut terms: Vec<Item> = Vec::new();
     let mut content = Content::default();
     items(bytes, |element, item| match element {
         "link" => home = item.get("").unwrap_or_default(),
@@ -157,6 +160,9 @@ pub(super) fn read(bytes: &[u8], locale: &str) -> Result<Content, ReadError> {
                 if item.get("wp:term_taxonomy").as_deref() == Some("nav_menu") {
                     menus.push((item.get("wp:term_slug").unwrap_or_default(), id, name));
                 } else {
+                    if item.get("wp:term_taxonomy").as_deref() == Some("product_cat") {
+                        terms.push(item);
+                    }
                     names.insert(id, name);
                 }
             }
@@ -199,6 +205,7 @@ pub(super) fn read(bytes: &[u8], locale: &str) -> Result<Content, ReadError> {
     if !is_wordpress {
         return Err(ReadError::Invalid(note("file_not_wordpress", "")));
     }
+    content.categories = categories(&terms, locale);
     for item in &articles {
         let Some(id) = item.id() else { continue };
         let is_page = item.get("wp:post_type").as_deref() == Some("page");
@@ -258,6 +265,26 @@ pub(super) fn read(bytes: &[u8], locale: &str) -> Result<Content, ReadError> {
         })
         .collect();
     Ok(content)
+}
+
+/// The file names the parent by its slug.
+fn categories(terms: &[Item], locale: &str) -> Vec<Result<Record, Note>> {
+    let ids: HashMap<String, String> = terms
+        .iter()
+        .filter_map(|t| Some((t.get("wp:term_slug")?, t.get("wp:term_id")?)))
+        .collect();
+    let of_api = |t: &Item| {
+        json!({
+            "id": t.get("wp:term_id"),
+            "name": t.get("wp:term_name"),
+            "slug": t.get("wp:term_slug"),
+            "description": t.get("wp:term_description"),
+            "parent": t.get("wp:term_parent").and_then(|slug| ids.get(&slug)),
+        })
+    };
+    let all: Vec<Value> = terms.iter().map(of_api).collect();
+    let found = shop::categories(&all, &HashMap::new(), locale);
+    found.into_iter().map(Ok).collect()
 }
 
 /// The file does not say where the theme shows a menu: its name does, else the first is the main

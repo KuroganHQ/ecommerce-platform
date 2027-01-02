@@ -1,8 +1,8 @@
 import { Alert, Button, buttonClass, Card, ConfirmDialog, ProgressBar } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
-import { createMutation, useQueryClient } from "@tanstack/solid-query";
+import { createMutation, useIsMutating, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
-import { Files } from "../components/move/Files.tsx";
+import { Files, savingAnswer } from "../components/move/Files.tsx";
 import { Keys } from "../components/move/Keys.tsx";
 import { Pictures, Report } from "../components/move/Report.tsx";
 import { NeverMoves, Start } from "../components/move/Start.tsx";
@@ -185,7 +185,8 @@ function Open(props: {
     return p.files.some((f) => m().files[f.kind]?.checked || m().access.includes(f.kind));
   };
   const unmatched = () => Object.values(m().files).some((f) => f.missing.length);
-  const canRead = () => isGiven() && !unmatched();
+  const answering = useIsMutating(() => ({ mutationKey: savingAnswer }));
+  const canRead = () => isGiven() && !unmatched() && answering() === 0;
   const readButton = () => (
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button

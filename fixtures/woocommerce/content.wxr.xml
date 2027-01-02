@@ -15,6 +15,7 @@
 	<wp:base_blog_url>https://obchod.example</wp:base_blog_url>
 	<wp:author><wp:author_id>1</wp:author_id><wp:author_login><![CDATA[sef]]></wp:author_login><wp:author_email><![CDATA[sef@example.com]]></wp:author_email></wp:author>
 	<wp:term><wp:term_id>20</wp:term_id><wp:term_taxonomy><![CDATA[product_cat]]></wp:term_taxonomy><wp:term_slug><![CDATA[obleceni]]></wp:term_slug><wp:term_parent><![CDATA[]]></wp:term_parent><wp:term_name><![CDATA[Oblečení]]></wp:term_name></wp:term>
+	<wp:term><wp:term_id>21</wp:term_id><wp:term_taxonomy><![CDATA[product_cat]]></wp:term_taxonomy><wp:term_slug><![CDATA[tricka]]></wp:term_slug><wp:term_parent><![CDATA[obleceni]]></wp:term_parent><wp:term_name><![CDATA[Trička]]></wp:term_name></wp:term>
 	<wp:term><wp:term_id>41</wp:term_id><wp:term_taxonomy>nav_menu</wp:term_taxonomy><wp:term_slug><![CDATA[navigace]]></wp:term_slug><wp:term_name><![CDATA[Navigace]]></wp:term_name></wp:term>
 	<wp:term><wp:term_id>42</wp:term_id><wp:term_taxonomy>nav_menu</wp:term_taxonomy><wp:term_slug><![CDATA[paticka]]></wp:term_slug><wp:term_name><![CDATA[Patička]]></wp:term_name></wp:term>
 	<item>

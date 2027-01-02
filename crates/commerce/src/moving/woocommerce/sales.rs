@@ -192,15 +192,15 @@ pub(super) fn coupon(v: &Value, currency: &str, net: bool, now: At) -> Result<Re
     ];
     let limited = conditions.iter().any(|key| !list(v, key).is_empty())
         || limits.iter().any(|key| above_zero(key).is_some())
-        || yes(v, "exclude_sale_items");
+        || yes(v, "exclude_sale_items")
+        || yes(v, "free_shipping");
     if limited {
         return Err(unlike_ours());
     }
     let kind = text(v, "discount_type").unwrap_or_default();
-    let benefit = match (kind.as_str(), amount, yes(v, "free_shipping")) {
-        (_, None, true) => Benefit::FreeShipping,
-        ("percent", Some(n), false) => Benefit::Percent(n),
-        ("fixed_cart", Some(n), false) => Benefit::Fixed(n),
+    let benefit = match (kind.as_str(), amount) {
+        ("percent", Some(n)) => Benefit::Percent(n),
+        ("fixed_cart", Some(n)) => Benefit::Fixed(n),
         _ => return Err(unlike_ours()),
     };
     if net && (minimum.is_some() || matches!(benefit, Benefit::Fixed(_))) {

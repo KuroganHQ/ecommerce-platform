@@ -26,6 +26,7 @@ import { putFile } from "../../lib/upload.ts";
 import { moveError } from "./shared.ts";
 
 const MB = 1024 * 1024;
+export const savingAnswer = ["move-answer"];
 
 export function Files(props: { move: Move; platform: PlatformEntry; onChange: (m: Move) => void }) {
   return (
@@ -52,6 +53,7 @@ function Answer(props: {
   onChange: (m: Move) => void;
 }) {
   const save = createMutation(() => ({
+    mutationKey: savingAnswer,
     mutationFn: (yes: boolean) =>
       unwrap(
         api.PUT("/admin/v1/moves/{id}/access", {

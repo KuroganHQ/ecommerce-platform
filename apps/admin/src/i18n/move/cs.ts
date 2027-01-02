@@ -168,7 +168,8 @@ export const move: Shape<typeof en> = {
     toUrl: "Kam vede",
   },
   error: {
-    key_refused: "Starý obchod klíč odmítl. Možná je v něm překlep, vypršel nebo byl zrušen.",
+    key_refused:
+      "Starý obchod klíč odmítl. Zkontrolujte, že jste ho zkopírovali celý, nikdo ho nezrušil a smí číst (oprávnění Číst).",
     shop_blocks_us: "Starý obchod nás nepustí dovnitř. Možná nás blokuje jeho ochrana.",
     unexpected: "Něco se pokazilo u nás. Většinou pomůže pokračovat.",
     nothing_to_read: "Není co číst. Dejte nám aspoň jeden soubor.",
@@ -317,6 +318,8 @@ export const move: Shape<typeof en> = {
     menu_not_there: "Nenašli jsme menu, které by WordPress vydal. Poskládejte si ho tady.",
     any_value:
       "Produkty s variantou pro jakoukoli hodnotu, třeba velikost. Udělali jsme variantu pro každou z nich.",
+    pages_public_only:
+      "Přihlášení do WordPressu nesmí upravovat stránky, proto přijdou jen zveřejněné a žádné koncepty. Zbytek přinese přihlášení s rolí Administrátor.",
     page_as_draft: "Soukromé stránky a stránky na heslo přijdou jako koncepty.",
     other: "Něco, co jsme nemohli převzít tak, jak to bylo.",
   },

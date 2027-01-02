@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shop_moves SET turn = turn + 1, position = $3,\n                report = CASE WHEN $5 THEN report ELSE $4 END,\n                result = CASE WHEN $5 THEN $4 ELSE result END,\n                waiting_until = $6, updated_at = now()\n         WHERE id = $1 AND turn = $2 AND status IN ('reading', 'writing')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Jsonb",
+        "Jsonb",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a1bc36d75012cab0cbe4ba47fab6b7f5ed34e7a4832202fcf5ab978e2513eaa3"
+}
