@@ -58,10 +58,10 @@ fn basic(user: &str, password: &str) -> HeaderMap {
 
 /// Plain http is for the hosts a developer's machine allows.
 fn first_base(http: &SafeClient, shop: &OldShop) -> String {
-    let plain = format!("http://{}", shop.address());
+    let plain = format!("http://{}", shop.typed());
     match http.check_https(&plain) {
         Ok(_) => plain,
-        Err(_) => format!("https://{}", shop.address()),
+        Err(_) => format!("https://{}", shop.typed()),
     }
 }
 
@@ -105,12 +105,12 @@ impl Site {
         for _ in 0..MAX_SPELLINGS {
             let client = |headers| {
                 let client = http.keyed(&base, headers);
-                client.map_err(|e| unreachable(e, &shop.address()))
+                client.map_err(|e| unreachable(e, &shop.typed()))
             };
             let mut site = Self {
                 shop: client(basic(key.0, key.1))?,
                 content: client(login.map_or_else(HeaderMap::new, |(u, p)| basic(u, p)))?,
-                name: shop.address(),
+                name: shop.typed(),
                 signed_in: login.is_some(),
                 by_query: false,
             };
@@ -119,9 +119,10 @@ impl Site {
                 return Ok(site);
             }
             if let Some(to) = site.leads_to(&first) {
-                let there = OldShop::parse(&to).map_or_else(|| to.clone(), |s| s.address());
-                if there != shop.address() {
-                    return Err(ReadError::Stop(note("moved_address", there)));
+                let there = OldShop::parse(&to).filter(|there| there.address() == shop.address());
+                if there.is_none() {
+                    let to = to.split_once("://").map_or(to.as_str(), |(_, to)| to);
+                    return Err(ReadError::Stop(note("moved_address", to)));
                 }
                 base = to;
                 continue;

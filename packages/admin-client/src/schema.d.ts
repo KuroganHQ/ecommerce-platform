@@ -13091,7 +13091,7 @@ export interface components {
         Move: {
             /** @description Names of the keys or links that are stored. */
             access: string[];
-            /** @description The old shop, as it is known from the first run on. */
+            /** @description The old shop, as it was typed last. */
             address: string;
             /** Format: date-time */
             created_at: string;

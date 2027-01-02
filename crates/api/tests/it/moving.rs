@@ -60,7 +60,7 @@ async fn a_move_belongs_to_the_owner_of_one_shop(db: PgPool) {
         .send(&c.s)
         .await;
     assert_eq!(status, StatusCode::CREATED, "{m}");
-    assert_eq!(m["address"], "stary.example");
+    assert_eq!(m["address"], "www.stary.example", "as it was typed");
     let id = m["id"].as_str().unwrap().to_owned();
     let at = |rest: &str| format!("/admin/v1/moves/{id}{rest}");
     let all = [

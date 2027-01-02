@@ -54308,7 +54308,7 @@
           },
           "address": {
             "type": "string",
-            "description": "The old shop, as it is known from the first run on."
+            "description": "The old shop, as it was typed last."
           },
           "created_at": {
             "type": "string",
