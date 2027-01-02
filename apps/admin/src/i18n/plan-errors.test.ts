@@ -23,9 +23,16 @@ test("a newsletter says how many it needs and how many are left", () => {
   );
 });
 
+test("a test too many says how many the plan has and that nothing is lost", () => {
+  const tests = { what: "experiments", used: 2, allowed: 2, needed: 1, plan: "grow" };
+  expect(refused("plan_limit_reached", tests)).toBe(
+    "Your plan allows 2 A/B tests a month and you started 2 this month. The prepared test stays saved. The Grow plan allows it.",
+  );
+});
+
 test("a missing feature is named", () => {
-  const missing = { what: "experiments", plan: "grow" };
+  const missing = { what: "theme_code", plan: "grow" };
   expect(refused("plan_feature_missing", missing)).toBe(
-    "Your plan has no A/B tests. The Grow plan has them.",
+    "Your plan does not include changing the code of the theme. The Grow plan does.",
   );
 });

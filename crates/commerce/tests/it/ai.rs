@@ -872,7 +872,8 @@ async fn a_bulk_plan_says_that_the_shops_plan_has_no_room(db: PgPool) {
     .unwrap();
     tx.commit().await.unwrap();
     testkit::subscribed(&runtime, shop.tenant, "launch").await;
-    testkit::catalog::fill(&runtime, shop.tenant, 500).await;
+    let most = commerce::plans::PLANS[0].limits.products;
+    testkit::catalog::fill(&runtime, shop.tenant, most as i32).await;
 
     let outcome = plan::run_apply(&runtime, shop.tenant, plan_id, false)
         .await
@@ -884,6 +885,6 @@ async fn a_bulk_plan_says_that_the_shops_plan_has_no_room(db: PgPool) {
     assert!(applied.progress.skipped > 0);
     assert_eq!(
         serde_json::to_value(&applied.progress).unwrap()["refusal"],
-        json!({ "what": "products", "used": 500, "allowed": 500, "needed": 1, "plan": "grow" })
+        json!({ "what": "products", "used": most, "allowed": most, "needed": 1, "plan": "grow" })
     );
 }

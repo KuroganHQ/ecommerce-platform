@@ -2,11 +2,18 @@ use std::time::Duration;
 
 use crate::common::*;
 use axum::http::StatusCode;
+use commerce::plans::{PLANS, PlanLimits};
 use platform::db::tenant_tx;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use testkit::catalog::{fill, product_input};
 use uuid::Uuid;
+
+const LAUNCH: PlanLimits = PLANS[0].limits;
+
+async fn leave_room(c: &Ctx, places: i64) {
+    fill(&c.s.db, c.tenant, (LAUNCH.products - places) as i32).await;
+}
 
 struct Ctx {
     s: api::AppState,
@@ -64,7 +71,7 @@ fn refusal(what: &str, used: i64, allowed: i64, plan: &str) -> Value {
 #[sqlx::test(migrations = "../../migrations")]
 async fn only_one_more_active_product_is_refused(db: PgPool) {
     let c = setup(&db).await;
-    fill(&c.s.db, c.tenant, 499).await;
+    leave_room(&c, 1).await;
     let (status, draft) = c.create("draft", "draft").await;
     assert_eq!(status, StatusCode::CREATED, "{draft}");
     let (status, last) = c.create("last", "active").await;
@@ -73,7 +80,10 @@ async fn only_one_more_active_product_is_refused(db: PgPool) {
     let (status, body) = c.create("over", "active").await;
     assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
     assert_eq!(body["code"], "plan_limit_reached");
-    assert_eq!(body["plan"], refusal("products", 500, 500, "grow"));
+    assert_eq!(
+        body["plan"],
+        refusal("products", LAUNCH.products, LAUNCH.products, "grow")
+    );
 
     let one = |id: &Value| format!("/admin/v1/products/{}", id.as_str().unwrap());
     let (status, body) = c
@@ -100,29 +110,29 @@ async fn only_one_more_active_product_is_refused(db: PgPool) {
 async fn a_smaller_plan_takes_nothing_away(db: PgPool) {
     let c = setup(&db).await;
     let (_, product) = c.create("kept", "active").await;
-    fill(&c.s.db, c.tenant, 700).await;
+    leave_room(&c, -200).await;
     let path = format!("/admin/v1/products/{}", product["id"].as_str().unwrap());
     let (status, body) = c.call(Call::put(&path, document("kept-1", "active"))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(c.active().await, 701);
+    assert_eq!(c.active().await, LAUNCH.products + 201);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn two_people_cannot_take_the_last_place(db: PgPool) {
     let c = setup(&db).await;
-    fill(&c.s.db, c.tenant, 499).await;
+    leave_room(&c, 1).await;
     let create = async |sku| c.create(sku, "active").await.0;
     let answers = tokio::join!(create("a"), create("b"), create("c"), create("d"));
     let answers: [StatusCode; 4] = answers.into();
     let created = answers.iter().filter(|s| **s == StatusCode::CREATED);
     assert_eq!(created.count(), 1, "{answers:?}");
-    assert_eq!(c.active().await, 500);
+    assert_eq!(c.active().await, LAUNCH.products);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn publishing_many_says_which_ones_did_not_fit(db: PgPool) {
     let c = setup(&db).await;
-    fill(&c.s.db, c.tenant, 498).await;
+    leave_room(&c, 2).await;
     let mut ids = Vec::new();
     for sku in ["a", "b", "c"] {
         ids.push(c.create(sku, "draft").await.1["id"].clone());
@@ -134,13 +144,16 @@ async fn publishing_many_says_which_ones_did_not_fit(db: PgPool) {
     assert_eq!(body["items"][1]["error"], Value::Null);
     let error = &body["items"][2]["error"];
     assert_eq!(error["code"], "plan_limit_reached");
-    assert_eq!(error["plan"], refusal("products", 500, 500, "grow"));
+    assert_eq!(
+        error["plan"],
+        refusal("products", LAUNCH.products, LAUNCH.products, "grow")
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn an_api_key_gets_the_same_answer(db: PgPool) {
     let c = setup(&db).await;
-    fill(&c.s.db, c.tenant, 500).await;
+    leave_room(&c, 0).await;
     let body = json!({ "name": "ERP", "scopes": ["products:write"] });
     let (status, key) = c.call(Call::post("/admin/v1/api-keys", body)).await;
     assert_eq!(status, StatusCode::CREATED, "{key}");
@@ -149,7 +162,10 @@ async fn an_api_key_gets_the_same_answer(db: PgPool) {
         .send(&c.s)
         .await;
     assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
-    assert_eq!(body["plan"], refusal("products", 500, 500, "grow"));
+    assert_eq!(
+        body["plan"],
+        refusal("products", LAUNCH.products, LAUNCH.products, "grow")
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -159,13 +175,16 @@ async fn people_count_with_the_owner_and_those_invited(db: PgPool) {
         let body = json!({ "email": email, "role": "staff" });
         c.call(Call::post("/admin/v1/staff/invitations", body))
     };
-    for email in ["two@example.test", "three@example.test"] {
-        let (status, body) = invite(email).await;
+    for n in 2..=LAUNCH.staff {
+        let (status, body) = invite(&format!("person{n}@example.test")).await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
     }
-    let (status, body) = invite("four@example.test").await;
+    let (status, body) = invite("late@example.test").await;
     assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
-    assert_eq!(body["plan"], refusal("staff", 3, 3, "grow"));
+    assert_eq!(
+        body["plan"],
+        refusal("staff", LAUNCH.staff, LAUNCH.staff, "grow")
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -178,11 +197,19 @@ async fn a_market_more_than_the_plan_is_refused(db: PgPool) {
         });
         c.call(Call::post("/admin/v1/markets", body))
     };
-    let (status, body) = create("sk", "SK").await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
+    for country in ["SK", "DE", "HU", "PL"]
+        .iter()
+        .take(LAUNCH.markets as usize - 1)
+    {
+        let (status, body) = create(&country.to_lowercase(), country).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
     let (status, body) = create("at", "AT").await;
     assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
-    assert_eq!(body["plan"], refusal("markets", 2, 2, "grow"));
+    assert_eq!(
+        body["plan"],
+        refusal("markets", LAUNCH.markets, LAUNCH.markets, "grow")
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -245,7 +272,7 @@ async fn everybody_on_the_staff_sees_how_the_shop_stands(db: PgPool) {
         plan["shop"],
         json!({ "state": "subscribed", "plan": "launch" })
     );
-    assert_eq!(plan["limits"]["experiments"], false);
+    assert_eq!(plan["limits"]["experiments"], json!(LAUNCH.experiments));
 
     let (other, _) = testkit::tenant(&c.s.db, "other").await;
     let (status, _, _) = Call::get("/admin/v1/plan")

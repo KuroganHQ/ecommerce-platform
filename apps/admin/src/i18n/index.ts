@@ -90,8 +90,10 @@ export const planName = (plan: string) => plan.charAt(0).toUpperCase() + plan.sl
 
 /** What the plan refused, in numbers, and the plan that allows it. */
 function planSentence(r: PlanRefusal): string {
-  if (r.what === "experiments" || r.what === "theme_code") return t(`billing.lacks.${r.what}`);
-  const what = (["products", "staff", "markets", "emails"] as const).find((w) => w === r.what);
+  if (r.what === "theme_code") return t("billing.lacks.theme_code");
+  const what = (["products", "staff", "markets", "emails", "experiments"] as const).find(
+    (w) => w === r.what,
+  );
   if (!what) return t("errors.generic", { code: r.what });
   const n = (value: number | null | undefined) => formatNumber(value ?? 0, locale());
   const numbers = {

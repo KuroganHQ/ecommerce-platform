@@ -3047,7 +3047,7 @@ export interface components {
             /** Format: int64 */
             used?: number | null;
             /**
-             * @description `products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or
+             * @description `products`, `staff`, `markets`, `emails` or `experiments`; of a missing feature
              *     `theme_code`.
              */
             what: string;

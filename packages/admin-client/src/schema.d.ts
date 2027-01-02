@@ -14600,8 +14600,11 @@ export interface components {
              * @description Newsletters and automatic marketing emails in a calendar month (UTC).
              */
             emails: number;
-            /** @description Starting an A/B test. */
-            experiments: boolean;
+            /**
+             * Format: int64
+             * @description A/B tests started in a calendar month (UTC); absent: as many as the shop likes.
+             */
+            experiments?: number | null;
             /** Format: int64 */
             markets: number;
             /**
@@ -14644,7 +14647,7 @@ export interface components {
             /** Format: int64 */
             used?: number | null;
             /**
-             * @description `products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or
+             * @description `products`, `staff`, `markets`, `emails` or `experiments`; of a missing feature
              *     `theme_code`.
              */
             what: string;
@@ -14657,8 +14660,11 @@ export interface components {
             ai_tokens: number;
             /** Format: int64 */
             emails: number;
-            /** @description An A/B test is running. */
-            experiments: boolean;
+            /**
+             * Format: int64
+             * @description A/B tests started this month.
+             */
+            experiments: number;
             /** Format: int64 */
             markets: number;
             /** Format: int64 */

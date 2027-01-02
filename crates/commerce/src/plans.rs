@@ -104,8 +104,8 @@ pub struct PlanLimits {
     pub emails: i64,
     /// Input and output tokens in a calendar month (UTC).
     pub ai_tokens: i64,
-    /// Starting an A/B test.
-    pub experiments: bool,
+    /// A/B tests started in a calendar month (UTC); absent: as many as the shop likes.
+    pub experiments: Option<i64>,
     /// Changing the code of the theme, here or in a GitHub repository.
     pub theme_code: bool,
 }
@@ -131,12 +131,12 @@ pub const PLANS: [Plan; 3] = [
             year: 24_000,
         },
         limits: PlanLimits {
-            products: 500,
+            products: 1_000,
             staff: 3,
-            markets: 2,
+            markets: 3,
             emails: 5_000,
             ai_tokens: 2_000_000,
-            experiments: false,
+            experiments: Some(2),
             theme_code: false,
         },
     },
@@ -151,12 +151,12 @@ pub const PLANS: [Plan; 3] = [
             year: 49_000,
         },
         limits: PlanLimits {
-            products: 5_000,
-            staff: 8,
-            markets: 5,
+            products: 10_000,
+            staff: 10,
+            markets: 10,
             emails: 25_000,
             ai_tokens: 8_000_000,
-            experiments: true,
+            experiments: None,
             theme_code: true,
         },
     },
@@ -172,23 +172,23 @@ pub const PLANS: [Plan; 3] = [
         },
         limits: PlanLimits {
             products: 25_000,
-            staff: 20,
-            markets: 12,
-            emails: 75_000,
+            staff: 25,
+            markets: 25,
+            emails: 100_000,
             ai_tokens: 20_000_000,
-            experiments: true,
+            experiments: None,
             theme_code: true,
         },
     },
 ];
 
 pub const TRIAL: PlanLimits = PlanLimits {
-    products: 5_000,
-    staff: 8,
-    markets: 5,
+    products: 10_000,
+    staff: 10,
+    markets: 10,
     emails: 200,
     ai_tokens: 2_000_000,
-    experiments: true,
+    experiments: None,
     theme_code: true,
 };
 
@@ -215,6 +215,7 @@ pub enum Limit {
     Staff,
     Markets,
     Emails,
+    Experiments,
 }
 
 impl Limit {
@@ -224,6 +225,7 @@ impl Limit {
             Self::Staff => "staff",
             Self::Markets => "markets",
             Self::Emails => "emails",
+            Self::Experiments => "experiments",
         }
     }
 
@@ -233,27 +235,25 @@ impl Limit {
             Self::Staff => limits.staff,
             Self::Markets => limits.markets,
             Self::Emails => limits.emails,
+            Self::Experiments => limits.experiments.unwrap_or(i64::MAX),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Feature {
-    Experiments,
     ThemeCode,
 }
 
 impl Feature {
     fn as_str(self) -> &'static str {
         match self {
-            Self::Experiments => "experiments",
             Self::ThemeCode => "theme_code",
         }
     }
 
     fn of(self, limits: &PlanLimits) -> bool {
         match self {
-            Self::Experiments => limits.experiments,
             Self::ThemeCode => limits.theme_code,
         }
     }
@@ -542,6 +542,14 @@ async fn used(tx: &mut TenantTx, limit: Limit) -> Result<i64, Error> {
                 .await?
         }
         Limit::Emails => emails_taken(tx, None).await?,
+        Limit::Experiments => {
+            sqlx::query_scalar!(
+                r#"SELECT count(*) AS "n!" FROM experiments WHERE started_at >= $1"#,
+                month_start(Utc::now())
+            )
+            .fetch_one(&mut **tx)
+            .await?
+        }
     })
 }
 
@@ -553,27 +561,25 @@ pub struct PlanUsage {
     pub markets: i64,
     pub emails: i64,
     pub ai_tokens: i64,
-    /// An A/B test is running.
-    pub experiments: bool,
+    /// A/B tests started this month.
+    pub experiments: i64,
     /// The theme is kept in a GitHub repository.
     pub theme_code: bool,
 }
 
 pub async fn usage(tx: &mut TenantTx) -> Result<PlanUsage, Error> {
-    let features = sqlx::query!(
-        r#"SELECT EXISTS (SELECT 1 FROM experiments WHERE status = 'running') AS "experiments!",
-                  EXISTS (SELECT 1 FROM theme_github_connections) AS "theme_code!""#
-    )
-    .fetch_one(&mut **tx)
-    .await?;
+    let theme_code =
+        sqlx::query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM theme_github_connections) AS "n!""#)
+            .fetch_one(&mut **tx)
+            .await?;
     Ok(PlanUsage {
         products: used(tx, Limit::Products).await?,
         staff: used(tx, Limit::Staff).await?,
         markets: used(tx, Limit::Markets).await?,
         emails: used(tx, Limit::Emails).await?,
         ai_tokens: crate::ai::tokens_used(tx).await?,
-        experiments: features.experiments,
-        theme_code: features.theme_code,
+        experiments: used(tx, Limit::Experiments).await?,
+        theme_code,
     })
 }
 
@@ -587,7 +593,7 @@ pub fn smallest_fitting(u: &PlanUsage) -> Option<PaidPlan> {
                 && u.markets <= l.markets
                 && u.emails <= l.emails
                 && u.ai_tokens <= l.ai_tokens
-                && (l.experiments || !u.experiments)
+                && l.experiments.is_none_or(|most| u.experiments <= most)
                 && (l.theme_code || !u.theme_code)
         })
         .map(|p| p.plan)
@@ -731,36 +737,36 @@ mod tests {
 
     #[test]
     fn a_refusal_names_the_smallest_plan_that_fits() {
-        let named = |used, needed| match reached(Limit::Products, used, 500, needed) {
+        let named = |used, needed| match reached(Limit::Products, used, 1_000, needed) {
             Error::PlanLimit(r) => r.plan,
             other => panic!("{other:?}"),
         };
-        assert_eq!(named(500, 1).as_deref(), Some("grow"));
-        assert_eq!(named(5_000, 1).as_deref(), Some("scale"));
+        assert_eq!(named(1_000, 1).as_deref(), Some("grow"));
+        assert_eq!(named(10_000, 1).as_deref(), Some("scale"));
         assert_eq!(named(25_000, 1), None);
-        assert_eq!(named(499, 1).as_deref(), Some("launch"));
+        assert_eq!(named(999, 1).as_deref(), Some("launch"));
     }
 
     #[test]
     fn the_marked_plan_holds_everything_the_shop_uses() {
         let small = PlanUsage {
-            products: 500,
+            products: 1_000,
             staff: 3,
-            markets: 2,
+            markets: 3,
             emails: 0,
             ai_tokens: 0,
-            experiments: false,
+            experiments: 2,
             theme_code: false,
         };
         assert_eq!(smallest_fitting(&small), Some(PaidPlan::Launch));
         let testing = PlanUsage {
-            experiments: true,
+            experiments: 3,
             ..small
         };
         assert_eq!(smallest_fitting(&testing), Some(PaidPlan::Grow));
-        let many = PlanUsage { staff: 9, ..small };
+        let many = PlanUsage { staff: 11, ..small };
         assert_eq!(smallest_fitting(&many), Some(PaidPlan::Scale));
-        let more = PlanUsage { staff: 21, ..small };
+        let more = PlanUsage { staff: 26, ..small };
         assert_eq!(smallest_fitting(&more), None);
     }
 }

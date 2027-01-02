@@ -16,7 +16,7 @@ use crate::consent::{self, Subject};
 use crate::content::legal;
 use crate::home::{self, HeroLimits, HeroTest, HomeHero, HomeSection, Shown, TestedPage};
 use crate::markets::invalid;
-use crate::plans::{self, Feature};
+use crate::plans::{self, Limit};
 use crate::storefront::pages::{self, HeroCopy, HomePage};
 use crate::storefront::{Context, Search};
 use crate::themes::{self, NewLook};
@@ -788,7 +788,7 @@ async fn theme_variant(tx: &mut TenantTx, revision_id: Uuid) -> Result<(), Error
 }
 
 pub async fn start(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<(), Error> {
-    plans::ensure_feature(tx, Feature::Experiments).await?;
+    plans::ensure_room(tx, Limit::Experiments).await?;
     home::lock(tx).await?;
     let draft = sqlx::query!(
         "SELECT status, theme_revision_id, arms -> 1 -> 'config' -> 'look' AS look

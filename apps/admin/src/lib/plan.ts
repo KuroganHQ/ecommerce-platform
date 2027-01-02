@@ -4,7 +4,7 @@ import type { PlanRefusal } from "./authed-fetch.ts";
 import { tenantKey } from "./me.ts";
 
 export type ShopState = Schemas["ShopState"];
-export type Feature = "experiments" | "theme_code";
+export type Feature = "theme_code";
 
 export function useShopPlan() {
   return createQuery(() => ({

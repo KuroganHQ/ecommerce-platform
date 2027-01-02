@@ -9,10 +9,10 @@ const limits = (products: number, staff: number, markets: number, emails: number
   markets,
   emails,
   ai_tokens: ai,
-  experiments: products > 500,
-  theme_code: products > 500,
+  experiments: products > 1_000 ? null : 2,
+  theme_code: products > 1_000,
 });
-const launch = limits(500, 3, 2, 5_000, 2_000_000);
+const launch = limits(1_000, 3, 3, 5_000, 2_000_000);
 const plans = [
   {
     plan: "launch",
@@ -24,16 +24,16 @@ const plans = [
     plan: "grow",
     czk: { month: 119_000, year: 1_190_000 },
     eur: { month: 4_900, year: 49_000 },
-    limits: limits(5_000, 8, 5, 25_000, 8_000_000),
+    limits: limits(10_000, 10, 10, 25_000, 8_000_000),
   },
   {
     plan: "scale",
     czk: { month: 239_000, year: 2_390_000 },
     eur: { month: 9_900, year: 99_000 },
-    limits: limits(25_000, 20, 12, 75_000, 20_000_000),
+    limits: limits(25_000, 25, 25, 100_000, 20_000_000),
   },
 ];
-const trial = limits(5_000, 8, 5, 200, 2_000_000);
+const trial = limits(10_000, 10, 10, 200, 2_000_000);
 
 const overview = (more: Json = {}) => ({
   configured: true,
@@ -44,12 +44,12 @@ const overview = (more: Json = {}) => ({
   first_payment_at: inDays(21),
   limits: trial,
   usage: {
-    products: 620,
+    products: 1_240,
     staff: 2,
     markets: 1,
     emails: 190,
     ai_tokens: 120_000,
-    experiments: false,
+    experiments: 1,
     theme_code: false,
   },
   plans,
@@ -139,7 +139,16 @@ test("the page says what a shop has, what it costs and what comes next", async (
   await expect(main.getByText("190 of 200")).toBeVisible();
   const cards = main.getByRole("region", { name: "Plans" }).getByRole("listitem");
   await expect(cards).toHaveCount(3);
-  await expect(cards.nth(0)).toContainText("you have 620");
+  await expect(cards.nth(0)).toContainText("you have 1,240");
+  await expect(cards.nth(0)).toContainText("2 a month");
+  await expect(cards.nth(1)).toContainText("no limit");
+  await expect(cards.nth(1)).toContainText("4×");
+  await expect(main.getByRole("paragraph").filter({ hasText: "AI help this month" })).toHaveText(
+    "AI help this month6%",
+  );
+  const always = main.getByRole("region", { name: "In every plan" });
+  await expect(always.getByRole("heading", { level: 3 })).toHaveCount(6);
+  await expect(always).toContainText("no share of your sales");
   await expect(cards.nth(1)).toContainText("Fits your shop");
   await expect(cards.nth(1)).toContainText("1,190");
   await main.getByText("Yearly", { exact: true }).click();
@@ -255,7 +264,7 @@ test("a refusal names the plan, and only the owner is sent to it", async ({ page
   await expect(page.getByRole("dialog").getByRole("link")).toHaveCount(0);
 });
 
-test("the last week of the trial and a missing feature are said where people work", async ({
+test("the last week of the trial and the tests of the plan are said where people work", async ({
   page,
 }) => {
   const ending = { state: "trial", ends_at: inDays(5) };
@@ -263,8 +272,8 @@ test("the last week of the trial and a missing feature are said where people wor
   await page.goto("/experiments");
   const main = page.getByRole("main");
   await expect(main.getByText("Your free trial ends in 5 days.")).toBeVisible();
-  await expect(main.getByText("Your plan has no A/B tests. The Grow plan has them.")).toBeVisible();
-  await expectAccessible(page, "tests without the plan");
+  await expect(main.getByText("A/B tests your plan lets you start in a month: 2.")).toBeVisible();
+  await expectAccessible(page, "tests of the plan");
 });
 
 test("a newsletter that had no room says both numbers and stays a draft", async ({ page }) => {

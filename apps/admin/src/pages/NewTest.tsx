@@ -22,7 +22,7 @@ import { BeforeStart, Sentence, testsQuery } from "../components/experiment/Setu
 import { homeQuery, VersionPair } from "../components/experiment/Versions.tsx";
 import { HomeChange } from "../components/home/HomeChange.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
-import { PlanLacks } from "../components/Plan.tsx";
+import { TestsAllowed } from "../components/Plan.tsx";
 import {
   emptyDraft,
   RequestForm,
@@ -104,7 +104,7 @@ function SetUp() {
         description={t("experiments.setup.lead")}
         back={back()}
       />
-      <PlanLacks feature="experiments" class="mb-4" />
+      <TestsAllowed />
       <Show
         when={chosen() || home.data || home.isError}
         fallback={<LoadingState label={t("common.loading")} />}
