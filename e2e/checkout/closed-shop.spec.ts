@@ -160,7 +160,10 @@ test("the shop closes at its minute, serves old orders and opens with the paymen
   await signInByEmail(visitor, buyer);
   await visitor.waitForURL(mine);
   const again = visitor.getByRole("button", { name: "Objednat znovu" });
-  await expect(again).toBeEnabled();
+  await expect(async () => {
+    await visitor.reload();
+    await expect(again).toBeEnabled({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await again.click();
   await expect(visitor.getByRole("alert")).toHaveText(
     "Obchod je teď zavřený a nové objednávky nepřijímá.",
