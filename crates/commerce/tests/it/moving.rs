@@ -18,6 +18,9 @@ use commerce::moving::run::{
     self, Access, FileCheck, Move, MoveStatus, NewFile, NewMove, Parts, Worker,
 };
 use commerce::moving::source::Way;
+use commerce::portability::imports::{
+    self, AnalyzeInput, DataImport, DataImportKind, NewDataImport,
+};
 use commerce::{inventory, media, pricing, privacy};
 use object_store::ObjectStoreExt;
 use object_store::path::Path;
@@ -27,6 +30,7 @@ use platform::db::{TenantTx, tenant_tx};
 use platform::http::SafeClient;
 use sqlx::PgPool;
 use testkit::storefront::Shop;
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 const ACTOR: &str = "owner";
@@ -43,10 +47,23 @@ fn jpeg(shade: u8) -> Vec<u8> {
     buf.into_inner()
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct Web {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     referers: Arc<Mutex<Vec<String>>>,
+    slow_asked: Arc<Semaphore>,
+    slow_goes: Arc<Semaphore>,
+}
+
+impl Default for Web {
+    fn default() -> Self {
+        Self {
+            files: Arc::default(),
+            referers: Arc::default(),
+            slow_asked: Arc::new(Semaphore::new(0)),
+            slow_goes: Arc::new(Semaphore::new(0)),
+        }
+    }
 }
 
 async fn serve(State(web): State<Web>, uri: Uri, headers: HeaderMap) -> Response {
@@ -56,6 +73,10 @@ async fn serve(State(web): State<Web>, uri: Uri, headers: HeaderMap) -> Response
     }
     if uri.path() == "/export/moved" {
         return Redirect::temporary("/export/products.xml").into_response();
+    }
+    if uri.path().starts_with("/slow/") {
+        web.slow_asked.add_permits(1);
+        web.slow_goes.acquire().await.unwrap().forget();
     }
     match web.files.lock().unwrap().get(uri.path()) {
         Some(bytes) => bytes.clone().into_response(),
@@ -295,6 +316,125 @@ impl World {
             .unwrap()
     }
 
+    async fn link(&self, id: Uuid, kind: &str, url: String) -> Result<Move, Error> {
+        let mut tx = self.tx().await;
+        let access = Access {
+            values: BTreeMap::from([(kind.to_owned(), url)]),
+        };
+        let secrets = self.worker.secrets.as_ref().unwrap();
+        let fetch = &self.worker.fetch;
+        let m = run::set_access(&mut tx, secrets, fetch, ACTOR, id, &access).await?;
+        tx.commit().await?;
+        Ok(m)
+    }
+
+    async fn files_run(&self, address: &str, files: &[(&str, &str)]) -> Move {
+        let m = self.open(address).await;
+        for (kind, csv) in files {
+            let bytes = csv.as_bytes().to_vec();
+            self.upload(m.id, kind, bytes).await.unwrap();
+        }
+        let read = self.read(m.id).await;
+        assert_eq!(read.status, MoveStatus::Ready, "{read:?}");
+        read
+    }
+
+    async fn daily_orders(&self, csv: &str) -> DataImport {
+        let mut tx = self.tx().await;
+        let new = NewDataImport {
+            kind: DataImportKind::Orders,
+            market_id: self.shop.cz,
+            upload_size: csv.len() as u64,
+            mapping: BTreeMap::new(),
+        };
+        let storage = &self.worker.storage;
+        let made = imports::create(&mut tx, storage, ACTOR, &new)
+            .await
+            .unwrap();
+        let id = made.import.id;
+        let key = Path::from(format!("data-import-uploads/{}/{id}.csv", self.shop.tenant));
+        let body = csv.as_bytes().to_vec();
+        storage.private.put(&key, body.into()).await.unwrap();
+        let input = AnalyzeInput::default();
+        imports::analyze(&mut tx, ACTOR, id, &input).await.unwrap();
+        tx.commit().await.unwrap();
+        let (db, fetch, tenant) = (&self.db, &self.worker.fetch, self.shop.tenant);
+        imports::run_step(db, storage, fetch, tenant, id, "analyze")
+            .await
+            .unwrap();
+        let mut tx = self.tx().await;
+        imports::apply(&mut tx, ACTOR, id).await.unwrap();
+        tx.commit().await.unwrap();
+        imports::run_step(db, storage, fetch, tenant, id, "apply")
+            .await
+            .unwrap();
+        imports::get(&mut self.tx().await, id).await.unwrap()
+    }
+
+    async fn erase(&self, email: &str) {
+        let mut tx = self.tx().await;
+        let erase = privacy::ErasureRequest {
+            email: email.into(),
+            confirm_email: email.into(),
+        };
+        privacy::erase(&mut tx, ACTOR, &erase).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    async fn somebody_waits_for_a_lock(&self) {
+        for _ in 0..500 {
+            let waiting: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                                WHERE datname = current_database() AND wait_event_type = 'Lock')",
+            )
+            .fetch_one(&self.owner)
+            .await
+            .unwrap();
+            if waiting {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("nobody waits for a lock");
+    }
+
+    async fn stored(&self, id: Uuid) -> Vec<String> {
+        let mut found = Vec::new();
+        for folder in [
+            format!("moves/{}/{id}/files", self.shop.tenant),
+            format!("moves/{}/{id}/records", self.shop.tenant),
+            format!("move-uploads/{}/{id}", self.shop.tenant),
+        ] {
+            let folder = Path::from(folder);
+            let list = self
+                .worker
+                .storage
+                .private
+                .list_with_delimiter(Some(&folder));
+            let objects = list.await.unwrap().objects;
+            found.extend(objects.into_iter().map(|o| o.location.to_string()));
+        }
+        found
+    }
+
+    async fn delete_private_files(&self, hours_later: i32) {
+        let jobs: Vec<serde_json::Value> = sqlx::query_scalar(
+            "DELETE FROM queue.jobs WHERE kind = 'privacy.delete_objects'
+               AND run_at <= now() + make_interval(hours => $1)
+             RETURNING payload->'keys'",
+        )
+        .bind(hours_later)
+        .fetch_all(&self.owner)
+        .await
+        .unwrap();
+        for keys in jobs {
+            let keys: Vec<String> = serde_json::from_value(keys).unwrap();
+            privacy::delete_objects(&self.worker.storage, self.shop.tenant, &keys)
+                .await
+                .unwrap();
+        }
+    }
+
     fn products_csv(&self) -> String {
         let day = |n| {
             (Utc::now() + Duration::days(n))
@@ -523,7 +663,9 @@ async fn shoptet_files_become_a_shop(owner: PgPool) {
     );
     drop(tx);
     assert_eq!(w.count("coupons").await, 0);
-    assert_eq!(w.leads("/hrnky").await.as_deref(), Some("/c/hrnky"));
+    for old in ["/hrnky", "/kategorie/hrnky"] {
+        assert_eq!(w.leads(old).await.as_deref(), Some("/c/hrnky"), "{old}");
+    }
     assert_eq!(
         w.leads("/stary-hrnek").await.as_deref(),
         Some("/p/glazovany-hrnek")
@@ -675,9 +817,31 @@ async fn two_old_shops_with_the_same_ids_do_not_mix(owner: PgPool) {
     )];
     let id = w.staged("treti.example", &three).await;
     let done = w.write(id).await;
-    assert_eq!(part(&done.result, Part::Products).adopted, 1);
-    assert_eq!(w.product("L-1").await.translations[0].name, "Lampa");
+    let products = part(&done.result, Part::Products);
+    assert_eq!((products.adopted, products.left_out), (0, 1));
+    assert_eq!(products.note_count("sku_taken"), 1);
+    assert_eq!(w.product("L-1").await.variants.len(), 1);
     assert_eq!(w.offer("L-1").await, ([("CZK".into(), 2_000)].into(), 2));
+
+    let csv = "code;name;price;currency;includingVat;stock\nL-1;Lampa stolní;99;CZK;1;50\n";
+    let read = w.files_run("ctvrty.example", &[("products", csv)]).await;
+    let products = part(&read.report, Part::Products);
+    assert_eq!((products.adopted, products.left_out), (0, 1));
+    assert_eq!(products.note_count("sku_taken"), 1);
+    let mut tx = w.tx().await;
+    run::cancel(&mut tx, ACTOR, read.id).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let sku: String = sqlx::query_scalar("SELECT sku FROM variants WHERE id = $1")
+        .bind(w.shop.variants[0])
+        .fetch_one(&mut *w.tx().await)
+        .await
+        .unwrap();
+    let ours = [product("8", "Naše věc", vec![variant(&sku, "99", "50")])];
+    let id = w.staged("paty.example", &ours).await;
+    let done = w.write(id).await;
+    assert_eq!(part(&done.result, Part::Products).adopted, 1);
+    assert_eq!(w.offer(&sku).await.0["CZK"], 12_900);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -1209,16 +1373,7 @@ async fn a_permanent_link_is_sealed_and_read(owner: PgPool) {
     w.put("/export/products.xml", fixture("products-complete.xml"));
     w.put("/export/login", b"<!DOCTYPE html><html>".to_vec());
     let m = w.open("example.com").await;
-    let link = async |name: &str, url: String| {
-        let mut tx = w.tx().await;
-        let access = Access {
-            values: BTreeMap::from([(name.to_owned(), url)]),
-        };
-        let secrets = w.worker.secrets.as_ref().unwrap();
-        let m = run::set_access(&mut tx, secrets, &w.worker.fetch, ACTOR, m.id, &access).await?;
-        tx.commit().await?;
-        Ok::<Move, Error>(m)
-    };
+    let link = async |name: &str, url: String| w.link(m.id, name, url).await;
     for bad in [
         "http://intranet.example/x",
         "https://10.0.0.1/x",
@@ -1350,4 +1505,495 @@ async fn a_large_move_leaves_room_for_the_pictures_of_others(owner: PgPool) {
     assert_eq!((after.processing, after.waiting, after.failed), (0, 0, 1));
     let shown: i64 = w.count("product_media").await;
     assert_eq!(shown, 39, "the next run takes over what the last one left");
+}
+
+const HEAD: &str = "code;name;price;currency;includingVat;stock\n";
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_daily_import_does_not_replace_a_moved_order(owner: PgPool) {
+    let w = World::new(owner).await;
+    let orders = String::from_utf8(fixture("orders-rebuilt.csv")).unwrap();
+    let m = w.files_run("example.com", &[("orders", &orders)]).await;
+    w.write(m.id).await;
+    let daily = "order_number,placed_at,email,currency,total\n\
+                 2026001042,2026-12-01,petr@example.com,CZK,100\n\
+                 77,2026-12-01,petr@example.com,CZK,50\n";
+    let run = w.daily_orders(daily).await;
+    let report = run.report.unwrap();
+    assert_eq!((report.new, report.existing), (1, 0), "{report:?}");
+    assert_eq!(report.counts["number_taken"], 1);
+    assert_eq!(
+        (report.errors[0].line, report.errors[0].code.as_str()),
+        (2, "number_taken")
+    );
+    assert_eq!((run.progress.created, run.progress.updated), (1, 0));
+    assert_eq!(run.progress.outcomes["number_taken"], 1);
+
+    let of = async |email: &str| {
+        let data = privacy::access(&mut w.tx().await, ACTOR, email)
+            .await
+            .unwrap();
+        data["archived_orders"].as_array().unwrap().clone()
+    };
+    let (mira, petr) = (of("mira@example.com").await, of("petr@example.com").await);
+    assert_eq!((mira.len(), petr.len()), (1, 1));
+    assert_eq!(mira[0]["details"]["billing"]["name"], "Mira Alderová");
+    assert_eq!(petr[0]["number"], "77");
+    assert!(!petr[0].to_string().contains("Mira"));
+
+    w.erase("petr@example.com").await;
+    assert_eq!(of("mira@example.com").await, mira);
+    w.erase("mira@example.com").await;
+    w.daily_orders(daily).await;
+    let moved: (String, Option<serde_json::Value>) =
+        sqlx::query_as("SELECT email, details FROM archived_orders WHERE number = '2026001042'")
+            .fetch_one(&mut *w.tx().await)
+            .await
+            .unwrap();
+    assert_eq!(moved, ("erased@erased.invalid".into(), None));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_file_that_says_no_stock_number_changes_none(owner: PgPool) {
+    let w = World::new(owner).await;
+    let first = format!("{HEAD}A;Hrnek;100;CZK;1;5\n");
+    let m = w.files_run("example.com", &[("products", &first)]).await;
+    w.write(m.id).await;
+    assert_eq!(w.offer("A").await.1, 5);
+    for without in [
+        "code;name;price;currency;includingVat\nA;Hrnek;100;CZK;1\n".to_owned(),
+        format!("{HEAD}A;Hrnek;100;CZK;1;\n"),
+    ] {
+        let m = w.files_run("example.com", &[("products", &without)]).await;
+        let done = w.write(m.id).await;
+        assert_eq!(w.offer("A").await.1, 5, "{without}");
+        let products = part(&done.result, Part::Products);
+        assert_eq!((products.known, products.updated), (1, 0), "{without}");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_change_made_here_while_the_run_writes_is_kept(owner: PgPool) {
+    let w = World::new(owner).await;
+    let shelf = |price, pieces| [product("1", "Hrnek", vec![variant("A", price, pieces)])];
+    let id = w.staged("stary.example", &shelf("100", "10")).await;
+    w.write(id).await;
+    let (_, sold) = w.sku("A").await.unwrap();
+
+    let id = w.staged("stary.example", &shelf("120", "10")).await;
+    let mut here = w.tx().await;
+    let own = pricing::PriceUpsert {
+        reason: Default::default(),
+        imported: false,
+        items: vec![pricing::PriceItem {
+            variant_id: sold,
+            amount_minor: 7_700,
+            compare_at_minor: None,
+        }],
+    };
+    pricing::upsert_prices(&mut here, ACTOR, w.shop.czk, &own)
+        .await
+        .unwrap();
+    let (done, ()) = tokio::join!(w.write(id), async {
+        w.somebody_waits_for_a_lock().await;
+        here.commit().await.unwrap();
+    });
+    assert_eq!(w.offer("A").await.0["CZK"], 7_700);
+    assert_eq!(
+        part(&done.result, Part::Products).note_count("price_kept"),
+        1
+    );
+
+    let id = w.staged("stary.example", &shelf("120", "8")).await;
+    let mut here = w.tx().await;
+    let count = inventory::Adjustment {
+        delta: None,
+        on_hand: Some(9),
+        note: None,
+    };
+    inventory::adjust(&mut here, ACTOR, sold, "count", &count)
+        .await
+        .unwrap();
+    let (done, ()) = tokio::join!(w.write(id), async {
+        w.somebody_waits_for_a_lock().await;
+        here.commit().await.unwrap();
+    });
+    assert_eq!(w.offer("A").await.1, 9);
+    assert_eq!(
+        part(&done.result, Part::Products).note_count("stock_kept"),
+        1
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_cancelled_run_stays_cancelled_and_leaves_no_file(owner: PgPool) {
+    let w = World::new(owner).await;
+    w.put("/slow/customers.csv", fixture("customers.csv"));
+    let begin = async |id: Uuid| {
+        let mut tx = w.tx().await;
+        run::read(&mut tx, ACTOR, id, &Parts::default())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        w.turn(id).await
+    };
+    let chunks = async || w.count("move_chunks").await;
+
+    let m = w.open("example.com").await;
+    w.link(m.id, "customers", format!("{}/slow/customers.csv", w.base))
+        .await
+        .unwrap();
+    let turn = begin(m.id).await;
+    let (late, ()) = tokio::join!(
+        run::step(&w.db, &w.worker, w.shop.tenant, m.id, turn),
+        async {
+            w.web.slow_asked.acquire().await.unwrap().forget();
+            let mut tx = w.tx().await;
+            run::cancel(&mut tx, ACTOR, m.id).await.unwrap();
+            tx.commit().await.unwrap();
+            w.delete_private_files(0).await;
+            w.web.slow_goes.add_permits(1);
+        }
+    );
+    late.unwrap();
+    let now = w.get(m.id).await;
+    assert_eq!((now.status, now.files.len()), (MoveStatus::Cancelled, 0));
+    assert_eq!(w.stored(m.id).await.len(), 1, "the late download arrived");
+    w.delete_private_files(1).await;
+    assert_eq!(w.stored(m.id).await, [""; 0]);
+
+    let m = w.open("example.com").await;
+    w.upload(m.id, "customers", fixture("customers.csv"))
+        .await
+        .unwrap();
+    let turn = begin(m.id).await;
+    let mut ends = w.tx().await;
+    run::cancel(&mut ends, ACTOR, m.id).await.unwrap();
+    let (late, ()) = tokio::join!(
+        run::step(&w.db, &w.worker, w.shop.tenant, m.id, turn),
+        async {
+            w.somebody_waits_for_a_lock().await;
+            ends.commit().await.unwrap();
+        }
+    );
+    late.unwrap();
+    assert_eq!(w.get(m.id).await.status, MoveStatus::Cancelled);
+    assert_eq!(chunks().await, 0);
+    w.delete_private_files(1).await;
+    assert_eq!(w.stored(m.id).await, [""; 0]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_changed_file_needs_a_new_reading(owner: PgPool) {
+    let w = World::new(owner).await;
+    let old = format!("{HEAD}A;Hrnek;100;CZK;1;5\n");
+    let m = w.files_run("example.com", &[("products", &old)]).await;
+    let refused = async || {
+        let now = w.get(m.id).await;
+        assert_eq!(now.status, MoveStatus::Collecting);
+        assert!(now.report.parts.is_empty(), "{now:?}");
+        let code = run::write(&mut w.tx().await, ACTOR, m.id).await;
+        assert_eq!(code.unwrap_err().code(), "move_not_ready");
+    };
+    let new = format!("{HEAD}B;Talíř;200;CZK;1;5\n");
+    w.upload(m.id, "products", new.into_bytes()).await.unwrap();
+    refused().await;
+    w.read(m.id).await;
+    let mut tx = w.tx().await;
+    let columns = FileCheck {
+        columns: BTreeMap::from([("stock".into(), "stock".into())]),
+    };
+    run::check(&mut tx, &w.worker.storage, m.id, "products", &columns)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    refused().await;
+    w.upload(m.id, "customers", fixture("customers.csv"))
+        .await
+        .unwrap();
+    w.read(m.id).await;
+    let mut tx = w.tx().await;
+    run::remove_file(&mut tx, m.id, "customers").await.unwrap();
+    tx.commit().await.unwrap();
+    refused().await;
+    w.read(m.id).await;
+    w.link(m.id, "customers", String::new()).await.unwrap();
+    refused().await;
+    w.read(m.id).await;
+    w.write(m.id).await;
+    assert!(w.sku("A").await.is_none() && w.sku("B").await.is_some());
+    assert_eq!(w.count("customers").await, 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picture_counts_when_the_shop_can_show_it(owner: PgPool) {
+    let w = World::new(owner).await;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(64, 64, image::Rgb([9, 90, 200]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let broken = png.into_inner()[..60].to_vec();
+    w.put("/a.png", broken.clone());
+    let mut thing = product("1", "Hrnek", vec![variant("A", "10", "1")]);
+    if let Data::Product(p) = &mut thing.data {
+        p.pictures = vec![commerce::moving::record::Picture {
+            url: format!("{}/a.png", w.base),
+            alt: None,
+        }];
+    }
+    let id = w.staged("stary.example", &[thing]).await;
+    w.write(id).await;
+    w.pictures(id).await;
+    let now = w.get(id).await.pictures;
+    assert_eq!((now.done, now.processing, now.failed), (0, 0, 1));
+    assert!(now.failed_examples[0].ends_with("/a.png"));
+
+    let retry = async || {
+        let mut tx = w.tx().await;
+        run::retry_pictures(&mut tx, ACTOR, id).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(w.get(id).await.pictures.waiting, 1);
+        w.pictures(id).await;
+        w.get(id).await.pictures
+    };
+    assert_eq!(retry().await.failed, 1, "still broken there");
+    w.put("/a.png", jpeg(10));
+    let now = retry().await;
+    assert_eq!((now.done, now.failed), (1, 0));
+    assert_eq!(w.product("A").await.media.len(), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_erased_person_does_not_come_back_with_something_new(owner: PgPool) {
+    let w = World::new(owner).await;
+    let customers = String::from_utf8(fixture("customers.csv")).unwrap();
+    let orders = String::from_utf8(fixture("orders-rebuilt.csv")).unwrap();
+    let m = w.files_run("example.com", &[("orders", &orders)]).await;
+    w.write(m.id).await;
+    w.erase("mira@example.com").await;
+    let kept: String = sqlx::query_scalar("SELECT to_jsonb(s)::text FROM move_sources s")
+        .fetch_one(&mut *w.tx().await)
+        .await
+        .unwrap();
+    assert!(!kept.contains("mira"));
+
+    let more = orders.replace("2026001042", "2026001043");
+    let refused = "email;date\nMira@Example.com;2026-12-20 10:00:00\n";
+    let files = [
+        ("customers", customers.as_str()),
+        ("orders", &more),
+        ("unsubscribed", refused),
+    ];
+    let m = w.files_run("www.example.com", &files).await;
+    let done = w.write(m.id).await;
+    for kind in [Part::Customers, Part::Orders, Part::Marketing] {
+        for report in [&m.report, &done.result] {
+            let p = part(report, kind);
+            assert_eq!((p.created, p.left_out), (0, 1), "{kind:?}: {p:?}");
+            assert_eq!(p.note_count("erased_here"), 1, "{kind:?}");
+        }
+    }
+    for table in ["customers", "subscribers"] {
+        assert_eq!(w.count(table).await, 0, "{table}");
+    }
+    assert_eq!(w.count("archived_orders").await, 1);
+    let somewhere: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM archived_orders a WHERE to_jsonb(a)::text ILIKE '%mira%')
+             OR EXISTS (SELECT 1 FROM move_mappings m WHERE to_jsonb(m)::text ILIKE '%mira%')",
+    )
+    .fetch_one(&mut *w.tx().await)
+    .await
+    .unwrap();
+    assert!(!somewhere);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_preview_of_a_second_run_says_what_will_change(owner: PgPool) {
+    let w = World::new(owner).await;
+    let shelf = |prices: [&str; 5], pieces: [&str; 5]| {
+        let rows = ["A", "B", "C", "D", "E"].iter().zip(prices).zip(pieces);
+        rows.fold(HEAD.to_owned(), |csv, ((sku, price), n)| {
+            format!("{csv}{sku};Věc {sku};{price};CZK;1;{n}\n")
+        })
+    };
+    let categories = String::from_utf8(fixture("categories.csv")).unwrap();
+    let first = shelf(["100"; 5], ["10"; 5]);
+    let files = [("products", first.as_str()), ("categories", &categories)];
+    let m = w.files_run("example.com", &files).await;
+    w.write(m.id).await;
+    let mut tx = w.tx().await;
+    let own = pricing::PriceUpsert {
+        reason: Default::default(),
+        imported: false,
+        items: vec![pricing::PriceItem {
+            variant_id: w.sku("B").await.unwrap().1,
+            amount_minor: 7_700,
+            compare_at_minor: None,
+        }],
+    };
+    pricing::upsert_prices(&mut tx, ACTOR, w.shop.czk, &own)
+        .await
+        .unwrap();
+    let count = inventory::Adjustment {
+        delta: None,
+        on_hand: Some(9),
+        note: None,
+    };
+    let (_, c) = w.sku("C").await.unwrap();
+    inventory::adjust(&mut tx, ACTOR, c, "count", &count)
+        .await
+        .unwrap();
+    let (d, _) = w.sku("D").await.unwrap();
+    products::delete(&mut tx, ACTOR, d).await.unwrap();
+    sqlx::query(
+        "DELETE FROM categories WHERE id = (SELECT category_id FROM category_translations
+                                            WHERE name = 'Hrnky')",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let second = shelf(
+        ["120", "120", "100", "120", "100"],
+        ["8", "10", "4", "4", "10"],
+    );
+    let files = [("products", second.as_str()), ("categories", &categories)];
+    let m = w.files_run("example.com", &files).await;
+    assert_eq!(w.offer("A").await, ([("CZK".into(), 10_000)].into(), 10));
+    let done = w.write(m.id).await;
+    for report in [&m.report, &done.result] {
+        let p = part(report, Part::Products);
+        assert_eq!((p.updated, p.known, p.left_out), (1, 3, 1), "{p:?}");
+        for (code, n) in [
+            ("price_changes", 1),
+            ("stock_changes", 1),
+            ("price_kept", 1),
+            ("stock_kept", 1),
+            ("deleted_here", 1),
+        ] {
+            assert_eq!(p.note_count(code), n, "{code}: {p:?}");
+        }
+        assert_eq!(part(report, Part::Categories).note_count("deleted_here"), 1);
+    }
+    assert_eq!(w.offer("A").await, ([("CZK".into(), 12_000)].into(), 8));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_link_with_unknown_columns_waits_for_them(owner: PgPool) {
+    let w = World::new(owner).await;
+    let orders = "Cislo;Kdy;Zaplaceno;E-mail\n1;2026-12-01 10:00;100,00;a@example.com\n";
+    w.put("/export/orders.csv", orders.into());
+    let m = w.open("example.com").await;
+    w.link(m.id, "orders", format!("{}/export/orders.csv", w.base))
+        .await
+        .unwrap();
+    let stopped = w.read(m.id).await;
+    assert_eq!(
+        (stopped.status, stopped.error.as_deref()),
+        (MoveStatus::Failed, Some("columns_missing"))
+    );
+    assert_eq!(stopped.files["orders"].missing, ["code", "date", "total"]);
+    let on = run::resume(&mut w.tx().await, ACTOR, m.id).await;
+    assert_eq!(on.unwrap_err().code(), "columns_missing");
+    let chosen = FileCheck {
+        columns: [("code", "Cislo"), ("date", "Kdy"), ("total", "Zaplaceno")]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .into(),
+    };
+    let mut tx = w.tx().await;
+    run::check(&mut tx, &w.worker.storage, m.id, "orders", &chosen)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let read = w.read(m.id).await;
+    assert_eq!(part(&read.report, Part::Orders).sums["CZK"], 10_000);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_newest_word_about_the_newsletter_counts(owner: PgPool) {
+    let w = World::new(owner).await;
+    let refused = |days: i64| {
+        let at = Utc::now() - Duration::days(days);
+        let decision = Decision::Refused { at: Some(at) };
+        [record(
+            "ne@example.com",
+            Data::Marketing(Marketing {
+                email: "ne@example.com".into(),
+                locale: None,
+                decision,
+            }),
+        )]
+    };
+    let status = async || -> String {
+        sqlx::query_scalar("SELECT status FROM subscribers")
+            .fetch_one(&mut *w.tx().await)
+            .await
+            .unwrap()
+    };
+    let first = refused(30);
+    let id = w.staged("stary.example", &first).await;
+    w.write(id).await;
+    assert_eq!(status().await, "unsubscribed");
+    let mut tx = w.tx().await;
+    sqlx::query(
+        "INSERT INTO consent_records (tenant_id, subject_type, subject_id, purpose, granted,
+                                      text_version, source, at)
+         VALUES ($1, 'email', 'ne@example.com', 'email_marketing', true, 'v1', 'web',
+                 now() - interval '20 days')",
+    )
+    .bind(w.shop.tenant)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE subscribers SET status = 'subscribed'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let id = w.staged("stary.example", &first).await;
+    w.write(id).await;
+    assert_eq!(status().await, "subscribed", "signed up here after that");
+    let id = w.staged("stary.example", &refused(10)).await;
+    w.write(id).await;
+    assert_eq!(status().await, "unsubscribed", "said no there after that");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_file_is_read_as_the_merchant_matched_it(owner: PgPool) {
+    let w = World::new(owner).await;
+    let m = w.open("example.com").await;
+    let csv = format!(
+        "code;name;price;currency;includingVat;Obrázek\nA;Hrnek;100;CZK;1;{}/a.jpg\n",
+        w.base
+    );
+    w.upload(m.id, "products", csv.into_bytes()).await.unwrap();
+    let mut tx = w.tx().await;
+    let chosen = FileCheck {
+        columns: BTreeMap::from([("image".into(), "Obrázek".into())]),
+    };
+    run::check(&mut tx, &w.worker.storage, m.id, "products", &chosen)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let read = w.read(m.id).await;
+    let products = part(&read.report, Part::Products);
+    assert_eq!((products.created, products.pictures), (1, 1));
+
+    let item = |more: &str| {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><SHOP><SHOPITEM><NAME>Hrnek</NAME>\
+             <CODE>A</CODE><CURRENCY>CZK</CURRENCY><VAT>21</VAT><PRICE_VAT>121</PRICE_VAT>{more}\
+             </SHOPITEM></SHOP>"
+        )
+    };
+    for (more, assumed) in [("", 0), ("<ACTION_PRICE>99</ACTION_PRICE>", 1)] {
+        w.upload(m.id, "products", item(more).into_bytes())
+            .await
+            .unwrap();
+        let read = w.read(m.id).await;
+        let products = part(&read.report, Part::Products);
+        assert_eq!(products.note_count("sale_price"), assumed, "{products:?}");
+        assert_eq!(products.note_count("vat_assumed"), assumed, "{products:?}");
+    }
 }

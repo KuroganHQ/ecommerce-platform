@@ -34,6 +34,7 @@ struct Waiting {
     alt: Option<String>,
     locale: Option<String>,
     variant_id: Option<Uuid>,
+    asset_id: Option<Uuid>,
 }
 
 pub async fn turn(
@@ -61,7 +62,7 @@ pub async fn turn(
         };
         let waiting = sqlx::query_as!(
             Waiting,
-            "SELECT id, place, url, alt, locale, variant_id FROM move_pictures
+            "SELECT id, place, url, alt, locale, variant_id, asset_id FROM move_pictures
              WHERE move_id = $1 AND kind = $2 AND entity_id = $3 AND status = 'waiting'
              ORDER BY place, position LIMIT 100",
             move_id,
@@ -165,7 +166,8 @@ async fn place(
         .filter(|w| w.place == "gallery")
         .filter_map(|w| Some((w, copied(w)?)))
         .collect();
-    let cover = waiting.iter().find(|w| w.place == "cover").and_then(copied);
+    let cover = waiting.iter().find(|w| w.place == "cover");
+    let cover = cover.and_then(|w| Some((copied(w)?, w.asset_id)));
     if kind == "product" && !gallery.is_empty() {
         sqlx::query!("SELECT id FROM products WHERE id = $1 FOR UPDATE", entity)
             .fetch_optional(&mut *tx)
@@ -175,6 +177,14 @@ async fn place(
             for (w, asset) in gallery {
                 let there = input.media.iter().any(|m| m.asset_id == asset);
                 if there || input.media.len() >= MAX_GALLERY {
+                    continue;
+                }
+                let before = input
+                    .media
+                    .iter_mut()
+                    .find(|m| Some(m.asset_id) == w.asset_id);
+                if let Some(before) = before {
+                    before.asset_id = asset;
                     continue;
                 }
                 let variant = product.variants.iter().find(|v| Some(v.id) == w.variant_id);
@@ -187,14 +197,14 @@ async fn place(
             products::replace(&mut tx, &actor, entity, &input).await?;
         }
     }
-    if let Some(asset) = cover {
-        cover_of(&mut tx, &actor, (kind, entity), asset).await?;
+    if let Some((asset, before)) = cover {
+        cover_of(&mut tx, &actor, (kind, entity), asset, before).await?;
     }
     for w in waiting {
         let (status, asset, error) = match got.get(&w.url) {
             Some(Ok(id)) if w.place == "text" => ("processing", Some(*id), None),
             Some(Ok(id)) => ("done", Some(*id), None),
-            Some(Err(why)) => ("failed", None, Some(super::cut(why, 300))),
+            Some(Err(why)) => ("failed", w.asset_id, Some(super::cut(why, 300))),
             None => continue,
         };
         sqlx::query!(
@@ -236,10 +246,12 @@ async fn cover_of(
     actor: &str,
     (kind, entity): (&str, Uuid),
     asset: Uuid,
+    before: Option<Uuid>,
 ) -> Result<(), Error> {
+    let free = |now: Option<Uuid>| now.is_none() || now == before;
     if kind == "category" {
         if let Some(c) = found(categories::get(tx, entity).await)?
-            && c.image_asset_id.is_none()
+            && free(c.image_asset_id)
         {
             let input = CategoryUpdate {
                 image_asset_id: Some(asset),
@@ -250,7 +262,7 @@ async fn cover_of(
         }
     } else if kind == "page"
         && let Some(page) = found(content::get(tx, entity).await)?
-        && page.image_asset_id.is_none()
+        && free(page.image_asset_id)
     {
         let input = PageInput {
             image_asset_id: Some(asset),

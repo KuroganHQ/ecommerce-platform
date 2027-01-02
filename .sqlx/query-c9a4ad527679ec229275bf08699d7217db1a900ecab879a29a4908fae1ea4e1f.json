@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id, v.product_id, v.sku, l.on_hand AS \"on_hand?\", l.reserved AS \"reserved?\"\n               FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id\n               WHERE v.product_id = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "product_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "product_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sku",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "variants",
+            "name": "sku"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "on_hand?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "on_hand"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "reserved?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "inventory_levels",
+            "name": "reserved"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "c9a4ad527679ec229275bf08699d7217db1a900ecab879a29a4908fae1ea4e1f"
+}

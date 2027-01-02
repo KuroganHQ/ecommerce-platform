@@ -54,7 +54,7 @@ struct Item {
     percent_vat: Option<String>,
     currency: Option<String>,
     action: Option<String>,
-    action_has_vat: bool,
+    action_vat_known: bool,
     action_from: Option<String>,
     action_until: Option<String>,
     stock: Option<Option<String>>,
@@ -116,13 +116,12 @@ impl Files {
         if running.is_none() && action.is_some() && from.is_some_and(|d| d > today) {
             notes.push(note("sale_later", at));
         }
-        let has_vat = if running.is_some() {
-            item.action_has_vat
-        } else {
-            item.price_has_vat
-        };
+        let said = notes.iter().any(|n| n.code == "vat_assumed");
+        if running.is_some() && !item.action_vat_known && !said {
+            notes.push(note("vat_assumed", at));
+        }
         let percent = item.percent_vat.as_deref().and_then(number);
-        let vat = match (has_vat, percent) {
+        let vat = match (item.price_has_vat, percent) {
             (true, Some(p)) => Vat::IncludedAt(p),
             (true, None) => Vat::Included,
             (false, p) => Vat::Excluded(p),
@@ -264,7 +263,8 @@ impl Files {
             .collect();
         for row in rows {
             let alt = t.cell(row, "imageDesc");
-            let urls = t.get(row, "defaultImage").into_iter();
+            let urls = ["defaultImage", "image"].into_iter();
+            let urls = urls.filter_map(|f| t.get(row, f));
             let urls = urls.chain(gallery.iter().filter_map(|h| t.cell(row, h)));
             for url in urls {
                 if !pictures.iter().any(|p| p.url == url) {
@@ -323,7 +323,7 @@ impl Files {
                     percent_vat: owned(t.get(r, "percentVat")),
                     currency: owned(t.get(r, "currency")).or_else(|| currency.clone()),
                     action: owned(t.get(r, "actionPrice")),
-                    action_has_vat: has_vat,
+                    action_vat_known: true,
                     action_from: owned(t.get(r, "actionFrom")),
                     action_until: owned(t.get(r, "actionUntil")),
                     stock: t
@@ -425,9 +425,7 @@ impl Files {
                     price: gross.or(net),
                     percent_vat: of("VAT"),
                     currency: of("CURRENCY"),
-                    // The grammar does not say whether the sale price holds VAT; next to
-                    // `PRICE_VAT` it is what the customer pays.
-                    action_has_vat: of("PRICE_VAT").is_some(),
+                    action_vat_known: false,
                     action: of("ACTION_PRICE"),
                     action_from: of("ACTION_PRICE_FROM"),
                     action_until: of("ACTION_PRICE_UNTIL"),

@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE p.status = 'waiting') AS \"waiting!\",\n                  count(*) FILTER (WHERE p.status = 'processing'\n                      OR (p.status = 'done' AND a.status = 'processing')) AS \"processing!\",\n                  count(*) FILTER (WHERE p.status = 'done'\n                      AND (a.id IS NULL OR a.status = 'ready')) AS \"done!\",\n                  count(*) FILTER (WHERE p.status = 'failed'\n                      OR (p.status = 'done' AND a.status = 'failed')) AS \"failed!\",\n                  (array_agg(p.url ORDER BY p.id) FILTER (WHERE p.status = 'failed'\n                      OR (p.status = 'done' AND a.status = 'failed')))[1:5] AS examples\n           FROM move_pictures p LEFT JOIN assets a ON a.id = p.asset_id\n           WHERE p.move_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "waiting!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "processing!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "done!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "failed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "examples",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "7e71d41f2509efc1ee4ce71a942c0625d75fa2cb38291d4112df9a88fdf3eb3d"
+}

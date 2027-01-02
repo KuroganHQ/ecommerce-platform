@@ -46391,7 +46391,7 @@
           },
           "counts": {
             "type": "object",
-            "description": "DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`, `subscribed`,\n`pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:\n`price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),\n`untracked` (new variants without stock tracking), `new_products`, `new_pictures`,\n`unchanged`).",
+            "description": "DataImportKind-specific counts (`with_address`, `lines`, `linked_to_customer`,\n`number_taken` (by an order that came with a move), `subscribed`,\n`pending_not_marketable`, `already_subscribed`, `kept_unsubscribed`; products:\n`price_changes`, `stock_changes`, `stock_set` (set, not moved by a difference),\n`untracked` (new variants without stock tracking), `new_products`, `new_pictures`,\n`unchanged`).",
             "additionalProperties": {
               "type": "integer",
               "format": "int32",
@@ -46461,7 +46461,7 @@
           "records": {
             "type": "integer",
             "format": "int32",
-            "description": "Valid records that apply will import (orders: orders, not lines).",
+            "description": "Valid records (orders: orders, not lines). Apply imports all but those of `number_taken`.",
             "minimum": 0
           },
           "rows": {
@@ -57568,7 +57568,7 @@
           "updated": {
             "type": "integer",
             "format": "int32",
-            "description": "Changed by this run.",
+            "description": "Will be (was) changed by this run.",
             "minimum": 0
           }
         }

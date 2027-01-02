@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, place, url, alt, locale, variant_id FROM move_pictures\n             WHERE move_id = $1 AND kind = $2 AND entity_id = $3 AND status = 'waiting'\n             ORDER BY place, position LIMIT 100",
+  "query": "SELECT id, place, url, alt, locale, variant_id, asset_id FROM move_pictures\n             WHERE move_id = $1 AND kind = $2 AND entity_id = $3 AND status = 'waiting'\n             ORDER BY place, position LIMIT 100",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "variant_id"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "asset_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "move_pictures",
+            "name": "asset_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -83,8 +94,9 @@
       false,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "7e6a252516a4f0bec804bb842ea43b31618ad74165648262523f8695d42095fb"
+  "hash": "8ceb570aed02de8652158107fc6b90a78b3fd1eea44c21980f346a1512067724"
 }

@@ -34,7 +34,7 @@ pub struct PartReport {
     pub adopted: u32,
     /// Came with an earlier run: only price, stock or the archive may change.
     pub known: u32,
-    /// Changed by this run.
+    /// Will be (was) changed by this run.
     pub updated: u32,
     /// Stays behind.
     pub left_out: u32,

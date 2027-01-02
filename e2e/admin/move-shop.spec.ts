@@ -166,10 +166,38 @@ test("moves the shop and ends with the list for switching over", async () => {
   await expect(card("Your shop is moving")).toHaveCount(0);
 });
 
-test("opens the next run from the same shop", async () => {
+test("opens the next run from the same shop and says what it will change", async () => {
+  test.setTimeout(240_000);
   await page.goto("/move");
   await page.getByRole("button", { name: "Bring what is new", exact: true }).click();
   await expect(page.getByText("Moving from old-mugs.example", { exact: true })).toBeVisible();
+
+  const check = page.getByRole("button", { name: "Check what will be moved" });
+  const products = card("Products").getByLabel(/^Upload the file/);
+  await products.setInputFiles(file("newer.xml", PRODUCTS.replace("290", "310")));
+  await expect(card("Products").getByText("We understand this file")).toBeVisible();
+  await check.click();
+  await expect(page.getByRole("heading", { name: "We have read your old shop" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(card("Good to know")).toContainText("Prices that changed in the old shop.");
+  await expectAccessible(page, "move-again");
+  await page.getByRole("button", { name: "Change the files" }).click();
+  await card("Past orders")
+    .getByLabel(/^Upload the file/)
+    .setInputFiles(file("orders.csv", ORDERS));
+  await expect(card("Past orders").getByText("We do not know these columns")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Move it into my shop" })).toHaveCount(0);
+  await expect(check).toBeDisabled();
+
+  sql(
+    `UPDATE shop_moves SET status = 'failed', failed_step = 'reading', error = 'columns_missing',
+            error_detail = 'orders' WHERE tenant_id = '${tenant}' AND status = 'collecting'`,
+  );
+  await page.reload();
+  await expect(page.getByText("We do not know some columns of Past orders.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Go on", exact: true })).toHaveCount(0);
+
   await page.getByRole("button", { name: "End the move" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "End the move" }).click();
   await expect(page.getByRole("heading", { name: "Your shop is here" })).toBeVisible();

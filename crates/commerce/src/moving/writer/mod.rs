@@ -89,6 +89,8 @@ pub struct Writer {
     country: String,
     rates: BTreeMap<String, Decimal>,
     pays_vat: bool,
+    erased_key: Vec<u8>,
+    erased: HashSet<Vec<u8>>,
 }
 
 struct Mapped {
@@ -176,6 +178,12 @@ impl Writer {
             .filter_map(|r| Some((r.code, Decimal::parse(&r.rate)?)))
             .collect();
         let profile = crate::tax::get(tx).await?;
+        let source = sqlx::query!(
+            "SELECT erased_key, erased FROM move_sources WHERE id = $1",
+            source_id
+        )
+        .fetch_one(&mut **tx)
+        .await?;
         Ok(Self {
             old,
             move_id,
@@ -187,7 +195,16 @@ impl Writer {
             country: market.country,
             rates,
             pays_vat: profile.is_none_or(|p| p.vat_payer),
+            erased_key: source.erased_key,
+            erased: source.erased.into_iter().collect(),
         })
+    }
+
+    fn is_erased(&self, email: &str) -> Result<bool, Error> {
+        Ok(!self.erased.is_empty()
+            && self
+                .erased
+                .contains(&super::erased_mark(&self.erased_key, email)?))
     }
 
     pub async fn write(&self, tx: &mut TenantTx, record: &Record) -> Result<Outcome, Error> {
@@ -230,25 +247,27 @@ impl Writer {
         .into_iter()
         .map(|r| (r.external_id, r.entity_id))
         .collect();
-        for (record, key) in records.iter().zip(&keys) {
+        for record in records {
             part.read += 1;
             part.example(&name(record));
             for n in &record.notes {
                 part.note(&n.code, &n.at);
             }
-            let known = known.get(key).is_some_and(Option::is_some);
-            if known {
-                part.known += 1;
+        }
+        if kind == Part::Products {
+            return self.look_at_products(tx, records, part).await;
+        }
+        let here: Vec<Uuid> = known.values().flatten().copied().collect();
+        let here = existing(tx, mapping_kind(kind), &here).await?;
+        let mut fresh = Vec::new();
+        for (record, key) in records.iter().zip(&keys) {
+            match known.get(key).copied().flatten() {
+                Some(id) if here.contains(&id) => part.known += 1,
+                Some(_) => Outcome::left_out("deleted_here", name(record)).add_to(part),
+                None => fresh.push(record),
             }
         }
-        let fresh: Vec<&Record> = records
-            .iter()
-            .zip(&keys)
-            .filter(|(_, key)| !known.get(*key).is_some_and(Option::is_some))
-            .map(|(r, _)| r)
-            .collect();
         match kind {
-            Part::Products => self.look_at_products(tx, &fresh, part).await,
             Part::Categories => self.look_at_categories(tx, &fresh, part).await,
             Part::Customers | Part::Marketing | Part::Orders => {
                 self.look_at_people(tx, records, &fresh, part).await
@@ -423,26 +442,33 @@ pub fn mapping_kind(part: Part) -> &'static str {
 }
 
 async fn exists(tx: &mut TenantTx, kind: &str, id: Uuid) -> Result<bool, Error> {
+    Ok(!existing(tx, kind, &[id]).await?.is_empty())
+}
+
+async fn existing(tx: &mut TenantTx, kind: &str, ids: &[Uuid]) -> Result<HashSet<Uuid>, Error> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT CASE $1
-               WHEN 'category' THEN EXISTS (SELECT 1 FROM categories WHERE id = $2)
-               WHEN 'category_path' THEN EXISTS (SELECT 1 FROM categories WHERE id = $2)
-               WHEN 'product' THEN EXISTS (SELECT 1 FROM products WHERE id = $2)
-               WHEN 'variant' THEN EXISTS (SELECT 1 FROM variants WHERE id = $2)
-               WHEN 'customer' THEN EXISTS (SELECT 1 FROM customers WHERE id = $2)
-               WHEN 'marketing' THEN EXISTS (SELECT 1 FROM subscribers WHERE id = $2)
-               WHEN 'order' THEN EXISTS (SELECT 1 FROM archived_orders WHERE id = $2)
-               WHEN 'page' THEN EXISTS (SELECT 1 FROM pages WHERE id = $2)
-               WHEN 'menu' THEN EXISTS (SELECT 1 FROM menus WHERE id = $2)
-               WHEN 'coupon' THEN EXISTS (SELECT 1 FROM coupons WHERE id = $2)
-               WHEN 'review' THEN EXISTS (SELECT 1 FROM reviews WHERE id = $2)
-               WHEN 'redirect' THEN EXISTS (SELECT 1 FROM redirects WHERE id = $2)
-               ELSE false END AS "there!""#,
+        r#"SELECT u.id AS "id!" FROM unnest($2::uuid[]) AS u (id)
+           WHERE CASE $1
+               WHEN 'category' THEN EXISTS (SELECT 1 FROM categories x WHERE x.id = u.id)
+               WHEN 'category_path' THEN EXISTS (SELECT 1 FROM categories x WHERE x.id = u.id)
+               WHEN 'product' THEN EXISTS (SELECT 1 FROM products x WHERE x.id = u.id)
+               WHEN 'variant' THEN EXISTS (SELECT 1 FROM variants x WHERE x.id = u.id)
+               WHEN 'customer' THEN EXISTS (SELECT 1 FROM customers x WHERE x.id = u.id)
+               WHEN 'marketing' THEN EXISTS (SELECT 1 FROM subscribers x WHERE x.id = u.id)
+               WHEN 'order' THEN EXISTS (SELECT 1 FROM archived_orders x WHERE x.id = u.id)
+               WHEN 'page' THEN EXISTS (SELECT 1 FROM pages x WHERE x.id = u.id)
+               WHEN 'menu' THEN EXISTS (SELECT 1 FROM menus x WHERE x.id = u.id)
+               WHEN 'coupon' THEN EXISTS (SELECT 1 FROM coupons x WHERE x.id = u.id)
+               WHEN 'review' THEN EXISTS (SELECT 1 FROM reviews x WHERE x.id = u.id)
+               WHEN 'redirect' THEN EXISTS (SELECT 1 FROM redirects x WHERE x.id = u.id)
+               ELSE false END"#,
         kind,
-        id
+        ids
     )
-    .fetch_one(&mut **tx)
-    .await?)
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .collect())
 }
 
 pub async fn gone(

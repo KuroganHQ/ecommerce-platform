@@ -2459,6 +2459,7 @@ export const en = {
     count_with_address: "With an address",
     count_lines: "Order lines",
     count_linked_to_customer: "Linked to a customer account",
+    count_number_taken: "Number taken by an order from your move",
     count_subscribed: "Subscribed (with consent)",
     count_pending_not_marketable:
       "Waiting: they get newsletters after they sign up in the shop and confirm it by email",

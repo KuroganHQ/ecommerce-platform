@@ -218,9 +218,13 @@ impl Files {
                 _ => Visibility::Restricted,
             };
             let slug = owned(table.get(row, "url")).map(|u| u.trim_matches('/').to_owned());
+            let old_urls = slug
+                .iter()
+                .flat_map(|s| [format!("/{s}/"), format!("/kategorie/{s}/")])
+                .collect();
             batch.records.push(Record {
                 id: id.to_owned(),
-                old_urls: slug.iter().map(|s| format!("/{s}/")).collect(),
+                old_urls,
                 notes: Vec::new(),
                 data: Data::Category(Category {
                     parent: parent(row).filter(|p| ids.contains(p.as_str())),

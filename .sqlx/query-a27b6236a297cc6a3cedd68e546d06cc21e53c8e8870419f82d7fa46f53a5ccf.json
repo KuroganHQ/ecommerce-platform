@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT erased_key, erased FROM move_sources WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "erased_key",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "move_sources",
+            "name": "erased_key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "erased",
+        "type_info": "ByteaArray",
+        "origin": {
+          "Table": {
+            "table": "move_sources",
+            "name": "erased"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "a27b6236a297cc6a3cedd68e546d06cc21e53c8e8870419f82d7fa46f53a5ccf"
+}

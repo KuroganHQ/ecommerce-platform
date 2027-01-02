@@ -184,7 +184,8 @@ function Open(props: {
     if (m().way === "connection") return hasKeys(p, m());
     return p.files.some((f) => m().files[f.kind]?.checked || m().access.includes(f.kind));
   };
-  const canRead = () => isGiven() && !Object.values(m().files).some((f) => f.missing.length);
+  const unmatched = () => Object.values(m().files).some((f) => f.missing.length);
+  const canRead = () => isGiven() && !unmatched();
   const readButton = () => (
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button
@@ -216,13 +217,17 @@ function Open(props: {
           tone="error"
           title={t("move.failedTitle")}
           actions={
-            <Button size="small" loading={pending("resume")} onClick={() => act.mutate("resume")}>
-              {t("move.resume")}
-            </Button>
+            <Show when={!unmatched()}>
+              <Button size="small" loading={pending("resume")} onClick={() => act.mutate("resume")}>
+                {t("move.resume")}
+              </Button>
+            </Show>
           }
         >
           <p>{runError(m())}</p>
-          <p>{t("move.failedKept")}</p>
+          <Show when={!unmatched()}>
+            <p>{t("move.failedKept")}</p>
+          </Show>
         </Alert>
       </Show>
       <Switch>
