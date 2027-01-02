@@ -58,7 +58,6 @@ pub enum StepGap {
     PriceList,
     /// There is no product at all.
     Product,
-    /// There is no product at all, and the merchant has a shop elsewhere to bring them from.
     BringProducts,
     /// The products are drafts.
     ProductDraft,

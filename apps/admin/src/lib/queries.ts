@@ -74,7 +74,6 @@ export function useMarkets() {
   }));
 }
 
-/** The market a shop starts with: its country and language are the defaults of forms. */
 export function useHomeMarket() {
   const markets = useMarkets();
   return {

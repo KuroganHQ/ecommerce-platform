@@ -95,10 +95,11 @@ export default function TaxProfile() {
     },
   }));
 
-  // Fill the form once per shop/user: later refetches (e.g. the save response) must not
-  // overwrite what the user is typing.
   const home = useHomeMarket();
   const homeCountry = () => EU_COUNTRIES.find((c) => home.market()?.country_codes.includes(c));
+
+  // Fill the form once per shop/user: later refetches (e.g. the save response) must not
+  // overwrite what the user is typing.
   let loadedFor = "";
   createEffect(() => {
     const p = profile.data;

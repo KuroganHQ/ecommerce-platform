@@ -147,7 +147,9 @@ export function CreateStore(props: { signup: Schemas["SignupStatus"] }) {
         }
         value={country()}
         options={
-          country() ? countries() : [{ value: "", label: t("signup.countryChoose") }, ...countries()]
+          country()
+            ? countries()
+            : [{ value: "", label: t("signup.countryChoose") }, ...countries()]
         }
         onChange={setCountry}
         autocomplete="country"

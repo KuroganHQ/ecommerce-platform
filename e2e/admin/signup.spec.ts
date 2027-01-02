@@ -8,7 +8,12 @@ const COUNTRIES = [
   { country: "PL", name: "Polska", currency: "PLN", locale: "en" },
   { country: "SK", name: "Slovensko", currency: "EUR", locale: "sk" },
 ];
-const SIGNUP = { enabled: true, accepted: true, shop_domain: "shops.example", countries: COUNTRIES };
+const SIGNUP = {
+  enabled: true,
+  accepted: true,
+  shop_domain: "shops.example",
+  countries: COUNTRIES,
+};
 const NEW_SHOP = "0193d1f0-0000-7000-8000-000000000009";
 const STEPS = ["product", "payment", "delivery", "company", "legal_pages"].map((kind) => ({
   kind,
@@ -41,7 +46,7 @@ async function newcomer(
           });
         if (path === "POST /admin/v1/stores") {
           shops = [{ tenant_id: NEW_SHOP, name: "Dílna", slug: "dilna", role: "owner" }];
-          movingFrom = (shop.sent.at(-1)?.body as Json).moving_from;
+          movingFrom = (shop.sent.at(-1)?.body as Json | undefined)?.moving_from;
           return reply({ tenant_id: NEW_SHOP, hostname: "dilna.shops.example" }, 201);
         }
         if (path.endsWith("/v1/ai/usage")) return reply(usage);
@@ -128,7 +133,9 @@ test.describe("the form for a new shop", () => {
     await page.goto("/");
     const country = page.getByLabel("Country of your business");
     await expect(country).toHaveValue("PL");
-    await expect(page.getByText("Currency: Polish Zloty. Language of the shop: English.")).toBeVisible();
+    await expect(
+      page.getByText("Currency: Polish Zloty. Language of the shop: English."),
+    ).toBeVisible();
     await country.selectOption("SK");
     await expect(page.getByText("Currency: Euro. Language of the shop: Slovak.")).toBeVisible();
     await page.getByLabel("Shop name").fill("Dielňa");
@@ -173,7 +180,9 @@ for (const [answer, from] of [
       "href",
       "/imports",
     );
-    await expect(page.getByRole("region", { name: "A shop from a short description" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "A shop from a short description" })).toHaveCount(
+      0,
+    );
   });
 
 for (const [why, usage] of [
@@ -186,7 +195,9 @@ for (const [why, usage] of [
     await expect(page).toHaveURL("/");
     const steps = page.getByRole("region", { name: "Before your first order" });
     await expect(steps.getByText("0 of 5 done")).toBeVisible();
-    await expect(page.getByRole("region", { name: "A shop from a short description" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "A shop from a short description" })).toHaveCount(
+      0,
+    );
   });
 
 for (const locale of ["cs", "sk", "en"])

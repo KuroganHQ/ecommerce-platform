@@ -36,8 +36,6 @@ impl Role {
     }
 }
 
-/// Names under the shop domain that the platform uses or that look like the platform's own; a
-/// tenant slug must not shadow them.
 const RESERVED_SLUGS: &[&str] = &[
     "admin",
     "api",
@@ -148,7 +146,6 @@ pub struct NewTenant<'a> {
     pub owner_email: &'a str,
     pub signup_user_id: Option<&'a str>,
     pub home: &'a HomeMarket,
-    /// The shop's address is `<slug>.<shop_domain>` ([`DomainConfig::shop_domain`]).
     pub shop_domain: &'a str,
     pub moving_from: Option<MovingFrom>,
 }
@@ -164,7 +161,6 @@ fn shop_hostname(slug: &str, shop_domain: &str) -> String {
     format!("{slug}.{shop_domain}")
 }
 
-/// Whether a new shop can take the address `<slug>.<shop_domain>`.
 pub async fn address_is_free(
     db: &PgPool,
     slug: &str,
@@ -184,9 +180,6 @@ pub async fn address_is_free(
     Ok((hostname, free))
 }
 
-/// Creates a tenant with the market of its country and a price list, its address on the platform's
-/// domain and the owner's staff membership, in one transaction. The CLI, and self-signup
-/// (`signup_user_id`).
 pub async fn create_tenant(db: &PgPool, t: &NewTenant<'_>) -> Result<CreatedTenant, Error> {
     validate_slug(t.slug)?;
     let name = t.name.trim();

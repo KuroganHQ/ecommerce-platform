@@ -1,6 +1,6 @@
 //! Merchant self-signup (SHOP-45), on only with `SELF_SIGNUP=1`. `POST /signup` proves the email
 //! with a sign-in link, answering alike for new and known addresses; a verified user without a
-//! store then looks for a free address and creates one with `POST /admin/v1/stores`.
+//! store then creates one with `POST /admin/v1/stores`.
 
 use axum::Json;
 use axum::body::Bytes;

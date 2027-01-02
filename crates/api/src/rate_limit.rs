@@ -47,7 +47,6 @@ impl StorefrontLimiter {
         Self::with(Quota::per_minute(PER_MINUTE))
     }
 
-    /// Looking for a free shop address while typing it.
     pub fn store_addresses() -> Self {
         const PER_MINUTE: NonZeroU32 = NonZeroU32::new(30).expect("not zero");
         Self::with(Quota::per_minute(PER_MINUTE))

@@ -450,8 +450,6 @@ impl ThemeConfig {
 
 #[derive(Debug, Clone)]
 pub struct DomainConfig {
-    /// `SHOP_DOMAIN`: a new shop lives at `<slug>.<shop_domain>`. `localhost` unless set; required
-    /// in production with `SELF_SIGNUP=1`.
     pub shop_domain: String,
     pub cname_target: Option<String>,
     /// `DOMAIN_APEX_ADDRESSES` (comma-separated): for bare domains (`example.cz`), which take no

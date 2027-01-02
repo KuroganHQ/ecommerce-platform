@@ -53,11 +53,11 @@ async function home(page: Page, state: State) {
           ? todo()
           : path.endsWith("/v1/ai/usage")
             ? { provider: "fake", tokens_used: 0, tokens_quota: 1000 }
-          : path.endsWith("/analytics/dashboard")
-            ? report
-            : path === "GET /admin/v1/markets"
-              ? { items: [market], shop_url: SHOP }
-              : undefined;
+            : path.endsWith("/analytics/dashboard")
+              ? report
+              : path === "GET /admin/v1/markets"
+                ? { items: [market], shop_url: SHOP }
+                : undefined;
         return json && { status: 200, json };
       },
     },
