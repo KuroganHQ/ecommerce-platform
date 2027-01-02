@@ -322,7 +322,7 @@ A newsletter that no longer fits when its time comes goes back to a draft and sa
 | Manual smoke with a real key | `.env`: `ANTHROPIC_API_KEY=sk-ant-...`, `make up && make seed`, then in the admin run a few prompts from `docs/decisions/ai-edit-prompts.md` on the demo shop; check `cache_read` > 0 from the second turn on, the diff, the report, accept → preview → publish → rollback. |
 
 Keep `ANTHROPIC_API_KEY` in the secret manager, never in source or browser configuration. Set
-`AI_PLAN_QUOTAS` for each plan and review the monthly token and USD-micro cost counters in
+`AI_PLAN_QUOTAS` for the shops without a plan (the others have what `plans.rs` says) and review the monthly token and USD-micro cost counters in
 Admin → Settings → AI. The theme agent has server-side per-run ceilings (table above); set a
 monthly tenant override with `api admin set-ai-quota --tenant <slug> --tokens <n>` when needed.
 Test refusals, truncated responses, repair exhaustion and cancellation with a real provider on
