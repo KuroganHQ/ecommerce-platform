@@ -193,6 +193,8 @@ export const move: Shape<typeof en> = {
       "Produkty, kde niektorý variant nemá cenu. Ten variant sa nebude dať kúpiť.",
     currency_without_market:
       "Ceny v mene, ktorú nemá žiadny váš trh. Pridajte trh s touto menou a sťahovanie spustite znova.",
+    vat_assumed:
+      "Súbor nehovorí, či sú ceny s DPH. Vzali sme ich ako konečné. Pár ich skontrolujte.",
     vat_rate_unknown: "Produkty so sadzbou DPH, ktorú nepoznáme. Vyberte im sadzbu.",
     stock_unknown:
       "Produkty bez počtu kusov. Budú vypredané, kým počet nezadáte alebo nevypnete sledovanie skladu.",

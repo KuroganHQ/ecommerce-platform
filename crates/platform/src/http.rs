@@ -159,7 +159,6 @@ impl SafeClient {
                     allow_hosts: allow_hosts.clone(),
                 }))
                 .redirect(policy)
-                // An address can be a secret of its own (a private export link).
                 .referer(false)
                 .connect_timeout(Duration::from_secs(5))
                 .user_agent("commerce-platform-fetch/1")

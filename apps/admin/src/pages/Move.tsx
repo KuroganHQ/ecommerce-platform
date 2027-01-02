@@ -39,7 +39,6 @@ export default function MovePage() {
     void qc.invalidateQueries({ queryKey: tenantKey("moves") });
   };
   let heading: HTMLDivElement | undefined;
-  // A new step starts at its top, also for a screen reader.
   createEffect((before: string | undefined) => {
     const now = shown()?.status;
     if (before && now && before !== now) {

@@ -1,5 +1,3 @@
-//! Pages, menus, coupons, reviews and the old shop's own redirects.
-
 use std::collections::HashSet;
 
 use chrono::Utc;
@@ -209,7 +207,6 @@ impl Writer {
             }
             Target::Url(url) => Some(MenuLink::Url {
                 url: match self.old.old_url(url) {
-                    // The redirect of the moved page answers it.
                     OldUrl::Path(path) => path,
                     OldUrl::Query(at) => at,
                     OldUrl::Foreign => url.clone(),
@@ -316,7 +313,6 @@ impl Writer {
         Ok(Outcome::of(done))
     }
 
-    /// Waits for approval and never counts as verified: nobody here saw the order behind it.
     pub(super) async fn review(
         &self,
         tx: &mut TenantTx,
@@ -359,8 +355,6 @@ impl Writer {
         Ok(Outcome::of(Done::Created))
     }
 
-    /// What this old shop brought under the last word of an address. Some exports name no addresses
-    /// of products, and a platform makes them from the same name as we do.
     async fn brought_as(&self, tx: &mut TenantTx, path: &str) -> Result<Option<String>, Error> {
         let slug = path.rsplit('/').next().unwrap_or_default();
         Ok(sqlx::query_scalar!(
@@ -379,7 +373,6 @@ impl Writer {
         .await?)
     }
 
-    /// Readers hand redirects over with every target before its use, so one look ends a chain.
     pub(super) async fn redirect(
         &self,
         tx: &mut TenantTx,

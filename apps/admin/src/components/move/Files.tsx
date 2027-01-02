@@ -215,7 +215,6 @@ function FileCard(props: { entry: FileEntry; move: Move; onChange: (m: Move) => 
   );
 }
 
-/** Columns nobody recognized: the required ones first, the useful ones behind a fold. */
 function Columns(props: {
   entry: FileEntry;
   file: MoveFile;

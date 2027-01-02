@@ -62,8 +62,6 @@ pub struct Event {
     pub tenant_id: Option<Uuid>,
     pub event_type: String,
     pub payload: Value,
-    /// Who wrote it, when that decides who hears of it (`app.event_origin`): a move of a whole
-    /// shop is not news for webhooks, flows or mail.
     pub origin: Option<String>,
 }
 

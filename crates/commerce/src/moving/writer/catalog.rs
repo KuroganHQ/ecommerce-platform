@@ -1,5 +1,3 @@
-//! Categories and products with their prices and stock.
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use platform::Error;
@@ -32,7 +30,6 @@ use crate::pricing::{self, PriceItem, PriceUpsert};
 const MAX_PARAMETERS: usize = 100;
 const MAX_CATEGORIES: usize = 50;
 
-/// What the move last wrote to a variant, to tell it from what the merchant changed.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Wrote {
     #[serde(default)]
@@ -55,7 +52,6 @@ struct PlannedVariant {
 
 struct Planned {
     variants: Vec<PlannedVariant>,
-    /// VAT category in the market's country when it is not the standard one.
     vat: Option<String>,
     publish: bool,
     out: Outcome,
@@ -70,7 +66,6 @@ fn i18n(locale: &str, text: &str, max: usize) -> I18n {
     I18n::from([(locale.to_owned(), cut(text, max))])
 }
 
-/// A code `taken` does not hold yet.
 fn free_code(base: String, taken: &[&str]) -> String {
     std::iter::once(base.clone())
         .chain((2..1000).map(|n| format!("{base}-{n}")))
@@ -78,8 +73,6 @@ fn free_code(base: String, taken: &[&str]) -> String {
         .unwrap_or(base)
 }
 
-/// The options of a product and the value codes of each variant. Names and values that do not
-/// tell the variants apart become one option with a name for each.
 fn options(
     locale: &str,
     names: &[String],
@@ -146,7 +139,6 @@ fn options(
     (all, chosen, !clear)
 }
 
-/// The code of a value of `option`, which gets the value when it lacks it.
 fn value_code(option: &mut ProductOption, locale: &str, name: &str) -> String {
     let name = cut(name, 100);
     let known = option.values.iter().find(|v| {
@@ -167,8 +159,6 @@ fn value_code(option: &mut ProductOption, locale: &str, name: &str) -> String {
 }
 
 impl Writer {
-    /// Whether a product goes on sale when it arrives. The limit of active products of the plan
-    /// (SHOP-307) belongs here and only here: a product that does not fit arrives as a draft.
     async fn status_on_arrival(
         &self,
         _tx: &mut TenantTx,
@@ -410,8 +400,6 @@ impl Writer {
         Ok(())
     }
 
-    /// Clean texts of an entity; the first is in the shop's main language. Pictures in them are
-    /// returned per language.
     pub(super) fn texts<'t>(
         &self,
         texts: &'t [Text],
@@ -551,7 +539,6 @@ impl Writer {
         Ok(out)
     }
 
-    /// A category with this name directly under `parent`, and its slug.
     async fn child(
         &self,
         tx: &mut TenantTx,
@@ -573,7 +560,6 @@ impl Writer {
         Ok(row.map(|r| (r.id, r.slug)))
     }
 
-    /// The category products name by its path. Missing levels are created, a hidden one is not.
     async fn category_by_path(
         &self,
         tx: &mut TenantTx,
@@ -644,7 +630,6 @@ impl Writer {
         Ok(Some(parameters::create(tx, &self.actor, &new).await?.id))
     }
 
-    /// A code for something the old shop sells without one, in capitals from its name.
     async fn made_sku(
         &self,
         tx: &mut TenantTx,
@@ -685,7 +670,6 @@ impl Writer {
         if product.variants.is_empty() || product.variants.len() > MAX_VARIANTS {
             return Ok(Outcome::left_out(variants_note(product), title));
         }
-        // The same things under another id of the product, as another export of the shop has it.
         let mut ours = BTreeSet::new();
         for v in &product.variants {
             if let Some(id) = self.target(tx, "variant", &v.id).await? {
@@ -941,8 +925,6 @@ impl Writer {
         Ok(())
     }
 
-    /// A product that is here already: new variants join it; a price or a stock number changes
-    /// only when it still is the one the move wrote.
     async fn again(
         &self,
         tx: &mut TenantTx,
@@ -1067,7 +1049,6 @@ impl Writer {
         Ok(out)
     }
 
-    /// Joins variants the old shop has and we do not. `false` when its options are others.
     async fn add_variants(
         &self,
         tx: &mut TenantTx,
@@ -1167,7 +1148,6 @@ fn item(variant_id: Uuid, amount_minor: i64) -> PriceItem {
     }
 }
 
-/// Pieces on hand and how they are counted. What is not known is never sold as unlimited.
 fn stock(stock: Option<&Stock>, codes: &mut BTreeSet<&'static str>) -> (i32, LevelSettings) {
     let settings = |track| LevelSettings {
         track,
@@ -1179,7 +1159,6 @@ fn stock(stock: Option<&Stock>, codes: &mut BTreeSet<&'static str>) -> (i32, Lev
             if n.whole().is_none() {
                 codes.insert("stock_fraction");
             }
-            // Down: half a piece cannot be sold.
             let whole = n.whole().or_else(|| {
                 let text = n.to_string();
                 text.split('.').next()?.parse().ok()

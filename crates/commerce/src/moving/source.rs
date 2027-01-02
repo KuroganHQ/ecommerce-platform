@@ -1,5 +1,3 @@
-//! Which reader a run uses, and what a platform asks the merchant for.
-
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
@@ -40,26 +38,21 @@ impl Way {
     }
 }
 
-/// A file the merchant can give.
 #[derive(Debug, Clone, Copy)]
 pub struct FileKind {
     pub name: &'static str,
     pub part: Part,
-    /// May be XML beside CSV.
     pub xml: bool,
     pub columns: &'static [Column],
 }
 
-/// What a file of the old shop leaves unsaid.
 #[derive(Debug, Clone)]
 pub struct Defaults {
     pub locale: String,
     pub currency: String,
-    /// When the run began to read: the same for every turn.
     pub now: DateTime<Utc>,
 }
 
-/// The files a platform gives out.
 pub fn files(platform: Platform) -> &'static [FileKind] {
     match platform {
         Platform::Shoptet => shoptet::FILES,
@@ -67,7 +60,6 @@ pub fn files(platform: Platform) -> &'static [FileKind] {
     }
 }
 
-/// The names of the keys a connection needs. All of them are sealed and never shown again.
 pub fn keys(platform: Platform) -> &'static [&'static str] {
     match platform {
         Platform::Shoptet | Platform::Shopify | Platform::Woocommerce => &[],
@@ -80,7 +72,6 @@ pub fn ways(platform: Platform) -> Vec<Way> {
     connection.into_iter().chain(files).collect()
 }
 
-/// What a reader is made from.
 pub struct Opening {
     pub storage: Storage,
     pub fetch: SafeClient,
@@ -89,7 +80,6 @@ pub struct Opening {
     pub platform: Platform,
     pub way: Way,
     pub files: BTreeMap<String, MoveFile>,
-    /// The opened keys of a connection.
     pub access: BTreeMap<String, String>,
     pub shop: OldShop,
     pub defaults: Defaults,

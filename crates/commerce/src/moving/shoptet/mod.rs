@@ -1,7 +1,3 @@
-//! Shoptet: the files its admin gives out, uploaded or behind their permanent links. An ordinary
-//! merchant gets no API key. Column names come from Shoptet's help where it lists them; an order
-//! file is not documented, so what is not recognized there is matched by the merchant.
-
 mod people;
 mod products;
 mod words;
@@ -124,7 +120,6 @@ fn yes(v: Option<&str>) -> Option<bool> {
     }
 }
 
-/// An amount or quantity with a decimal comma or point.
 fn number(v: &str) -> Option<Decimal> {
     Decimal::parse_comma(v)
 }
@@ -152,7 +147,6 @@ impl Files {
         format!("{}:{}", name.unwrap_or(kind), row.line)
     }
 
-    /// A moment in the shop's local time. `None` when unreadable or in the future.
     fn moment(&self, v: Option<&str>) -> Option<DateTime<Utc>> {
         crate::portability::table::past_time(v?, self.defaults.now).ok()
     }
@@ -176,7 +170,6 @@ impl Files {
         let ids: std::collections::BTreeSet<&str> =
             rows.iter().filter_map(|r| table.get(r, "id")).collect();
         for r in &rows {
-            // A parent that is not in the file: the category moves to the top.
             let parent = parent(r).filter(|p| ids.contains(p.as_str()));
             children.entry(parent).or_default().push(r);
         }
@@ -201,7 +194,6 @@ impl Files {
             total: Some(rows.len() as u64),
             ..Batch::default()
         };
-        // Rows whose parents only lead to each other.
         if after.is_none() {
             let circles = children.into_values().flatten();
             batch.skipped = circles
@@ -250,7 +242,6 @@ impl Files {
         Ok(batch)
     }
 
-    /// The unsubscribed come before the list, so a refusal is known when a name on it is met.
     async fn marketing(&self, after: Option<&str>) -> Result<Batch, ReadError> {
         let (kind, after) = match after.and_then(|a| a.split_once('|')) {
             Some((kind, rest)) => (kind, Some(rest).filter(|r| !r.is_empty())),
@@ -302,7 +293,6 @@ impl Files {
         Ok(batch)
     }
 
-    /// The rules of a code live in a template that no export names: every code is listed.
     async fn coupons(&self, after: Option<&str>) -> Result<Batch, ReadError> {
         let Some(file) = self.file("coupons") else {
             return Ok(Batch::default());
@@ -341,8 +331,8 @@ impl Files {
             })
             .collect();
         let total = all.len() as u64;
-        let (sorted, circles) = redirects::in_order(all);
-        let (page, next) = page(&sorted, after);
+        let ordered = redirects::in_order(all);
+        let (page, next) = page(&ordered.targets_first, after);
         Ok(Batch {
             records: page
                 .iter()
@@ -353,7 +343,8 @@ impl Files {
                     data: Data::Redirect(r.clone()),
                 })
                 .collect(),
-            skipped: circles
+            skipped: ordered
+                .circles
                 .iter()
                 .filter(|_| after.is_none())
                 .map(|r| note("redirect_circle", r.from.as_str()))

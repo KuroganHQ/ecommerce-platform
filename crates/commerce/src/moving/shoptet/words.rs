@@ -1,5 +1,3 @@
-//! Words of a Czech or Slovak shop admin that stand for something.
-
 use crate::search::lang::fold;
 
 const COUNTRIES: &[(&str, &[&str])] = &[
@@ -57,7 +55,6 @@ const COUNTRIES: &[(&str, &[&str])] = &[
     ("US", &["spojene staty", "usa", "united states"]),
 ];
 
-/// The code of a country written as a name or a code.
 pub fn country(v: &str) -> Option<String> {
     let word = fold(v);
     let word = word.trim();
@@ -69,7 +66,6 @@ pub fn country(v: &str) -> Option<String> {
     })
 }
 
-/// Whether nothing is left to do in the old shop for an order with this status.
 pub fn finished(status: &str) -> bool {
     const DONE: &[&str] = &[
         "vyrizen", "vybaven", "storn", "zrus", "doruc", "dokonc", "ukonc", "uzavr", "vracen",

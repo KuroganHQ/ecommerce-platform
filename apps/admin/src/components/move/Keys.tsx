@@ -6,7 +6,6 @@ import { api, tenantHeader, unwrap } from "../../lib/api.ts";
 import type { Move, PlatformEntry } from "../../lib/moving.ts";
 import { moveError } from "./shared.ts";
 
-/** The keys of a connection. What is stored never comes back, only that it is there. */
 export function Keys(props: { move: Move; platform: PlatformEntry; onChange: (m: Move) => void }) {
   const [values, setValues] = createSignal<Record<string, string>>({});
   const stored = () => props.platform.keys.every((k) => props.move.access.includes(k.name));

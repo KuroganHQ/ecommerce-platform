@@ -1,6 +1,3 @@
-//! Admin API of moving a whole shop here (SHOP-309). Owner and admin only, every route: a run
-//! holds the customers, orders and keys of another shop.
-
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::PathRejection;

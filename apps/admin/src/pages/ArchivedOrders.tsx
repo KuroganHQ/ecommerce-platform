@@ -153,7 +153,6 @@ function Customer(props: { order: Schemas["ArchivedOrder"] }) {
   );
 }
 
-/** Shipping, payment, discount, refunds and addresses of an order that came with a move. */
 function Details(props: { order: Schemas["ArchivedOrder"] }) {
   const d = () => archivedDetails(props.order.details);
   const money = (minor: number | undefined) =>

@@ -1,6 +1,3 @@
-//! A move through the real worker: its jobs wait in queues of their own, and what it writes is
-//! news for nobody outside the shop.
-
 use std::time::Duration;
 
 use axum::Router;
@@ -23,7 +20,6 @@ use worker::runner::{self, RunnerConfig};
 
 const ACTOR: &str = "owner";
 
-/// Kinds and queues of the tenant's jobs.
 async fn jobs(owner: &PgPool) -> Vec<(String, String)> {
     sqlx::query_as("SELECT DISTINCT kind, queue FROM queue.jobs ORDER BY kind, queue")
         .fetch_all(owner)
@@ -188,7 +184,6 @@ async fn a_move_reaches_no_webhook_flow_or_ai_job(db: PgPool) {
         .unwrap();
     assert_eq!(sent, 0);
 
-    // The same shop, the same product, a person's edit: everybody hears of it.
     let mut tx = tenant_tx(&runtime, shop.tenant).await.unwrap();
     let product: uuid::Uuid =
         sqlx::query_scalar("SELECT product_id FROM variants WHERE sku = 'H-1'")

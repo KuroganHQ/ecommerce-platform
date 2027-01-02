@@ -1,6 +1,3 @@
-//! Puts neutral records into the shop. An entity the old shop's id already names is ours to keep:
-//! a repeated run adds what is new and touches only the price and stock the move itself wrote.
-
 mod catalog;
 mod content;
 mod people;
@@ -24,11 +21,9 @@ use crate::catalog::tax;
 use crate::invoicing::prague;
 use crate::redirects::{self, RedirectInput};
 
-/// What became of a record.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Done {
     Created,
-    /// Was here before the first move and keeps what it has.
     Adopted,
     Updated,
     #[default]
@@ -41,7 +36,6 @@ pub struct Outcome {
     pub done: Done,
     pub active: bool,
     pub pictures: u32,
-    /// Code and where.
     pub notes: Vec<(&'static str, String)>,
 }
 
@@ -84,7 +78,6 @@ struct PriceList {
     currency: String,
 }
 
-/// The shop a move writes into, as it was when the turn began.
 pub struct Writer {
     pub old: OldShop,
     move_id: Uuid,
@@ -93,24 +86,23 @@ pub struct Writer {
     actor: String,
     locale: String,
     lists: Vec<PriceList>,
-    /// VAT rates of the market's country, by category code.
     country: String,
     rates: BTreeMap<String, Decimal>,
     pays_vat: bool,
 }
 
-/// What an old id stands for here.
 struct Mapped {
-    /// `None`: left out on purpose.
     entity: Option<Uuid>,
     wrote: Value,
 }
 
-/// An old id as it is kept: a digest when it is somebody's address.
+fn digest(text: &str) -> String {
+    format!("sha256:{}", hex::encode(Sha256::digest(text)))
+}
+
 fn key(tenant: Uuid, id: &str) -> String {
     if id.contains('@') {
-        let digest = Sha256::digest(format!("{tenant}:{}", id.to_lowercase()));
-        format!("sha256:{}", hex::encode(digest))
+        digest(&format!("{tenant}:{}", id.to_lowercase()))
     } else {
         id.chars().take(2000).collect()
     }
@@ -139,7 +131,6 @@ pub fn part_of(data: &Data) -> Part {
     }
 }
 
-/// The name a person knows a record by. Of a person only a number.
 pub fn name(record: &Record) -> String {
     let title = |texts: &[super::record::Text]| {
         texts
@@ -214,7 +205,6 @@ impl Writer {
         }
     }
 
-    /// What writing these records will do, without writing. Marks them as met by this run.
     pub async fn look(
         &self,
         tx: &mut TenantTx,
@@ -314,7 +304,6 @@ impl Writer {
         Ok(())
     }
 
-    /// The entity of an old id when it still exists.
     async fn target(&self, tx: &mut TenantTx, kind: &str, id: &str) -> Result<Option<Uuid>, Error> {
         match self.mapped(tx, kind, id).await? {
             Some(Mapped {
@@ -324,7 +313,6 @@ impl Writer {
         }
     }
 
-    /// Old addresses of an entity lead to its new one; the first redirect of a path wins.
     async fn redirects(
         &self,
         tx: &mut TenantTx,
@@ -457,7 +445,6 @@ async fn exists(tx: &mut TenantTx, kind: &str, id: Uuid) -> Result<bool, Error> 
     .await?)
 }
 
-/// Entities of a part that an earlier run brought and this one did not meet any more.
 pub async fn gone(
     tx: &mut TenantTx,
     (move_id, source_id): (Uuid, Uuid),

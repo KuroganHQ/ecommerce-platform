@@ -97,7 +97,6 @@ pub async fn run_background_jobs(
     ai.owner = format!("{}/ai", cfg.owner);
     ai.queues = vec![commerce::ai::alt_text::QUEUE.into()];
     ai.concurrency = 2;
-    // A large move takes its turns beside the ordinary jobs, never in front of them.
     let mut moving = cfg.clone();
     moving.owner = format!("{}/moving", cfg.owner);
     moving.queues = vec![commerce::moving::QUEUE.into()];

@@ -1,6 +1,3 @@
-//! Pictures arrive on their own, a few at a time: a product does not wait for them. One in a
-//! description is replaced when its copy is ready, because only then it has an address.
-
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -20,16 +17,12 @@ use crate::moving::{ORIGIN, begin, internal};
 
 const AT_ONCE: usize = 6;
 const TURN: Duration = Duration::from_secs(20);
-/// Copies of one move that wait for their sizes: another shop's picture is never behind more.
 const IN_PREPARATION: i64 = 20;
-/// Pictures a product can have.
 const MAX_GALLERY: usize = 100;
 
-/// Whether pictures are left, and whether any of them can go on right now.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Left {
     Nothing,
-    /// Copies are being made.
     Soon,
     Now,
 }
@@ -43,7 +36,6 @@ struct Waiting {
     variant_id: Option<Uuid>,
 }
 
-/// One turn: the waiting pictures of some entities, then the texts whose copies are ready.
 pub async fn turn(
     db: &PgPool,
     storage: &Storage,
@@ -83,7 +75,6 @@ pub async fn turn(
         let mut got = copy(db, storage, fetch, me, &waiting).await?;
         let entity = (next.kind.as_str(), next.entity_id);
         match place(db, me, entity, &waiting, &got).await {
-            // The entity refuses them (edited meanwhile): they are named, the others go on.
             Err(e @ (Error::Validation { .. } | Error::Conflict { .. } | Error::NotFound)) => {
                 got.values_mut().for_each(|g| *g = Err(e.code().into()));
                 place(db, me, entity, &waiting, &got).await?;
@@ -270,7 +261,6 @@ async fn cover_of(
     Ok(())
 }
 
-/// The copy a description shows: wide enough for a text column, in a format every browser knows.
 fn address(variants: &[AssetVariant]) -> Option<String> {
     let wide = |v: &&AssetVariant| (v.width <= 1600, v.width.min(1600), v.format == "webp");
     let known = variants
@@ -279,7 +269,6 @@ fn address(variants: &[AssetVariant]) -> Option<String> {
     known.max_by_key(wide).map(|v| format!("/{}", v.key))
 }
 
-/// A picture in a text: its row, the address it has there, and its copy's when that is ready.
 type Swap = (Uuid, String, Option<String>);
 
 async fn finish_texts(db: &PgPool, tenant: Uuid, move_id: Uuid) -> Result<(), Error> {

@@ -1,5 +1,3 @@
-//! Moving a shop through the router: who may, whose it is, and what an answer never holds.
-
 use std::time::Duration;
 
 use axum::http::{Method, StatusCode};

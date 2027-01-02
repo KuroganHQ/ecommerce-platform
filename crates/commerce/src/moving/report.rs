@@ -1,6 +1,3 @@
-//! What a move found and what it did, per part. Holds counts, names of products and order
-//! numbers, never an address of a person.
-
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
@@ -125,7 +122,6 @@ impl PartReport {
     }
 }
 
-/// A short example without an e-mail address in it.
 fn shown(at: &str) -> String {
     at.split_whitespace()
         .map(|w| if w.contains('@') { "…" } else { w })

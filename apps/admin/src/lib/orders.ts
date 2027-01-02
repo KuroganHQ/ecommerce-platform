@@ -192,7 +192,6 @@ export interface ArchivedAddress {
   country?: string | null;
 }
 
-/** What only an order that came with a move has. */
 export const archivedDetails = (details: unknown): ArchivedDetails =>
   typeof details === "object" && details !== null ? (details as ArchivedDetails) : {};
 

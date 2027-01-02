@@ -1,6 +1,3 @@
-//! What a move keeps in the private bucket: the files it was given and the records it read. Both
-//! hold personal data and go when the run ends.
-
 use object_store::path::Path;
 use object_store::{ObjectStoreExt, PutPayload};
 use platform::Error;
@@ -14,7 +11,6 @@ use super::internal;
 use super::reader::Part;
 use super::record::Record;
 
-/// A file as the merchant uploads it; a copy under [`file_key`] is what the run reads.
 pub fn upload_key(tenant: Uuid, id: Uuid, kind: &str) -> Path {
     Path::from(format!("move-uploads/{tenant}/{id}/{kind}"))
 }
@@ -23,14 +19,21 @@ pub fn file_key(tenant: Uuid, id: Uuid, kind: &str) -> Path {
     Path::from(format!("moves/{tenant}/{id}/files/{kind}"))
 }
 
+pub async fn take_over(
+    storage: &Storage,
+    (tenant, id): (Uuid, Uuid),
+    kind: &str,
+) -> Result<(), Error> {
+    let (from, to) = (upload_key(tenant, id, kind), file_key(tenant, id, kind));
+    Ok(storage.private.copy(&from, &to).await?)
+}
+
 pub struct Chunk {
     pub number: i32,
     pub part: Part,
     key: String,
 }
 
-/// Writes the records of one turn. The object is there before its row, and a repeated turn
-/// writes the same object again.
 pub async fn put(
     storage: &Storage,
     (tenant, id): (Uuid, Uuid),
@@ -101,7 +104,6 @@ pub async fn records(storage: &Storage, chunk: &Chunk) -> Result<Vec<Record>, Er
         .collect()
 }
 
-/// Deletes the records of a run, and its files when it ends, in a retried job of this transaction.
 pub async fn forget(
     tx: &mut TenantTx,
     id: Uuid,

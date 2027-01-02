@@ -1,6 +1,3 @@
-//! A file of the old shop in the private bucket, read in windows: a CSV with one header row or an
-//! XML list of items. Only the window in hand is in memory, and a cursor names the next byte.
-
 use std::collections::BTreeMap;
 
 use encoding_rs::{Encoding, UTF_8, WINDOWS_1250};
@@ -17,9 +14,7 @@ use super::reader::ReadError;
 use super::record::Note;
 use crate::search::lang::fold;
 
-/// Largest file of a move.
 pub const MAX_BYTES: u64 = 100 * 1024 * 1024;
-/// How much of a file tells its format and columns.
 pub const HEAD: u64 = 256 * 1024;
 const WINDOW: u64 = 4 * 1024 * 1024;
 const MAX_WINDOW: u64 = 64 * 1024 * 1024;
@@ -33,7 +28,6 @@ pub enum Format {
     Xml,
 }
 
-/// Our field name to the file's column.
 pub type Columns = BTreeMap<String, String>;
 
 /// A file given to a move and what was recognized in it.
@@ -76,12 +70,10 @@ impl MoveFile {
     }
 }
 
-/// A column a file kind understands, with the names it is known by.
 #[derive(Debug, Clone, Copy)]
 pub struct Column {
     pub name: &'static str,
     pub required: bool,
-    /// Besides `name`; compared without case, accents, spaces and punctuation.
     pub also: &'static [&'static str],
 }
 
@@ -116,8 +108,6 @@ pub fn note(code: &str, at: impl Into<String>) -> Note {
     }
 }
 
-/// Recognizes a file by its first bytes. `chosen` columns win over recognized ones; an empty
-/// one leaves the field out.
 pub fn inspect(
     head: &[u8],
     file: &MoveFile,
@@ -161,7 +151,6 @@ pub fn inspect(
     found.format = Format::Csv;
     let utf8 = match std::str::from_utf8(body) {
         Ok(_) => true,
-        // The head may end inside a character.
         Err(e) => e.error_len().is_none(),
     };
     found.encoding = if utf8 { UTF_8 } else { WINDOWS_1250 }.name().into();
@@ -222,10 +211,8 @@ fn text(bytes: &[u8], encoding: &'static Encoding) -> String {
     encoding.decode_without_bom_handling(bytes).0.into_owned()
 }
 
-/// A data row: cells by header.
 #[derive(Debug, Clone, Default)]
 pub struct Row {
-    /// 1-based line of the file, where a text editor finds it.
     pub line: u64,
     start: u64,
     cells: Vec<String>,
@@ -236,7 +223,6 @@ pub struct Table<'a> {
 }
 
 impl Table<'_> {
-    /// The trimmed cell of one of our fields; `None` when empty or without a column.
     pub fn get<'r>(&self, row: &'r Row, field: &str) -> Option<&'r str> {
         self.cell(row, self.file.columns.get(field)?)
     }
@@ -249,7 +235,6 @@ impl Table<'_> {
             .filter(|c| !c.is_empty())
     }
 
-    /// Headers that start with `prefix` (`variant:`) and the rest of their names.
     pub fn family<'t>(&'t self, prefix: &'t str) -> impl Iterator<Item = (&'t str, &'t str)> {
         self.file.headers.iter().filter_map(move |h| {
             let head = h.get(..prefix.len())?;
@@ -259,7 +244,6 @@ impl Table<'_> {
     }
 }
 
-/// Where a file lies.
 pub struct Stored<'a> {
     pub storage: &'a Storage,
     pub key: Path,
@@ -291,7 +275,6 @@ impl Stored<'_> {
         Ok(bytes.map_err(platform::Error::from)?.to_vec())
     }
 
-    /// Up to `max` groups of neighbouring rows that `same` holds together, each complete.
     pub async fn groups(
         &self,
         cursor: Option<&str>,
@@ -306,7 +289,6 @@ impl Stored<'_> {
             let last = from + bytes.len() as u64 >= self.file.size;
             let mut rows = self.rows(&bytes, from, line)?;
             if !last {
-                // Cut by the window.
                 rows.pop();
             }
             let mut groups: Vec<Vec<Row>> = Vec::new();
@@ -323,7 +305,6 @@ impl Stored<'_> {
                     None => groups.push(vec![row]),
                 }
             }
-            // The last group may go on behind the window.
             if next.is_none() && !last {
                 if groups.len() > 1 {
                     let open = groups.pop();
@@ -342,7 +323,6 @@ impl Stored<'_> {
         }
     }
 
-    /// Every row of a file that has to be seen as a whole (a tree, a set of redirects).
     pub async fn all(&self) -> Result<Vec<Row>, ReadError> {
         if self.file.size > MAX_WINDOW {
             return Err(ReadError::Invalid(note("file_too_large", "")));
@@ -380,7 +360,6 @@ impl Stored<'_> {
         }
     }
 
-    /// Up to `max` elements called `name`, each parsed on its own.
     pub async fn elements(
         &self,
         cursor: Option<&str>,
@@ -434,7 +413,6 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
-/// An XML element with its words and children. DTD entities are never expanded.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Element {
     pub name: String,
@@ -452,7 +430,6 @@ impl Element {
         self.children.iter().filter(move |c| c.name == name)
     }
 
-    /// The trimmed words of a child, `None` when it is empty or missing.
     pub fn get(&self, name: &str) -> Option<&str> {
         self.child(name)
             .map(Element::words)
@@ -620,7 +597,6 @@ mod tests {
             for g in &part.items {
                 assert_eq!(g.len(), 3);
                 let code = table.get(&g[0], "code").unwrap().to_owned();
-                // Two lines per row: the header is line 1.
                 assert_eq!(g[0].line, 2 + code.parse::<u64>().unwrap() * 6);
                 seen.push(code);
             }

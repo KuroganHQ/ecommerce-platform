@@ -1,6 +1,3 @@
-//! Texts and addresses of the old shop: a link to the old shop becomes a path here (the redirect
-//! of the moved page answers it), a picture is named so that it can be copied.
-
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -10,20 +7,16 @@ use reqwest::Url;
 use crate::catalog::MAX_HTML;
 use crate::redirects::normalize_path;
 
-/// The old shop's address: host and path without `www.`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OldShop {
     base: Url,
     host: String,
 }
 
-/// An address an entity had in the old shop.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OldUrl {
     Path(String),
-    /// Only a query string tells it from another page (`/?p=12`), and a redirect has no query.
     Query(String),
-    /// Of another shop, or not an address.
     Foreign,
 }
 
@@ -34,7 +27,6 @@ fn bare(host: &str) -> String {
 }
 
 impl OldShop {
-    /// Takes what a person types: `www.example.cz`, `https://example.com/shop/`.
     pub fn parse(typed: &str) -> Option<Self> {
         let typed = typed.trim();
         let with_scheme = match typed.split_once("://") {
@@ -58,7 +50,6 @@ impl OldShop {
         })
     }
 
-    /// How the source is stored and shown.
     pub fn address(&self) -> String {
         let port = self.base.port().map_or(String::new(), |p| format!(":{p}"));
         let path = self.base.path().trim_end_matches('/');
@@ -85,7 +76,6 @@ impl OldShop {
         }
     }
 
-    /// Safe HTML for the shop and the pictures in it. Too long a text is cut.
     pub fn clean(&self, html: &str) -> Cleaned {
         let cut = html.chars().count() > MAX_HTML - 5_000;
         let html: Cow<'_, str> = if cut {
@@ -141,12 +131,10 @@ impl OldShop {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Cleaned {
     pub html: String,
-    /// Absolute addresses, each once, as they stand in `html`.
     pub pictures: Vec<String>,
     pub cut: bool,
 }
 
-/// The words of a text that may hold HTML, one line per block.
 pub fn words(html: &str) -> String {
     let broken = [
         "</p>", "<br>", "<br/>", "<br />", "</li>", "</div>", "</h2>", "</h3>",

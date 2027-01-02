@@ -1,10 +1,3 @@
-//! Moving a whole shop here from another platform (SHOP-306). A [`reader::Reader`] per platform
-//! turns files or API answers into neutral [`record::Record`]s; one [`writer`] puts them into the
-//! shop, so the check, identity and safety rules exist once.
-//!
-//! A [`run`] reads first and writes only when the merchant says so. Both go in short turns on
-//! their own queue: a turn commits what it did together with the job of the next one.
-
 pub mod decimal;
 pub mod html;
 pub mod reader;
@@ -23,14 +16,10 @@ use platform::db::{TenantTx, tenant_tx};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// The jobs of a move and the search and cache jobs its events cause.
 pub const QUEUE: &str = "moving";
-/// Encoding the pictures a move brought: an ordinary upload does not wait behind them.
 pub const MEDIA_QUEUE: &str = "moving_media";
-/// `app.event_origin` of a move. The outbox keeps its events from webhooks, flows, mail and AI.
 pub const ORIGIN: &str = "move";
 
-/// Events published in this transaction from now on belong to a move.
 pub(crate) async fn mark(tx: &mut TenantTx) -> Result<(), Error> {
     sqlx::query!("SELECT set_config('app.event_origin', $1, true)", ORIGIN)
         .fetch_one(&mut **tx)

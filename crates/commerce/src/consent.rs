@@ -398,14 +398,12 @@ pub async fn record_imported_grant(
     Ok(())
 }
 
-/// Records a refusal from elsewhere at the time it was given. Ends the newsletter of the person
-/// unless they decided again later. `false` when a later decision stands or it was known.
 pub async fn record_imported_refusal(
     tx: &mut TenantTx,
     subject: &Subject,
     purpose: ConsentPurpose,
     at: chrono::DateTime<chrono::Utc>,
-) -> Result<bool, Error> {
+) -> Result<(), Error> {
     let (kind, id) = subject.parts();
     let recorded = sqlx::query!(
         "INSERT INTO consent_records (tenant_id, subject_type, subject_id, purpose, granted,
@@ -429,7 +427,7 @@ pub async fn record_imported_refusal(
     if recorded && purpose == ConsentPurpose::EmailMarketing {
         crate::marketing::subscribers::on_withdrawal(tx, subject).await?;
     }
-    Ok(recorded)
+    Ok(())
 }
 
 async fn insert(

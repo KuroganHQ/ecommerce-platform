@@ -77,7 +77,6 @@ describe("the result", () => {
   it("accounts for every record, also those the reader could not hand over", () => {
     const [p] = resultOf({
       report: {
-        // 12 lines: 2 unreadable, 10 records of which 1 was foreseen to stay behind.
         parts: [part({ read: 10, created: 9, left_out: 3, notes: [note("no_price", 1)] })],
       },
       result: {

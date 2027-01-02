@@ -191,6 +191,8 @@ export const move = {
     variant_without_price: "Products where a variant has no price. That variant cannot be bought.",
     currency_without_market:
       "Prices in a currency no market of yours has. Add a market with it, then run the move again.",
+    vat_assumed:
+      "The file does not say whether prices hold VAT. We took them as final prices. Check a few.",
     vat_rate_unknown: "Products with a VAT rate we do not know. Choose their rate.",
     stock_unknown:
       "Products without a stock number. They show as sold out until you set it or stop counting.",

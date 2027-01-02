@@ -74,8 +74,6 @@ pub fn subscribers(event_type: &str) -> &'static [&'static str] {
     }
 }
 
-/// What an event of a move still does: the shop's own search, export feeds and cached pages. All
-/// of it waits in the move's queue, and one purge serves everything written within the window.
 fn moved_jobs(event: &queue::Event, now: DateTime<Utc>) -> Option<NewJob<'static>> {
     const WINDOW: i64 = 10;
     let tenant = event.tenant_id?;
@@ -110,7 +108,7 @@ pub async fn dispatch_batch(db: &PgPool) -> Result<usize, sqlx::Error> {
         {
             queue::enqueue(&mut *tx, &job).await?;
         }
-        if event.origin.is_some() {
+        if event.origin.as_deref() == Some(commerce::moving::ORIGIN) {
             let search = commerce::search::job_for_event(
                 event.tenant_id,
                 &event.event_type,

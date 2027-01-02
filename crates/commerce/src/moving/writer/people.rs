@@ -1,6 +1,3 @@
-//! Customers, newsletter decisions and finished orders. Nobody gets a message and no order here is
-//! processed.
-
 use std::collections::HashSet;
 
 use chrono::Utc;
@@ -8,9 +5,8 @@ use platform::Error;
 use platform::db::TenantTx;
 use serde::Serialize;
 use serde_json::{Value, json};
-use uuid::Uuid;
 
-use super::{Done, Mapped, Outcome, Writer, cut, cut_opt, exists, key};
+use super::{Done, Mapped, Outcome, Writer, cut, cut_opt, digest, exists};
 use crate::consent::{self, ConsentPurpose, Subject};
 use crate::customers::{self, AddressInput};
 use crate::money::Currency;
@@ -27,10 +23,8 @@ use crate::privacy::ERASED_EMAIL;
 
 const MAX_LINES: usize = 500;
 
-/// What the archive keeps beside its columns, as the old shop stated it.
 #[derive(Debug, Serialize)]
 struct Details<'a> {
-    /// The number the customer knows, when the archive had to keep the order under another.
     #[serde(skip_serializing_if = "Option::is_none")]
     number: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -72,7 +66,6 @@ fn line(l: &Line, exponent: u32) -> Option<Value> {
     let whole = l.quantity.whole().filter(|q| (1..=100_000).contains(q));
     let (name, quantity, unit) = match whole {
         Some(q) => (l.name.clone(), q, unit.or(total.map(|t| t / q))),
-        // The archive counts pieces: 1.5 m of cloth is one line of that length.
         None => (format!("{} ({}×)", l.name, l.quantity), 1, total.or(unit)),
     };
     Some(json!({
@@ -205,7 +198,6 @@ impl Writer {
         let Some(email) = email(&m.email) else {
             return Ok(Outcome::left_out("customer_without_email", ""));
         };
-        // One person has one decision, whatever id a list gives them.
         let known = self.mapped(tx, "marketing", &email).await?;
         if let Some(Mapped {
             entity: Some(id), ..
@@ -245,7 +237,6 @@ impl Writer {
                 };
                 (Outcome::of(done), was_refused)
             }
-            // A refusal we wrote already must not undo what the person decided here since.
             Decision::Refused { .. } if was_refused => {
                 (Outcome::left_out("consent_refused", ""), true)
             }
@@ -287,7 +278,6 @@ impl Writer {
                         .await?;
                 match here {
                     None => return Ok(Outcome::left_out("deleted_here", o.number.as_str())),
-                    // The person asked to be forgotten; the old shop does not bring them back.
                     Some(email) if email == ERASED_EMAIL => return Ok(Outcome::of(Done::Same)),
                     Some(_) => Some((id, wrote)),
                 }
@@ -374,7 +364,7 @@ impl Writer {
             "lines": lines,
             "details": serde_json::to_value(&details).map_err(internal)?,
         });
-        let digest = key_of(&row);
+        let digest = digest(&row.to_string());
         if let Some((_, wrote)) = &known
             && wrote["digest"] == digest
         {
@@ -435,7 +425,6 @@ impl Writer {
         Ok(out)
     }
 
-    /// The number when nobody has it, else one that says it came with a move.
     async fn free_number(&self, tx: &mut TenantTx, number: &str) -> Result<String, Error> {
         for n in 0..1000 {
             let wanted = match n {
@@ -453,11 +442,6 @@ impl Writer {
         }
         Err(internal("no free number for an archived order"))
     }
-}
-
-fn key_of(value: &Value) -> String {
-    // The `@` makes it a digest.
-    key(Uuid::nil(), &format!("{value}@"))
 }
 
 fn exponent(currency: &str) -> u32 {

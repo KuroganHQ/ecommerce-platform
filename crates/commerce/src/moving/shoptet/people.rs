@@ -1,5 +1,3 @@
-//! Customers and orders of Shoptet.
-
 use super::words::{country, finished};
 use super::{Files, MAX_BATCH, number, owned, said};
 use crate::moving::decimal::Decimal;
@@ -107,7 +105,6 @@ fn join(parts: [Option<&str>; 2]) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" "))
 }
 
-/// The address whose fields start with `kind`, `None` when the row has none of them.
 fn address(t: &Table<'_>, row: &Row, kind: &str) -> Option<Address> {
     let of = |field: &str| t.get(row, &format!("{kind}{field}"));
     let street = join([of("Street"), of("HouseNumber")]);
@@ -138,7 +135,6 @@ enum Item {
 
 fn kind(t: &Table<'_>, row: &Row) -> Item {
     let code = t.get(row, "itemCode").unwrap_or_default();
-    // Without a type column Shoptet's own codes of charges tell them from goods.
     let charge = |prefix: &str| {
         let rest = code.strip_prefix(prefix);
         rest.is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))

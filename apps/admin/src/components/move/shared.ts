@@ -22,14 +22,12 @@ export function useMoves(enabled: () => boolean = () => true) {
 const isError = (code: string): code is keyof typeof texts.error =>
   Object.hasOwn(texts.error, code);
 
-/** Why a part could not be read to its end. */
 export function partError(note: Schemas["Note"]): string {
   return isError(note.code)
     ? t(`move.error.${note.code}`, { at: note.at, file: note.at })
     : t("move.error.file_unreadable");
 }
 
-/** Why a run stopped. The server names a file by its kind. */
 export function runError(m: Move): string {
   const code = m.error ?? "unexpected";
   const kind = m.error_detail ?? "";
@@ -40,7 +38,6 @@ export function runError(m: Move): string {
   });
 }
 
-/** A refusal of the server in the words of this page, else the admin's own. */
 export function moveError(e: unknown, file = ""): string {
   return e instanceof ApiError && isError(e.code)
     ? t(`move.error.${e.code}`, { file, at: "" })

@@ -1,7 +1,3 @@
-//! One run of a move: `collecting -> reading -> ready -> writing -> done`. Reading changes nothing
-//! in the shop. Each turn commits its work, the next position and the job of the next turn
-//! together; a job of an older turn finds another number and does nothing.
-
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -35,10 +31,10 @@ use crate::portability::imports::lock_tenant;
 
 pub const JOB: &str = "moving.step";
 pub const PICTURES_JOB: &str = "moving.pictures";
-/// A run nobody finished loses its keys and files after this many days.
 pub const KEEP_DAYS: i32 = 30;
 const TURN: Duration = Duration::from_secs(8);
 const ATTEMPTS: i32 = 5;
+const PICTURE_ATTEMPTS: i32 = 20;
 const CONTENT_TYPE: &str = "application/octet-stream";
 const LINK_LIMITS: Limits = Limits {
     max_bytes: tabular::MAX_BYTES,
@@ -190,12 +186,10 @@ pub struct FileUpload {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Position {
-    /// Reading: where the part in hand goes on.
     #[serde(default)]
     part: Option<Part>,
     #[serde(default)]
     after: Option<String>,
-    /// Reading: the next chunk. Writing: the chunk in hand and the record in it.
     #[serde(default)]
     chunk: i32,
     #[serde(default)]
@@ -369,7 +363,6 @@ async fn record(
     Ok(())
 }
 
-/// Opens a run. One at a time; the same old shop keeps its ids from run to run.
 pub async fn create(tx: &mut TenantTx, actor: &str, input: &NewMove) -> Result<Move, Error> {
     if !source::ways(input.platform).contains(&input.way) {
         return Err(invalid("invalid_way", "this platform has no such way"));
@@ -414,7 +407,6 @@ pub async fn create(tx: &mut TenantTx, actor: &str, input: &NewMove) -> Result<M
     get(tx, id).await
 }
 
-/// A run whose files and keys may change.
 async fn open_to_change(tx: &mut TenantTx, id: Uuid) -> Result<Row, Error> {
     let r = locked(tx, id).await?;
     let writing = r.failed_step.as_deref() == Some("writing");
@@ -450,7 +442,6 @@ async fn save_files(
     Ok(())
 }
 
-/// Where to upload a file of the old shop.
 pub async fn upload(
     tx: &mut TenantTx,
     storage: &Storage,
@@ -507,7 +498,6 @@ fn refused(n: &Note) -> Error {
     )
 }
 
-/// Looks at the head of the stored file and says which columns are known.
 async fn look(
     storage: &Storage,
     (tenant, id): (Uuid, Uuid),
@@ -536,7 +526,6 @@ async fn look(
     ))
 }
 
-/// Takes an uploaded file over and recognizes its columns; again with columns matched by hand.
 pub async fn check(
     tx: &mut TenantTx,
     storage: &Storage,
@@ -559,7 +548,6 @@ pub async fn check(
     }
     let tenant = tx.tenant_id();
     if !file.checked {
-        // The run reads a copy only the server writes, so a later upload cannot change it.
         let uploaded = stage::upload_key(tenant, id, kind.name);
         let size = match storage.private.head(&uploaded).await {
             Ok(meta) => meta.size,
@@ -571,8 +559,7 @@ pub async fn check(
         if size > tabular::MAX_BYTES {
             return Err(invalid("file_too_large", "a file has at most 100 MB"));
         }
-        let key = stage::file_key(tenant, id, kind.name);
-        storage.private.copy(&uploaded, &key).await?;
+        stage::take_over(storage, (tenant, id), kind.name).await?;
     }
     let seen = look(storage, (tenant, id), kind, &file, &input.columns).await?;
     let seen = seen.map_err(|n| refused(&n))?;
@@ -606,7 +593,6 @@ fn opened(
     serde_json::from_slice(&plain).map_err(|_| internal("stored access is unreadable"))
 }
 
-/// Stores keys or links, sealed.
 pub async fn set_access(
     tx: &mut TenantTx,
     secrets: &SecretBox,
@@ -682,7 +668,6 @@ fn step_job(tenant: Uuid, id: Uuid, turn: i32, at: Option<DateTime<Utc>>) -> New
     job
 }
 
-/// Starts a step: the next turn is its first.
 async fn start(
     tx: &mut TenantTx,
     r: &Row,
@@ -706,7 +691,6 @@ async fn start(
     Ok(())
 }
 
-/// Reads the old shop from the beginning. Nothing in the shop changes.
 pub async fn read(tx: &mut TenantTx, actor: &str, id: Uuid, input: &Parts) -> Result<Move, Error> {
     lock_tenant(tx).await?;
     let r = open_to_change(tx, id).await?;
@@ -742,7 +726,6 @@ pub async fn read(tx: &mut TenantTx, actor: &str, id: Uuid, input: &Parts) -> Re
     get(tx, id).await
 }
 
-/// Writes what was read.
 pub async fn write(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Error> {
     lock_tenant(tx).await?;
     let r = locked(tx, id).await?;
@@ -761,12 +744,19 @@ pub async fn write(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Err
         ));
     }
     start(tx, &r, MoveStatus::Writing, &Position::default()).await?;
+    sqlx::query!(
+        "UPDATE move_pictures p SET move_id = $1 FROM shop_moves m
+         WHERE m.id = p.move_id AND m.source_id = $2 AND p.status <> 'done'",
+        id,
+        r.source_id
+    )
+    .execute(&mut **tx)
+    .await?;
     start_pictures(tx, id).await?;
     record(tx, actor, "shop_move.write", id, json!({})).await?;
     get(tx, id).await
 }
 
-/// Goes on with a step that failed, where it stopped.
 pub async fn resume(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Error> {
     lock_tenant(tx).await?;
     let r = locked(tx, id).await?;
@@ -788,7 +778,6 @@ pub async fn resume(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Er
     get(tx, id).await
 }
 
-/// Ends a run: keys, files and staged records go in the same transaction.
 async fn end(tx: &mut TenantTx, r: &Row, status: MoveStatus) -> Result<(), Error> {
     let kinds = source::files(r.platform()?).iter();
     stage::forget(tx, r.id, kinds.map(|k| k.name.to_owned())).await?;
@@ -805,7 +794,6 @@ async fn end(tx: &mut TenantTx, r: &Row, status: MoveStatus) -> Result<(), Error
     Ok(())
 }
 
-/// Ends an open run. What it already wrote stays; a new run goes on from there.
 pub async fn cancel(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Error> {
     let r = locked(tx, id).await?;
     if matches!(r.status(), MoveStatus::Done | MoveStatus::Cancelled) {
@@ -827,8 +815,7 @@ fn pictures_job(
     job.tenant_id = Some(tenant);
     job.queue = QUEUE;
     job.run_at = at;
-    // A chain that stops leaves pictures waiting; each link tries for about a day.
-    job.max_attempts = 20;
+    job.max_attempts = PICTURE_ATTEMPTS;
     job.idempotency_key = Some(format!("{PICTURES_JOB}:{chain}:{n}"));
     job
 }
@@ -839,7 +826,6 @@ async fn start_pictures(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
     Ok(())
 }
 
-/// Tries the pictures again that could not be copied.
 pub async fn retry_pictures(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Error> {
     let r = locked(tx, id).await?;
     let again = sqlx::query!(
@@ -864,10 +850,6 @@ pub async fn retry_pictures(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<
     get(tx, id).await
 }
 
-// ---------------------------------------------------------------------------------------
-// Worker
-
-/// What the worker's turns need.
 #[derive(Clone)]
 pub struct Worker {
     pub storage: Storage,
@@ -875,7 +857,6 @@ pub struct Worker {
     pub secrets: Option<SecretBox>,
 }
 
-/// Ends a step as failed with a code; `resume` goes on.
 pub async fn fail(
     db: &PgPool,
     tenant: Uuid,
@@ -899,7 +880,6 @@ pub async fn fail(
     Ok(())
 }
 
-/// Saves a turn and enqueues the next, unless the run moved on without us.
 async fn advance(
     tx: &mut TenantTx,
     (id, turn): (Uuid, i32),
@@ -931,7 +911,6 @@ async fn advance(
     Ok(saved)
 }
 
-/// One turn of a run. `Err` only for what a retry can mend.
 pub async fn step(
     db: &PgPool,
     worker: &Worker,
@@ -979,7 +958,6 @@ async fn defaults(tx: &mut TenantTx, r: &Row) -> Result<Defaults, Error> {
     })
 }
 
-/// Downloads the next file that waits behind a link. `true` when this was the whole turn.
 async fn fetch_link(
     db: &PgPool,
     worker: &Worker,
@@ -998,11 +976,9 @@ async fn fetch_link(
     let me = (r.id, r.turn);
     let kind = kind_of(r, &name)?;
     let Some(url) = access.get(&name) else {
-        // Announced and never uploaded.
         files.remove(&name);
         return save_link(db, tenant, r, &files).await.map(|()| true);
     };
-    // The link is a key of its own: errors name the file, never the address.
     let got = match worker.fetch.get(url, LINK_LIMITS).await {
         Ok(got) => got.bytes,
         Err(e) => {
@@ -1126,7 +1102,6 @@ async fn read_turn(
             queue::enqueue(&mut *tx, &step_job(tenant, id, turn, Some(at))).await?;
             return Ok(tx.commit().await?);
         }
-        // The part ends here and says why: it must not look like an empty shop.
         Err(ReadError::Scope(right)) => {
             report.part(part).error = Some(tabular::note("right_missing", right));
             Default::default()
@@ -1164,7 +1139,6 @@ async fn read_turn(
         }
         None => {
             seen.complete = seen.error.is_none();
-            // An order or a customer missing from a file says nothing: exports of them are partial.
             let whole = matches!(part, Part::Products | Part::Categories | Part::Pages);
             if seen.complete && whole {
                 let gone = writer::gone(&mut tx, (id, r.source_id), part).await?;
@@ -1175,7 +1149,6 @@ async fn read_turn(
     };
     position.part = next;
     if next.is_none() {
-        // The last read turn: the run waits for the merchant.
         sqlx::query!(
             "UPDATE shop_moves SET status = 'ready', report = $3, turn = turn + 1,
                     waiting_until = NULL, updated_at = now()
@@ -1203,32 +1176,21 @@ async fn stop(db: &PgPool, tenant: Uuid, me: (Uuid, i32), e: &ReadError) -> Resu
     fail(db, tenant, me, code, &detail).await
 }
 
-/// Locks the run for one record. `false` when it was cancelled, or another worker with the same
-/// job is ahead: the record is theirs.
 async fn holds(
     tx: &mut TenantTx,
     (id, turn): (Uuid, i32),
     position: &Value,
 ) -> Result<bool, Error> {
-    let mine = sqlx::query_scalar!(
-        "SELECT id FROM shop_moves
-         WHERE id = $1 AND turn = $2 AND status = 'writing' FOR UPDATE",
-        id,
-        turn
-    )
-    .fetch_optional(&mut **tx)
-    .await?;
-    if mine.is_none() {
-        return Ok(false);
-    }
-    // Read after the lock: the other worker's commit is visible only to a new statement.
     Ok(sqlx::query_scalar!(
-        r#"SELECT position = $2 AS "same!" FROM shop_moves WHERE id = $1"#,
+        r#"SELECT position = $3 AS "same!" FROM shop_moves
+           WHERE id = $1 AND turn = $2 AND status = 'writing' FOR UPDATE"#,
         id,
+        turn,
         position
     )
-    .fetch_one(&mut **tx)
-    .await?)
+    .fetch_optional(&mut **tx)
+    .await?
+    .unwrap_or(false))
 }
 
 async fn write_turn(
@@ -1242,7 +1204,6 @@ async fn write_turn(
     let (id, turn) = (r.id, r.turn);
     let mut position: Position = of(r.position.clone())?;
     let mut result: Report = of(r.result.clone())?;
-    // As the row has it: a finished chunk moves `position` on without saving.
     let mut here = r.position.clone();
     while started.elapsed() < TURN {
         let mut tx = tenant_tx(db, tenant).await?;
@@ -1279,7 +1240,6 @@ async fn write_turn(
             part.read += 1;
             let outcome = match written {
                 Ok(outcome) => outcome,
-                // Data we refuse: named in the result, and the move goes on without it.
                 Err(e @ (Error::Validation { .. } | Error::Conflict { .. } | Error::NotFound)) => {
                     tx.rollback().await?;
                     tx = begin(db, tenant).await?;
@@ -1318,7 +1278,6 @@ async fn write_turn(
     Ok(())
 }
 
-/// One turn of the pictures, and the job of the next.
 pub async fn pictures_step(
     db: &PgPool,
     worker: &Worker,
@@ -1348,7 +1307,6 @@ pub async fn pictures_step(
     Ok(())
 }
 
-/// Ends runs nobody touched for [`KEEP_DAYS`]: their keys and files go.
 pub async fn expire(db: &PgPool, tenant: Uuid) -> Result<u64, Error> {
     let mut tx = tenant_tx(db, tenant).await?;
     let old = sqlx::query_scalar!(
@@ -1365,8 +1323,6 @@ pub async fn expire(db: &PgPool, tenant: Uuid) -> Result<u64, Error> {
     Ok(old.len() as u64)
 }
 
-/// Before the data of a person is erased: `false` while a run reads or writes. Another open run
-/// ends, because its files may name them.
 pub async fn make_way_for_erasure(tx: &mut TenantTx, actor: &str) -> Result<bool, Error> {
     let open = sqlx::query!(
         "SELECT id, status FROM shop_moves WHERE status NOT IN ('done', 'cancelled') FOR UPDATE"

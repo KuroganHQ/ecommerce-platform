@@ -1,5 +1,3 @@
-//! Products of Shoptet: its CSV with chosen columns, or the complete XML export.
-
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, NaiveDate, Utc};
@@ -45,7 +43,6 @@ pub const COLUMNS: &[Column] = &[
     column("url", &["origUrl", "link"]),
 ];
 
-/// One sellable thing, as both files state it.
 #[derive(Default)]
 struct Item {
     code: String,
@@ -78,6 +75,11 @@ fn code(v: &str) -> String {
     v.strip_prefix('$').unwrap_or(v).trim().to_owned()
 }
 
+fn grams(kilograms: &str) -> Option<Decimal> {
+    let thousandths = number(kilograms)?.minor(3).filter(|g| *g > 0)?;
+    Decimal::parse(&thousandths.to_string())
+}
+
 fn visibility(v: Option<&str>) -> Visibility {
     match v.map(str::to_ascii_lowercase).as_deref() {
         None | Some("visible" | "1") => Visibility::Public,
@@ -102,14 +104,12 @@ fn push_new<T: PartialEq>(all: &mut Vec<T>, one: T) {
 }
 
 impl Files {
-    /// What the customer pays at the moment of reading, and the notes on the way there.
     fn price(&self, item: &Item, at: &str, notes: &mut Vec<Note>) -> Option<Price> {
         let base = number(item.price.as_deref()?)?;
         let today = prague::date(self.defaults.now);
         let from = item.action_from.as_deref().and_then(day);
         let until = item.action_until.as_deref().and_then(day);
         let action = item.action.as_deref().and_then(number);
-        // Both days belong to the sale.
         let running = action
             .filter(|a| !a.is_zero())
             .filter(|_| from.is_none_or(|d| d <= today) && until.is_none_or(|d| d >= today));
@@ -156,14 +156,7 @@ impl Files {
             let found = item.values.iter().find(|(name, _)| name == option);
             found.map(|(_, v)| v.clone()).unwrap_or_default()
         };
-        // Kilograms to grams.
-        let grams = item
-            .weight_kg
-            .as_deref()
-            .and_then(number)
-            .and_then(|kg| kg.minor(3))
-            .filter(|g| *g > 0)
-            .and_then(|g| Decimal::parse(&g.to_string()));
+        let grams = item.weight_kg.as_deref().and_then(grams);
         let stock = item.stock.as_ref().map(|quantity| Stock {
             tracking: quantity
                 .as_deref()
@@ -211,7 +204,6 @@ impl Files {
             product.variants.push(variant);
         }
         if items.len() == 1 {
-            // One thing needs no picture of its own.
             product.variants.iter_mut().for_each(|v| v.picture = None);
         }
         record
@@ -247,7 +239,6 @@ impl Files {
     }
 
     fn product_of_rows(&self, t: &Table<'_>, rows: &[Row]) -> Option<Record> {
-        // Shoptet leaves what belongs to the whole product empty on the rows after the first.
         let shared = |f: &str| rows.iter().find_map(|r| t.get(r, f));
         let title = shared("name")?;
         let id = shared("guid").or_else(|| shared("pairCode"));
@@ -308,11 +299,16 @@ impl Files {
         if currency.is_none() {
             notes.push(note("currency_assumed", title));
         }
+        let including_vat = yes(shared("includingVat"));
+        if including_vat.is_none() && shared("price").is_some() {
+            notes.push(note("vat_assumed", title));
+        }
         let items = rows
             .iter()
             .filter_map(|r| {
-                // Without the column Shoptet's own default holds: prices with VAT.
-                let has_vat = yes(t.get(r, "includingVat")).unwrap_or(true);
+                let has_vat = yes(t.get(r, "includingVat"))
+                    .or(including_vat)
+                    .unwrap_or(true);
                 let hidden = t.get(r, "variantVisibility").map(str::to_ascii_lowercase);
                 Some(Item {
                     code: code(t.get(r, "code")?),
@@ -408,7 +404,6 @@ impl Files {
             .filter_map(|v| {
                 let of = |name: &str| owned(v.get(name).or_else(|| e.get(name)));
                 let (gross, net) = (of("PRICE_VAT"), of("PRICE"));
-                let (gross_action, net_action) = (of("ACTION_PRICE_VAT"), of("ACTION_PRICE"));
                 let stock = v.child("STOCK").or_else(|| e.child("STOCK"));
                 let parameters = v.child("PARAMETERS").filter(|_| several);
                 let visible = v.get("VISIBLE").or(v.get("VISIBILITY"));
@@ -432,8 +427,8 @@ impl Files {
                     currency: of("CURRENCY"),
                     // The grammar does not say whether the sale price holds VAT; next to
                     // `PRICE_VAT` it is what the customer pays.
-                    action_has_vat: gross_action.is_some() || of("PRICE_VAT").is_some(),
-                    action: gross_action.or(net_action),
+                    action_has_vat: of("PRICE_VAT").is_some(),
+                    action: of("ACTION_PRICE"),
                     action_from: of("ACTION_PRICE_FROM"),
                     action_until: of("ACTION_PRICE_UNTIL"),
                     stock: stock.map(|s| {

@@ -1,6 +1,3 @@
-//! Moving a whole shop: what a merchant gives, what the report says before anything is written,
-//! what stands in the shop afterwards, and what a second run leaves alone.
-
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -46,7 +43,6 @@ fn jpeg(shade: u8) -> Vec<u8> {
     buf.into_inner()
 }
 
-/// The old shop's web server: pictures, and files behind permanent links.
 #[derive(Clone, Default)]
 struct Web {
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
@@ -147,7 +143,6 @@ impl World {
             .unwrap()
     }
 
-    /// Runs the turns as the worker would until the run waits for somebody.
     async fn settle(&self, id: Uuid) -> Move {
         for _ in 0..200 {
             let m = self.get(id).await;
@@ -197,7 +192,6 @@ impl World {
         }
     }
 
-    /// A run that has read `records`, as if a reader had handed them over.
     async fn staged(&self, address: &str, records: &[Record]) -> Uuid {
         let m = self.open(address).await;
         self.stage(m.id, records).await;
@@ -271,7 +265,6 @@ impl World {
         products::get(&mut self.tx().await, id).await.unwrap()
     }
 
-    /// Prices by list currency, and pieces on hand.
     async fn offer(&self, sku: &str) -> (BTreeMap<String, i64>, i32) {
         let (_, variant) = self.sku(sku).await.unwrap();
         let mut tx = self.tx().await;
@@ -302,7 +295,6 @@ impl World {
             .unwrap()
     }
 
-    /// The fixture's CSV with its sale around today and its pictures on our web server.
     fn products_csv(&self) -> String {
         let day = |n| {
             (Utc::now() + Duration::days(n))
@@ -468,7 +460,6 @@ async fn shoptet_files_become_a_shop(owner: PgPool) {
     assert_eq!(mug.options[0].name_i18n["cs"], "Barva");
     assert_eq!(mug.category_ids.len(), 2, "Hrnky and Dárky");
     assert_eq!(mug.parameters[0].value["cs"], "Kamenina");
-    // What a customer pays today, without claiming the old price.
     assert_eq!(
         w.offer("0006-B").await,
         ([("CZK".into(), 26_000)].into(), 6)
@@ -533,7 +524,6 @@ async fn shoptet_files_become_a_shop(owner: PgPool) {
     drop(tx);
     assert_eq!(w.count("coupons").await, 0);
     assert_eq!(w.leads("/hrnky").await.as_deref(), Some("/c/hrnky"));
-    // The file of products names no addresses, the redirect leads to one made from the name.
     assert_eq!(
         w.leads("/stary-hrnek").await.as_deref(),
         Some("/p/glazovany-hrnek")
@@ -541,7 +531,6 @@ async fn shoptet_files_become_a_shop(owner: PgPool) {
     assert_eq!(part(&done.result, Part::Marketing).created, 0);
     assert_eq!(part(&done.result, Part::Marketing).left_out, 2);
 
-    // Keys, files and staged records end with the run.
     let (access, chunks): (Option<Vec<u8>>, i64) = sqlx::query_as(
         "SELECT access, (SELECT count(*) FROM move_chunks) FROM shop_moves WHERE id = $1",
     )
@@ -558,7 +547,6 @@ async fn shoptet_files_become_a_shop(owner: PgPool) {
     .unwrap();
     assert!(deleted.contains("files/customers") && deleted.contains("/records/"));
 
-    // Pictures come after the product; one of them is missing in the old shop.
     let chain = (Uuid::now_v7(), 0);
     run::pictures_step(&w.db, &w.worker, w.shop.tenant, m.id, chain)
         .await
@@ -610,7 +598,6 @@ async fn a_second_run_brings_what_is_new_and_keeps_our_work(owner: PgPool) {
     let id = w.staged("stary.example", &first).await;
     assert_eq!(part(&w.write(id).await.result, Part::Products).created, 4);
 
-    // The merchant works here: a title, a price, a sold piece, a deleted product.
     let mut tx = w.tx().await;
     let (a, a_variant) = w.sku("A").await.unwrap();
     let before = products::get(&mut tx, a).await.unwrap();
@@ -661,7 +648,6 @@ async fn a_second_run_brings_what_is_new_and_keeps_our_work(owner: PgPool) {
     assert_eq!(w.sku("D").await, None, "deleted here stays deleted");
     assert!(w.sku("E").await.is_some());
 
-    // The same again changes nothing.
     let products_now = w.count("products").await;
     let id = w.staged("stary.example", &second).await;
     let done = w.write(id).await;
@@ -682,7 +668,6 @@ async fn two_old_shops_with_the_same_ids_do_not_mix(owner: PgPool) {
     assert_eq!(part(&done.result, Part::Products).created, 1);
     assert_ne!(w.sku("S-1").await.unwrap().0, w.sku("L-1").await.unwrap().0);
 
-    // What another shop already sells under the same code is joined, not doubled.
     let three = [product(
         "7",
         "Lampa stolní",
@@ -713,7 +698,6 @@ async fn a_repeated_or_stopped_turn_writes_nothing_twice(owner: PgPool) {
     tx.commit().await.unwrap();
     let turn = w.turn(id).await;
     let products = w.count("products").await;
-    // Two workers hold the same job, as after a lost lease.
     let step = || run::step(&w.db, &w.worker, w.shop.tenant, id, turn);
     let (a, b) = tokio::join!(step(), step());
     a.unwrap();
@@ -725,7 +709,6 @@ async fn a_repeated_or_stopped_turn_writes_nothing_twice(owner: PgPool) {
     step().await.unwrap();
     assert_eq!(w.count("products").await, products + 8);
 
-    // The bucket fails in the middle: the run stops with a reason and goes on where it was.
     let more: Vec<Record> = (8..12)
         .map(|n| {
             product(
@@ -1004,7 +987,6 @@ async fn content_of_any_platform_finds_its_place(owner: PgPool) {
     assert_eq!((main.len(), main[0].children.len()), (1, 1));
     drop(tx);
 
-    // A picture in a text points at the copy once it is ready.
     w.pictures(id).await;
     let html: String =
         sqlx::query_scalar("SELECT blocks::text FROM page_translations WHERE slug = 'o-nas'")
@@ -1017,7 +999,6 @@ async fn content_of_any_platform_finds_its_place(owner: PgPool) {
     );
     assert!(!html.contains(&w.base));
 
-    // An own menu is not replaced.
     let id = w
         .staged(
             "jiny.example",
@@ -1119,7 +1100,6 @@ async fn an_order_keeps_its_number_and_never_replaces_another(owner: PgPool) {
         ("M-2026001042", Some("2026001042"))
     );
 
-    // The next run refreshes what it brought, by the old id.
     let m = w.open("example.com").await;
     let file = String::from_utf8(fixture("orders-rebuilt.csv"))
         .unwrap()
@@ -1133,7 +1113,6 @@ async fn an_order_keeps_its_number_and_never_replaces_another(owner: PgPool) {
     let now = rows().await;
     assert_eq!((now.len(), now[1].3), (2, 34_000));
 
-    // Access shows the details; erasure clears them, and a later run does not bring them back.
     let mut tx = w.tx().await;
     let data = privacy::access(&mut tx, ACTOR, "mira@example.com")
         .await
@@ -1174,7 +1153,6 @@ async fn files_are_recognized_or_refused_before_reading(owner: PgPool) {
         "file_must_be_csv"
     );
 
-    // CP1250, as older Shoptet exports are.
     let read = w
         .upload(m.id, "products", fixture("products-custom-cp1250.csv"))
         .await
@@ -1182,7 +1160,6 @@ async fn files_are_recognized_or_refused_before_reading(owner: PgPool) {
     assert_eq!(read.files["products"].encoding, "windows-1250");
     assert_eq!(read.files["products"].missing.len(), 0);
 
-    // Unknown headers wait for the merchant, and nothing starts without them.
     let orders = "Cislo;Kdy;Zaplaceno;E-mail\n1;2026-12-01 10:00;100,00;a@example.com\n";
     let read = w
         .upload(m.id, "orders", orders.as_bytes().to_vec())
@@ -1312,7 +1289,6 @@ async fn an_unfinished_move_ends_with_its_files(owner: PgPool) {
     assert_eq!(run::expire(&w.db, w.shop.tenant).await.unwrap(), 1);
     assert_eq!(w.get(m.id).await.status, MoveStatus::Cancelled);
 
-    // Erasure waits for a running move and ends one that only holds files.
     let m = w.open("example.com").await;
     w.upload(m.id, "customers", fixture("customers.csv"))
         .await
@@ -1364,9 +1340,14 @@ async fn a_large_move_leaves_room_for_the_pictures_of_others(owner: PgPool) {
     let after = turn().await;
     assert_eq!((after.processing, after.waiting), (20, 20));
     assert_eq!(turn().await.processing, 20, "none is added while they wait");
+    w.web.files.lock().unwrap().remove("/39.jpg");
+    let next = w.staged("stary.example", &shelf).await;
+    w.write(next).await;
     for _ in 0..3 {
-        w.pictures(id).await;
+        w.pictures(next).await;
     }
-    let after = w.get(id).await.pictures;
-    assert_eq!((after.done, after.processing, after.waiting), (40, 0, 0));
+    let after = w.get(next).await.pictures;
+    assert_eq!((after.processing, after.waiting, after.failed), (0, 0, 1));
+    let shown: i64 = w.count("product_media").await;
+    assert_eq!(shown, 39, "the next run takes over what the last one left");
 }

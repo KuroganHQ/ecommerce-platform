@@ -898,7 +898,6 @@ async fn data_import(
     }
 }
 
-/// One turn of a move of a whole shop (SHOP-309).
 async fn move_step(ctx: Ctx, job: Job, worker: moving::Worker) -> Result<(), JobError> {
     let (tenant, id) = tenant_and(&job, "move_id")?;
     let turn = job.payload["turn"]

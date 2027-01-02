@@ -35,7 +35,6 @@ pub struct SweepReport {
     pub carts_deleted: u64,
     pub handoffs_deleted: u64,
     pub indexes_dropped: u64,
-    /// Moves of a shop nobody finished: their keys and files are gone.
     pub moves_ended: u64,
 }
 

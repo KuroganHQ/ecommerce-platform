@@ -6,7 +6,6 @@ import { isBusy, isOpen, movePath } from "../../lib/moving.ts";
 import { useMoves } from "../move/shared.ts";
 import { TurnBlock } from "./TurnBlock.tsx";
 
-/** A move that is not finished, above everything else on Home. */
 export function OpenMove() {
   const moves = useMoves();
   const open = () => (moves.isError ? undefined : moves.data?.items.find(isOpen));

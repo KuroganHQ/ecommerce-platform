@@ -25,8 +25,6 @@ const ICONS: Record<PartReport["part"], IconName> = {
   redirects: "link",
 };
 
-/** Answers in order: what will I have, what do I have to do, what is missing, what changed. */
-/** `done`: it happened, so the notes lead to where the merchant mends them. */
 export function Report(props: { parts: PartReport[]; title: string; done?: boolean }) {
   const have = () =>
     props.parts.filter((p) => gain(p).total > 0 || p.error || p.read > 0 || p.left_out > 0);

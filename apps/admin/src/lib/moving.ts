@@ -1,8 +1,3 @@
-/**
- * Moving a whole shop here (`/move`). A platform is one entry of `PLATFORMS`: its ways, and for
- * each file or key the texts that lead through the old admin. A new platform adds an entry and
- * its texts, not a page.
- */
 import type { TextKey } from "../i18n/index.ts";
 import type { Schemas } from "./api.ts";
 
@@ -12,22 +7,17 @@ export type PartReport = Schemas["PartReport"];
 export type Platform = Schemas["Platform"];
 type Part = Schemas["Part"];
 
-/** Where other pages send a merchant who has a shop elsewhere: `movePath("shoptet")`. */
 export const movePath = (platform?: Platform): string =>
   platform ? `/move?from=${platform}` : "/move";
 
 export interface FileEntry {
-  /** As the API calls it. */
   kind: string;
   title: TextKey;
   text: TextKey;
   steps: TextKey[];
   accept: string;
-  /** The old admin gives out a permanent link to it. */
   link: boolean;
-  /** Worth asking for when the file has no such column, though the move works without it. */
   ask: string[];
-  /** The move starts to make sense with this one. */
   first?: boolean;
 }
 
@@ -43,7 +33,6 @@ export interface PlatformEntry {
   ways: Schemas["Way"][];
   files: FileEntry[];
   keys: KeyEntry[];
-  /** Steps that lead to the keys. */
   keySteps: TextKey[];
 }
 
@@ -100,14 +89,12 @@ export const PLATFORMS: readonly PlatformEntry[] = [
 export const platformOf = (id: string | undefined): PlatformEntry | undefined =>
   PLATFORMS.find((p) => p.id === id);
 
-/** The words of a field; `code` means something else in every file. */
 export function fieldKey(kind: string, field: string): TextKey {
   if (field === "code" && kind === "products") return "move.field.product_code";
   if (field === "code" && kind === "coupons") return "move.field.coupon_code";
   return `move.field.${field}` as TextKey;
 }
 
-/** `hand`: the merchant has to do something; `stays`: does not come over; `know`: changed on the way. */
 export type NoteGroup = "hand" | "stays" | "know";
 
 export const NOTES = {
@@ -116,6 +103,7 @@ export const NOTES = {
   price_unreadable: "hand",
   variant_without_price: "hand",
   currency_without_market: "hand",
+  vat_assumed: "hand",
   vat_rate_unknown: "hand",
   stock_unknown: "hand",
   stock_shared: "hand",
@@ -180,7 +168,6 @@ export const NOTES = {
 type NoteCode = keyof typeof NOTES;
 const isNote = (code: string): code is NoteCode => Object.hasOwn(NOTES, code);
 
-/** Where the merchant mends it. */
 const MEND: Partial<Record<NoteCode, string>> = {
   no_price: "/products?status=draft",
   currency_without_market: "/markets",
@@ -201,7 +188,6 @@ export interface NoteRow {
   href?: string;
 }
 
-/** The notes of a group over all parts, the most frequent first. */
 export function noteRows(parts: readonly PartReport[], group: NoteGroup): NoteRow[] {
   return parts
     .flatMap((p) =>
@@ -224,7 +210,6 @@ export function noteRows(parts: readonly PartReport[], group: NoteGroup): NoteRo
 
 export type CountKey = "created" | "adopted" | "known" | "updated";
 
-/** What a part brings: the sum, and how it is made up when that says more than the sum. */
 export function gain(p: PartReport): { total: number; counts: { key: CountKey; n: number }[] } {
   const all: { key: CountKey; n: number }[] = (
     ["created", "adopted", "updated", "known"] as const
@@ -241,12 +226,10 @@ export const isBusy = (m: Pick<Move, "status">): boolean => BUSY.includes(m.stat
 export const picturesLeft = (m: Pick<Move, "pictures">): number =>
   m.pictures.waiting + m.pictures.processing;
 
-/** The open move, or else the last finished one. */
 export function shownMove(items: readonly Move[]): Move | undefined {
   return items.find(isOpen) ?? items.find((m) => m.status === "done");
 }
 
-/** 1 to 4: which step of the page a move is on. */
 export function stepOf(m: Move | undefined, editing = false): 1 | 2 | 3 | 4 {
   if (!m) return 1;
   if (m.status === "collecting" || editing) return 2;
@@ -254,18 +237,15 @@ export function stepOf(m: Move | undefined, editing = false): 1 | 2 | 3 | 4 {
   return m.status === "failed" && m.failed_step !== "writing" ? 2 : 4;
 }
 
-/** Records written so far and in all. */
 export function written(m: Move): { done: number; total: number } {
   const sum = (parts: readonly PartReport[]) => parts.reduce((n, p) => n + p.read, 0);
   return { done: sum(m.result.parts), total: sum(m.report.parts) };
 }
 
-/** What writing did, with what reading had already said about each part. */
 export function resultOf(m: Pick<Move, "report" | "result">): PartReport[] {
   return m.report.parts.map((read) => {
     const did = m.result.parts.find((p) => p.part === read.part);
     if (!did) return read;
-    // Lines the reader could not hand over at all never reached the writer.
     const foreseen = read.read - read.created - read.adopted - read.updated - read.known;
     const added = did.notes.filter((n) => !read.notes.some((x) => x.code === n.code));
     return {
