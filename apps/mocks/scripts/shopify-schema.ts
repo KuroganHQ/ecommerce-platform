@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   buildClientSchema,
   getIntrospectionQuery,
@@ -116,4 +118,6 @@ for (const name of [...used.keys()].sort()) {
   }
 }
 out.push("schema {\n  query: QueryRoot\n}");
-writeFileSync(new URL("fixtures/shopify/schema.graphql", root), `${out.join("\n\n")}\n`);
+const file = fileURLToPath(new URL("fixtures/shopify/schema.graphql", root));
+writeFileSync(file, `${out.join("\n\n")}\n`);
+execFileSync("pnpm", ["exec", "biome", "format", "--write", file], { stdio: "inherit" });

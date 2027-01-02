@@ -556,7 +556,15 @@ scalar DateTime
 
 scalar Decimal
 
-union Discount = DiscountAutomaticApp | DiscountAutomaticBasic | DiscountAutomaticBxgy | DiscountAutomaticFreeShipping | DiscountCodeApp | DiscountCodeBasic | DiscountCodeBxgy | DiscountCodeFreeShipping
+union Discount =
+  | DiscountAutomaticApp
+  | DiscountAutomaticBasic
+  | DiscountAutomaticBxgy
+  | DiscountAutomaticFreeShipping
+  | DiscountCodeApp
+  | DiscountCodeBasic
+  | DiscountCodeBxgy
+  | DiscountCodeFreeShipping
 
 type DiscountAllocation {
   allocatedAmountSet: MoneyBag!
@@ -635,7 +643,12 @@ type DiscountCombinesWith {
   shippingDiscounts: Boolean!
 }
 
-union DiscountContext = DiscountBuyerSelectionAll | DiscountContextUnknown | DiscountCustomerSegments | DiscountCustomers | DiscountMarkets
+union DiscountContext =
+  | DiscountBuyerSelectionAll
+  | DiscountContextUnknown
+  | DiscountCustomerSegments
+  | DiscountCustomers
+  | DiscountMarkets
 
 type DiscountContextUnknown {
   _: Boolean
@@ -976,7 +989,12 @@ enum PageSortKeys {
 }
 
 type Product implements Node {
-  collections(first: Int, after: String, sortKey: CollectionSortKeys, query: String): CollectionConnection!
+  collections(
+    first: Int
+    after: String
+    sortKey: CollectionSortKeys
+    query: String
+  ): CollectionConnection!
   descriptionHtml: HTML!
   handle: String!
   hasOnlyDefaultVariant: Boolean!
@@ -1046,7 +1064,12 @@ enum ProductVariantInventoryPolicy {
 
 type QueryRoot {
   articles(first: Int, sortKey: ArticleSortKeys, query: String): ArticleConnection!
-  collections(first: Int, after: String, sortKey: CollectionSortKeys, query: String): CollectionConnection!
+  collections(
+    first: Int
+    after: String
+    sortKey: CollectionSortKeys
+    query: String
+  ): CollectionConnection!
   collectionsCount(limit: Int): Count
   currentAppInstallation: AppInstallation!
   customers(first: Int, sortKey: CustomerSortKeys, query: String): CustomerConnection!
