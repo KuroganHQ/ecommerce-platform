@@ -51,43 +51,44 @@ export default function MovePage() {
   return (
     <>
       <PageHeader title={t("move.title")} description={t("move.lead")} />
-      <QueryState query={query}>
-        {() => (
-          <div class="flex max-w-4xl flex-col gap-5">
-            <div ref={heading} tabindex="-1" class="outline-none">
-              <StepLine
-                at={stepOf(shown(), editing())}
-                done={shown()?.status === "done"}
-                byKey={shown()?.way === "connection"}
-              />
-            </div>
-            <Show
-              when={shown()}
-              keyed={false}
-              fallback={
-                <Start
-                  from={typeof params.from === "string" ? params.from : undefined}
-                  onStarted={(m) => {
-                    setFresh(false);
-                    setEditing(false);
-                    put(m);
-                  }}
-                />
-              }
-            >
-              {(m) => (
-                <Open
-                  move={m()}
-                  editing={editing()}
-                  setEditing={setEditing}
-                  onChange={put}
-                  onAnother={() => setFresh(true)}
-                />
-              )}
-            </Show>
+      <Show
+        when={query.data !== undefined}
+        fallback={<QueryState query={query}>{() => null}</QueryState>}
+      >
+        <div class="flex max-w-4xl flex-col gap-5">
+          <div ref={heading} tabindex="-1" class="outline-none">
+            <StepLine
+              at={stepOf(shown(), editing())}
+              done={shown()?.status === "done"}
+              byKey={shown()?.way === "connection"}
+            />
           </div>
-        )}
-      </QueryState>
+          <Show
+            when={shown()}
+            keyed={false}
+            fallback={
+              <Start
+                from={typeof params.from === "string" ? params.from : undefined}
+                onStarted={(m) => {
+                  setFresh(false);
+                  setEditing(false);
+                  put(m);
+                }}
+              />
+            }
+          >
+            {(m) => (
+              <Open
+                move={m()}
+                editing={editing()}
+                setEditing={setEditing}
+                onChange={put}
+                onAnother={() => setFresh(true)}
+              />
+            )}
+          </Show>
+        </div>
+      </Show>
     </>
   );
 }
