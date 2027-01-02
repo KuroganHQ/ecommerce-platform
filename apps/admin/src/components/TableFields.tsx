@@ -1,4 +1,4 @@
-import { Button, TextField } from "@platform/ui";
+import { Button, ScrollX, TextField } from "@platform/ui";
 import { Index, Show } from "solid-js";
 import { t } from "../i18n/index.ts";
 import { changeTable, MAX_COLUMNS, MAX_ROWS, type Table } from "../lib/content-form.ts";
@@ -26,7 +26,7 @@ export function TableFields(props: { table: Table; onChange: (table: Table) => v
         value={props.table.caption}
         onChange={(caption) => props.onChange({ ...props.table, caption })}
       />
-      <div class="overflow-x-auto">
+      <ScrollX>
         <table class="border-separate border-spacing-1">
           <thead>
             <tr>
@@ -85,7 +85,7 @@ export function TableFields(props: { table: Table; onChange: (table: Table) => v
             </Index>
           </tbody>
         </table>
-      </div>
+      </ScrollX>
       <div class="flex flex-wrap gap-2">
         <Button
           icon="plus"

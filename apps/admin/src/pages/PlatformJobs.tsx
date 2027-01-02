@@ -16,7 +16,7 @@ import {
   useQueryClient,
 } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { api, type Schemas, unwrap } from "../lib/api.ts";
 import { useMe } from "../lib/me.ts";
@@ -137,81 +137,79 @@ export default function PlatformJobs() {
                       ) : undefined
                     }
                   >
-                    <div class="overflow-x-auto">
-                      <table class={tableClass}>
-                        <thead>
-                          <tr>
-                            <Th>{t("jobs.id")}</Th>
-                            <Th>{t("jobs.kind")}</Th>
-                            <Th>{t("jobs.tenant")}</Th>
-                            <Th class="text-right">{t("jobs.attempts")}</Th>
-                            <Th>{t("jobs.lastError")}</Th>
-                            <Th>
-                              {status() === "done" || status() === "dead"
-                                ? t("jobs.finished")
-                                : t("jobs.scheduled")}
-                            </Th>
-                            <Th srOnly>{t("common.actions")}</Th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <For each={rows()}>
-                            {(j) => (
-                              <tr>
-                                <td class={`${tdClass} figures text-muted-foreground`}>{j.id}</td>
-                                <td class={tdClass}>
-                                  <span class="block font-mono text-xs font-semibold text-heading">
-                                    {j.kind}
-                                  </span>
-                                  <span class="block text-xs text-muted-foreground">{j.queue}</span>
-                                </td>
-                                <td
-                                  class={`${tdClass} max-w-40 truncate font-mono text-xs`}
-                                  title={j.tenant_id ?? ""}
+                    <Table>
+                      <thead>
+                        <tr>
+                          <Th>{t("jobs.id")}</Th>
+                          <Th>{t("jobs.kind")}</Th>
+                          <Th>{t("jobs.tenant")}</Th>
+                          <Th class="text-right">{t("jobs.attempts")}</Th>
+                          <Th>{t("jobs.lastError")}</Th>
+                          <Th>
+                            {status() === "done" || status() === "dead"
+                              ? t("jobs.finished")
+                              : t("jobs.scheduled")}
+                          </Th>
+                          <Th srOnly>{t("common.actions")}</Th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <For each={rows()}>
+                          {(j) => (
+                            <tr>
+                              <td class={`${tdClass} figures text-muted-foreground`}>{j.id}</td>
+                              <td class={tdClass}>
+                                <span class="block font-mono text-xs font-semibold text-heading">
+                                  {j.kind}
+                                </span>
+                                <span class="block text-xs text-muted-foreground">{j.queue}</span>
+                              </td>
+                              <td
+                                class={`${tdClass} max-w-40 truncate font-mono text-xs`}
+                                title={j.tenant_id ?? ""}
+                              >
+                                {j.tenant_id ?? t("jobs.noTenant")}
+                              </td>
+                              <td class={`${tdClass} figures text-right`}>
+                                {j.attempts}/{j.max_attempts}
+                              </td>
+                              <td
+                                class={`${tdClass} max-w-72 truncate text-error-700`}
+                                title={j.last_error ?? ""}
+                              >
+                                {j.last_error ?? "—"}
+                              </td>
+                              <td
+                                class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}
+                              >
+                                {formatDateTime(j.finished_at ?? j.run_at)}
+                              </td>
+                              <td class={`${tdClass} text-right whitespace-nowrap`}>
+                                <Button
+                                  category="tertiary"
+                                  size="small"
+                                  onClick={() => setPayload(j)}
                                 >
-                                  {j.tenant_id ?? t("jobs.noTenant")}
-                                </td>
-                                <td class={`${tdClass} figures text-right`}>
-                                  {j.attempts}/{j.max_attempts}
-                                </td>
-                                <td
-                                  class={`${tdClass} max-w-72 truncate text-error-700`}
-                                  title={j.last_error ?? ""}
-                                >
-                                  {j.last_error ?? "—"}
-                                </td>
-                                <td
-                                  class={`${tdClass} figures whitespace-nowrap text-muted-foreground`}
-                                >
-                                  {formatDateTime(j.finished_at ?? j.run_at)}
-                                </td>
-                                <td class={`${tdClass} text-right whitespace-nowrap`}>
+                                  {t("jobs.payload")}
+                                  <span class="sr-only">: {j.id}</span>
+                                </Button>
+                                <Show when={j.status === "dead"}>
                                   <Button
                                     category="tertiary"
                                     size="small"
-                                    onClick={() => setPayload(j)}
+                                    icon="retry"
+                                    onClick={() => setRequeueing(j)}
                                   >
-                                    {t("jobs.payload")}
+                                    {t("jobs.requeue")}
                                     <span class="sr-only">: {j.id}</span>
                                   </Button>
-                                  <Show when={j.status === "dead"}>
-                                    <Button
-                                      category="tertiary"
-                                      size="small"
-                                      icon="retry"
-                                      onClick={() => setRequeueing(j)}
-                                    >
-                                      {t("jobs.requeue")}
-                                      <span class="sr-only">: {j.id}</span>
-                                    </Button>
-                                  </Show>
-                                </td>
-                              </tr>
-                            )}
-                          </For>
-                        </tbody>
-                      </table>
-                    </div>
+                                </Show>
+                              </td>
+                            </tr>
+                          )}
+                        </For>
+                      </tbody>
+                    </Table>
                   </Card>
                 </Show>
               )}

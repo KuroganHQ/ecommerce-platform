@@ -40,7 +40,7 @@ export interface DialogProps {
   returnFocus?: ReturnFocus;
 }
 
-const focusable =
+export const focusable =
   "a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, summary, [tabindex='0']";
 
 /** The body is a tab stop only while it scrolls and nothing in it takes the focus. */

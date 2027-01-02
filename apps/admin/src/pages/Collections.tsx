@@ -21,7 +21,7 @@ import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-que
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
 import { ExplainResult } from "../components/ExplainResult.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { ProductPicker } from "../components/ProductPicker.tsx";
 import { errorMessage, formatDate, formatDateTime, LOCALES, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
@@ -293,96 +293,94 @@ export default function Collections() {
               <p class="mb-4 max-w-3xl text-sm text-muted-foreground">{t("collections.home")}</p>
             </Show>
             <Card padding="none">
-              <div class="overflow-x-auto">
-                <table class={tableClass}>
-                  <thead>
-                    <tr>
-                      <Th>{t("collections.name")}</Th>
-                      <Th class="hidden @2xl:table-cell">{t("collections.state")}</Th>
-                      <Th class="hidden @3xl:table-cell">{t("collections.schedule")}</Th>
-                      <Th class="text-right">{t("collections.products")}</Th>
-                      <Th srOnly>{t("common.actions")}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <For each={rows()}>
-                      {(c) => (
-                        <tr class="hover:bg-subtle">
-                          <td class={tdClass}>
-                            <button
-                              type="button"
-                              class="rounded-sm text-left font-semibold text-heading hover:text-accent-700 hover:underline"
-                              onClick={() => open(c)}
-                            >
-                              {c.name}
-                            </button>
-                            <span class="block text-sm font-normal text-muted-foreground">
-                              {t(`collections.kind_${c.kind}`)}
-                              <Show when={where(c)}>
-                                {(text) => (
-                                  <>
-                                    {" · "}
-                                    <span
-                                      classList={{
-                                        "font-semibold text-success-700":
-                                          (onHome().get(c.id) ?? 0) > 0,
-                                      }}
-                                    >
-                                      {text()}
-                                    </span>
-                                  </>
-                                )}
-                              </Show>
-                              <Show when={leftOut(c)}>{(text) => <>{`, ${text()}`}</>}</Show>
-                            </span>
-                            <span class="mt-1 block @2xl:hidden">{state(c)}</span>
-                            <span class="figures block text-xs text-muted-foreground @3xl:hidden">
-                              {schedule(c)}
-                            </span>
-                          </td>
-                          <td class={`${tdClass} hidden @2xl:table-cell`}>{state(c)}</td>
-                          <td
-                            class={`${tdClass} figures hidden text-muted-foreground @3xl:table-cell`}
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>{t("collections.name")}</Th>
+                    <Th class="hidden @2xl:table-cell">{t("collections.state")}</Th>
+                    <Th class="hidden @3xl:table-cell">{t("collections.schedule")}</Th>
+                    <Th class="text-right">{t("collections.products")}</Th>
+                    <Th srOnly>{t("common.actions")}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <For each={rows()}>
+                    {(c) => (
+                      <tr class="hover:bg-subtle">
+                        <td class={tdClass}>
+                          <button
+                            type="button"
+                            class="rounded-sm text-left font-semibold text-heading hover:text-accent-700 hover:underline"
+                            onClick={() => open(c)}
                           >
+                            {c.name}
+                          </button>
+                          <span class="block text-sm font-normal text-muted-foreground">
+                            {t(`collections.kind_${c.kind}`)}
+                            <Show when={where(c)}>
+                              {(text) => (
+                                <>
+                                  {" · "}
+                                  <span
+                                    classList={{
+                                      "font-semibold text-success-700":
+                                        (onHome().get(c.id) ?? 0) > 0,
+                                    }}
+                                  >
+                                    {text()}
+                                  </span>
+                                </>
+                              )}
+                            </Show>
+                            <Show when={leftOut(c)}>{(text) => <>{`, ${text()}`}</>}</Show>
+                          </span>
+                          <span class="mt-1 block @2xl:hidden">{state(c)}</span>
+                          <span class="figures block text-xs text-muted-foreground @3xl:hidden">
                             {schedule(c)}
-                          </td>
-                          <td class={`${tdClass} figures text-right`}>{c.product_ids.length}</td>
-                          <td class={`${tdClass} w-10 pl-0 text-right`}>
-                            <Menu
-                              triggerLabel={`${t("common.actions")}: ${c.name}`}
-                              trigger={<Icon name="ellipsis_v" />}
-                              triggerClass={buttonClass({
-                                category: "tertiary",
-                                size: "small",
-                                iconOnly: true,
-                              })}
-                              items={[
-                                {
-                                  label: t("collections.preview"),
-                                  icon: "search",
-                                  onSelect: () => setPreviewing(c),
-                                },
-                                {
-                                  label: t("common.edit"),
-                                  icon: "pencil",
-                                  onSelect: () => open(c),
-                                },
-                                {
-                                  label: t("common.delete"),
-                                  icon: "remove",
-                                  danger: true,
-                                  separatorBefore: true,
-                                  onSelect: () => setDeleting(c),
-                                },
-                              ]}
-                            />
-                          </td>
-                        </tr>
-                      )}
-                    </For>
-                  </tbody>
-                </table>
-              </div>
+                          </span>
+                        </td>
+                        <td class={`${tdClass} hidden @2xl:table-cell`}>{state(c)}</td>
+                        <td
+                          class={`${tdClass} figures hidden text-muted-foreground @3xl:table-cell`}
+                        >
+                          {schedule(c)}
+                        </td>
+                        <td class={`${tdClass} figures text-right`}>{c.product_ids.length}</td>
+                        <td class={`${tdClass} w-10 pl-0 text-right`}>
+                          <Menu
+                            triggerLabel={`${t("common.actions")}: ${c.name}`}
+                            trigger={<Icon name="ellipsis_v" />}
+                            triggerClass={buttonClass({
+                              category: "tertiary",
+                              size: "small",
+                              iconOnly: true,
+                            })}
+                            items={[
+                              {
+                                label: t("collections.preview"),
+                                icon: "search",
+                                onSelect: () => setPreviewing(c),
+                              },
+                              {
+                                label: t("common.edit"),
+                                icon: "pencil",
+                                onSelect: () => open(c),
+                              },
+                              {
+                                label: t("common.delete"),
+                                icon: "remove",
+                                danger: true,
+                                separatorBefore: true,
+                                onSelect: () => setDeleting(c),
+                              },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </tbody>
+              </Table>
             </Card>
           </Show>
         )}

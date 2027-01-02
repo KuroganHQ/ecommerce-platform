@@ -16,14 +16,7 @@ import {
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Index, Show } from "solid-js";
-import {
-  PageHeader,
-  QueryState,
-  showSection,
-  Th,
-  tableClass,
-  tdClass,
-} from "../components/Page.tsx";
+import { PageHeader, QueryState, showSection, Table, Th, tdClass } from "../components/Page.tsx";
 import { ErrorText } from "../components/Plan.tsx";
 import { RowButton } from "../components/Row.tsx";
 import { LOCALES, languageInText, languageName, locale, t } from "../i18n/index.ts";
@@ -236,7 +229,7 @@ export default function Markets() {
             }
           >
             <Card padding="none">
-              <table class={tableClass}>
+              <Table>
                 <thead>
                   <tr>
                     <Th>{t("markets.market")}</Th>
@@ -281,7 +274,7 @@ export default function Markets() {
                     )}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

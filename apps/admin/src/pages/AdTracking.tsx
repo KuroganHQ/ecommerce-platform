@@ -25,7 +25,7 @@ import {
 import { createSignal, For, Show } from "solid-js";
 import { DeliveryResult } from "../components/DeliveryResult.tsx";
 import { jumpTo } from "../components/Jumps.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -340,7 +340,7 @@ export default function AdTracking() {
                 padding="none"
                 footer={<p class="text-sm text-muted-foreground">{t("adTracking.consentNote")}</p>}
               >
-                <table class={tableClass} aria-label={t("adTracking.platformsLabel")}>
+                <Table aria-label={t("adTracking.platformsLabel")}>
                   <thead>
                     <tr>
                       <Th>{t("adTracking.platform")}</Th>
@@ -442,7 +442,7 @@ export default function AdTracking() {
                       )}
                     </For>
                   </tbody>
-                </table>
+                </Table>
               </Card>
 
               <section aria-labelledby="ad-deliveries" class="flex min-w-0 flex-col gap-3 pt-4">
@@ -508,7 +508,7 @@ export default function AdTracking() {
                           ) : undefined
                         }
                       >
-                        <table class={tableClass} aria-labelledby="ad-deliveries">
+                        <Table aria-labelledby="ad-deliveries">
                           <thead>
                             <tr>
                               <Th>{t("adTracking.event")}</Th>
@@ -538,7 +538,7 @@ export default function AdTracking() {
                               )}
                             </For>
                           </tbody>
-                        </table>
+                        </Table>
                       </Card>
                     </Show>
                   )}

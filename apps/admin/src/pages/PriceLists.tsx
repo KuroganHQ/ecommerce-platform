@@ -1,7 +1,7 @@
 import { Button, Card, EmptyState } from "@platform/ui";
 import { A, useNavigate } from "@solidjs/router";
 import { createSignal, For, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { PriceListDialog } from "../components/PriceListDialog.tsx";
 import { RowMenu, rowTitleClass } from "../components/Row.tsx";
 import { t } from "../i18n/index.ts";
@@ -53,7 +53,7 @@ export default function PriceLists() {
             }
           >
             <Card padding="none">
-              <table class={tableClass}>
+              <Table>
                 <thead>
                   <tr>
                     <Th>{t("priceLists.name")}</Th>
@@ -93,7 +93,7 @@ export default function PriceLists() {
                     )}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

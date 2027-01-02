@@ -27,7 +27,7 @@ import { createSignal, For, Show } from "solid-js";
 import { DeliveryResult } from "../components/DeliveryResult.tsx";
 import { EventFields } from "../components/EventFields.tsx";
 import { jumpTo } from "../components/Jumps.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -336,7 +336,7 @@ export default function Webhooks() {
                 }
               >
                 <Card padding="none">
-                  <table class={tableClass}>
+                  <Table>
                     <thead>
                       <tr>
                         <Th>{t("webhooks.url")}</Th>
@@ -422,7 +422,7 @@ export default function Webhooks() {
                         )}
                       </For>
                     </tbody>
-                  </table>
+                  </Table>
                 </Card>
               </Show>
 
@@ -494,7 +494,7 @@ export default function Webhooks() {
                           />
                         }
                       >
-                        <table class={tableClass} aria-labelledby="deliveries">
+                        <Table aria-labelledby="deliveries">
                           <thead>
                             <tr>
                               <Th>{t("webhooks.event")}</Th>
@@ -567,7 +567,7 @@ export default function Webhooks() {
                               )}
                             </For>
                           </tbody>
-                        </table>
+                        </Table>
                       </Show>
                     )}
                   </QueryState>

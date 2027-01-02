@@ -6,8 +6,8 @@ import {
   EmptyState,
   Icon,
   linkClass,
-  listTableClass,
   SearchBox,
+  Table,
   Tabs,
 } from "@platform/ui";
 import { A, useNavigate, useSearchParams } from "@solidjs/router";
@@ -294,7 +294,7 @@ function OrderTable(props: {
   const wide = "hidden @3xl:table-cell";
   const widest = "hidden @5xl:table-cell";
   return (
-    <table class={listTableClass}>
+    <Table stickyNames>
       <thead>
         <tr>
           <Th class="w-10 @max-3xl:pr-0">
@@ -393,6 +393,6 @@ function OrderTable(props: {
           }}
         </For>
       </tbody>
-    </table>
+    </Table>
   );
 }

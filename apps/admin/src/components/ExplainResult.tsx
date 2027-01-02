@@ -3,7 +3,7 @@ import { For, Show } from "solid-js";
 import { t } from "../i18n/index.ts";
 import type { Schemas } from "../lib/api.ts";
 import { viewMoney } from "./order/shared.tsx";
-import { Th, tableClass, tdClass } from "./Page.tsx";
+import { Table, Th, tdClass } from "./Page.tsx";
 
 type Explain = Schemas["RecommendationExplain"];
 
@@ -34,8 +34,8 @@ export function ExplainResult(props: { data: Explain }) {
         when={r().items.length > 0}
         fallback={<p class="text-sm text-muted-foreground">{t("recommendations.noResults")}</p>}
       >
-        <div class="overflow-hidden rounded-md border border-border">
-          <table class={tableClass}>
+        <div class="overflow-clip rounded-md border border-border">
+          <Table>
             <caption class="sr-only">{t("recommendations.results")}</caption>
             <thead>
               <tr>
@@ -66,7 +66,7 @@ export function ExplainResult(props: { data: Explain }) {
                 )}
               </For>
             </tbody>
-          </table>
+          </Table>
         </div>
       </Show>
       <Show when={r().skipped.length > 0}>

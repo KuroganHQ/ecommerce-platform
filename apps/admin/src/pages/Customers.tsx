@@ -10,7 +10,7 @@ import {
   numbersField,
 } from "../components/filter-fields.tsx";
 import { viewMoney } from "../components/order/shared.tsx";
-import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, Table, Th, tdClass } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { formatDate, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -130,7 +130,7 @@ export default function Customers() {
           description: t("customers.noMatchFilters"),
         }}
       >
-        <table class={tableClass}>
+        <Table>
           <thead>
             <tr>
               <Th>{t("customers.customer")}</Th>
@@ -183,7 +183,7 @@ export default function Customers() {
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
       </FilteredList>
     </>
   );

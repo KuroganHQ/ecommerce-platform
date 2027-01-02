@@ -18,7 +18,7 @@ import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, Show } from "solid-js";
 import { ApiProblem, MarketSettings, TranslationFields } from "../components/CheckoutSettings.tsx";
 import { DispatchCalendar } from "../components/DispatchCalendar.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import { locale, t } from "../i18n/index.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
@@ -219,7 +219,7 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
             }
           >
             <Card padding="none">
-              <table class={tableClass}>
+              <Table>
                 <thead>
                   <tr>
                     <Th>{t("shipping.method")}</Th>
@@ -338,7 +338,7 @@ function Methods(props: { market: Market; onEdit: (m: Method) => void }) {
                     )}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

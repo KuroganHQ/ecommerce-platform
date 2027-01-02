@@ -22,7 +22,7 @@ import {
 } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { Picture } from "../components/order/shared.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { PriceListDialog } from "../components/PriceListDialog.tsx";
 import { RowMenu } from "../components/Row.tsx";
 import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
@@ -474,7 +474,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
               >
                 {plural("priceLists.products", data.pages[0]?.total ?? 0)}
               </p>
-              <table class={tableClass}>
+              <Table>
                 <thead>
                   <tr>
                     <Th>{t("priceLists.product")}</Th>
@@ -487,7 +487,7 @@ function Prices(props: { list: Schemas["PriceList"]; sheet: Sheet }) {
                 <tbody>
                   <For each={products()}>{row}</For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

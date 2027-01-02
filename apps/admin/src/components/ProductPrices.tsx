@@ -24,7 +24,7 @@ import {
   typedFields,
 } from "../lib/prices.ts";
 import { usePriceLists } from "../lib/queries.ts";
-import { QueryState, Th, tableClass, tdClass } from "./Page.tsx";
+import { QueryState, Table, Th, tdClass } from "./Page.tsx";
 import {
   StockChange,
   StockChangeRow,
@@ -109,8 +109,8 @@ function PriceHistory(props: { list: PriceList; label: string; entry: History | 
         when={(props.entry?.intervals.length ?? 0) > 0}
         fallback={<p class="pb-2 text-sm text-muted-foreground">{t("prices.noHistory")}</p>}
       >
-        <div class="mb-2 max-w-2xl overflow-x-auto rounded-md border border-border">
-          <table class={tableClass}>
+        <div class="mb-2 max-w-2xl overflow-clip rounded-md border border-border">
+          <Table>
             <thead>
               <tr>
                 <Th class="@max-lg:px-2!">{t("prices.from")}</Th>
@@ -137,7 +137,7 @@ function PriceHistory(props: { list: PriceList; label: string; entry: History | 
                 )}
               </For>
             </tbody>
-          </table>
+          </Table>
         </div>
       </Show>
     </Collapse>
@@ -295,8 +295,8 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
   return (
     <Show when={today.data} fallback={<QueryState query={today}>{() => null}</QueryState>}>
       <div class="@container flex flex-col gap-4">
-        <div class="overflow-x-auto rounded-md border border-border">
-          <table class={`${tableClass} block @lg:table`}>
+        <div class="overflow-clip rounded-md border border-border">
+          <Table class="block @lg:table">
             <thead class="hidden @lg:table-header-group">
               <tr>
                 <Th>{t("editor.variant")}</Th>
@@ -423,7 +423,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                 )}
               </For>
             </tbody>
-          </table>
+          </Table>
         </div>
         <p class="text-sm text-muted-foreground">
           {t("inventory.typeHint")}{" "}
@@ -446,8 +446,8 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                     <h3 id={`pl-${list.id}`} class="text-sm font-semibold text-heading">
                       {list.name}
                     </h3>
-                    <div class="overflow-x-auto rounded-md border border-border">
-                      <table class={tableClass}>
+                    <div class="overflow-clip rounded-md border border-border">
+                      <Table>
                         <thead>
                           <tr>
                             <Th class="@max-lg:px-2!">{t("editor.variant")}</Th>
@@ -510,7 +510,7 @@ function PriceTable(props: PricesProps & { lists: PriceList[] }) {
                             }}
                           </For>
                         </tbody>
-                      </table>
+                      </Table>
                     </div>
                     <div class="flex flex-col">
                       <For each={props.variants}>

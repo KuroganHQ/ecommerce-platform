@@ -22,7 +22,7 @@ import {
   variantsMatchOptions,
 } from "../lib/product-form.ts";
 import { hexOf } from "../lib/themes.ts";
-import { Th, tableClass } from "./Page.tsx";
+import { Table, Th } from "./Page.tsx";
 
 function label(names: Record<string, string>): string {
   for (const l of contentLocales()) if (names[l]) return names[l];
@@ -56,7 +56,6 @@ function Cell(props: { name: string; class?: string; folded?: boolean; children:
 const rowClass = "relative block px-3 py-3 @xl:table-row @xl:p-0";
 const headClass = "hidden @xl:table-header-group";
 const bodyClass = "block @xl:table-row-group";
-const stackedTable = `${tableClass} block @xl:table`;
 
 function OptionEditor(props: {
   option: OptionDraft;
@@ -125,7 +124,7 @@ function OptionEditor(props: {
           </For>
         </div>
         <div class="rounded-md border border-border">
-          <table class={stackedTable}>
+          <Table class="block @xl:table">
             <thead class={headClass}>
               <tr>
                 <For each={CONTENT_LOCALES}>
@@ -202,7 +201,7 @@ function OptionEditor(props: {
                 )}
               </Index>
             </tbody>
-          </table>
+          </Table>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <Button icon="plus" onClick={addValue} disabled={props.option.values.length >= 100}>
@@ -479,7 +478,7 @@ export function VariantsEditor(props: {
           class="rounded-md border border-border"
           classList={{ hidden: !props.variants.some(shown) }}
         >
-          <table class={stackedTable}>
+          <Table class="block @xl:table">
             <caption class="sr-only">{t("editor.variants")}</caption>
             <thead class={headClass}>
               <tr>
@@ -584,7 +583,7 @@ export function VariantsEditor(props: {
                 }}
               </Index>
             </tbody>
-          </table>
+          </Table>
         </div>
       </Show>
     </div>

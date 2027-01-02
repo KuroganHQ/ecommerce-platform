@@ -2,7 +2,7 @@ import { Alert } from "@platform/ui";
 import { For, Show } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { fontName, type TokenGroups, tokenGroups } from "../../lib/themes.ts";
-import { Th, tableClass, tdClass } from "../Page.tsx";
+import { Table, Th, tdClass } from "../Page.tsx";
 import { Swatches, valueName } from "./LookFields.tsx";
 
 const valuesOf = (tokens: TokenGroups) =>
@@ -35,8 +35,8 @@ export function LookChange(props: { tokens: unknown; live: unknown }) {
       <Show when={same()}>
         <Alert tone="warning">{t("experiments.look.same")}</Alert>
       </Show>
-      <section class="overflow-x-auto rounded-md border border-border">
-        <table class={tableClass} aria-label={t("experiments.change.look")}>
+      <section class="overflow-clip rounded-md border border-border">
+        <Table aria-label={t("experiments.change.look")}>
           <thead>
             <tr>
               <Th>{t("experiments.look.value")}</Th>
@@ -72,7 +72,7 @@ export function LookChange(props: { tokens: unknown; live: unknown }) {
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
       </section>
     </>
   );

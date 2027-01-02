@@ -128,7 +128,7 @@ hex or `oklch` in pages.
 | `EmptyState` (`icon`), `ErrorState`, `PermissionDenied`, `LoadingState`, `Skeleton`, `Spinner`, `ProgressBar` | Empty = title + one sentence + one action. Prefer `Skeleton` for layout-shaped loads. |
 | `Collapse` `open`, `onToggle(open)` | Optional detail (replaces raw `<details>`); `onToggle` for lazy bodies. |
 | `Avatar` | Shop/user identity (decorative). |
-| `tableClass`, `listTableClass`, `tdClass`, `Th` | Plain `<table>`; wrap in `<div class="overflow-x-auto">`. `listTableClass` keeps the column names at the top of the window; it needs a wrapper that does not scroll on a wide screen (`@max-2xl:overflow-x-auto`). |
+| `Table` (`stickyNames`), `tdClass`, `Th`, `ScrollX` | Every table. When it is wider than its place, its scrollbar stays at the bottom of the window, so a mouse reaches the last column without going to the end of the list. `stickyNames` keeps the column names at the top of the window while the table fits. A parent with rounded corners uses `overflow-clip`, never `overflow-hidden` or `overflow-x-auto`. `ScrollX` does the same for other wide content. A plain `<table class={tableClass}>` is only for a box with its own height limit. |
 | `Icon name=` | Lucide icons (ISC); decorative unless `label`. Add one with an import and an entry in `icon.tsx`. |
 
 `@platform/ui` is admin-only. The checkout is a shop-branded storefront:

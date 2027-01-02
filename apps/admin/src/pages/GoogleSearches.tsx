@@ -8,9 +8,9 @@ import {
   linkClass,
   Spinner,
   showToast,
+  Table,
   TextField,
   Th,
-  tableClass,
   tdClass,
 } from "@platform/ui";
 import { A } from "@solidjs/router";
@@ -292,7 +292,7 @@ function PageCard(props: { page: Page; at: number }) {
           {readable(props.page.address)}
           <span class="sr-only"> ({t("searchConsole.newWindow")})</span>
         </a>
-        <table class={tableClass} aria-label={t("searchConsole.searches", { name: name() })}>
+        <Table aria-label={t("searchConsole.searches", { name: name() })}>
           <thead>
             <tr>
               <Th>{t("searchConsole.search")}</Th>
@@ -334,7 +334,7 @@ function PageCard(props: { page: Page; at: number }) {
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
         <Show when={error()}>
           <Alert tone="error">{error()}</Alert>
         </Show>

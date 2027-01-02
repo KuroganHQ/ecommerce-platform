@@ -64,4 +64,4 @@ export {
   Skeleton,
   Spinner,
 } from "./states.tsx";
-export { listTableClass, Th, tableClass, tdClass } from "./table.tsx";
+export { ScrollX, Table, Th, tableClass, tdClass } from "./table.tsx";

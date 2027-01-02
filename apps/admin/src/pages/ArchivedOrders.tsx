@@ -4,7 +4,7 @@ import { For, Show } from "solid-js";
 import { createFilteredList, FilteredList } from "../components/FilteredList.tsx";
 import { amountField, daysField } from "../components/filter-fields.tsx";
 import { adminMoney, customerName } from "../components/order/shared.tsx";
-import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, Table, Th, tdClass } from "../components/Page.tsx";
 import { formatDateTime, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { useMembership } from "../lib/me.ts";
@@ -76,7 +76,7 @@ export default function ArchivedOrders() {
         }
         noMatch={{ title: t("orders.empty"), description: t("orders.emptyDesc") }}
       >
-        <table class={tableClass} aria-label={t("data.archive")}>
+        <Table aria-label={t("data.archive")}>
           <thead>
             <tr>
               <Th>{t("orders.order")}</Th>
@@ -119,7 +119,7 @@ export default function ArchivedOrders() {
               )}
             </For>
           </tbody>
-        </table>
+        </Table>
       </FilteredList>
     </>
   );

@@ -23,7 +23,7 @@ import { A, useLocation, useNavigate, useParams } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 import { Fact, ImportReport } from "../components/ImportReport.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { StoreFindings } from "../components/StoreFindings.tsx";
 import { errorMessage, formatDateTime, plural, t } from "../i18n/index.ts";
@@ -508,7 +508,7 @@ function ImportList() {
             }
           >
             <Card title={t("content.history")} count={data.items.length} padding="none">
-              <table class={tableClass} aria-label={t("content.history")}>
+              <Table aria-label={t("content.history")}>
                 <thead>
                   <tr>
                     <Th>{t("content.source")}</Th>
@@ -555,7 +555,7 @@ function ImportList() {
                     )}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

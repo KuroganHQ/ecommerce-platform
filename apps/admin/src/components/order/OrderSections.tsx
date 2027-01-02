@@ -40,7 +40,7 @@ import { download } from "../../lib/portability.ts";
 import { useMarkets } from "../../lib/queries.ts";
 import { claims } from "../../lib/session.ts";
 import { ApiProblem, problemText } from "../CheckoutSettings.tsx";
-import { Th, tableClass, tdClass } from "../Page.tsx";
+import { Table, Th, tdClass } from "../Page.tsx";
 import { CashAction } from "./CashAction.tsx";
 import { BeforeAndAfter, ChangedItems } from "./ChangedItems.tsx";
 import { ChangeItems } from "./ItemsDialog.tsx";
@@ -79,7 +79,7 @@ export function Items(props: Data) {
       actions={<ChangeItems data={props.data} />}
       padding="none"
     >
-      <table class={tableClass}>
+      <Table>
         <thead class="sr-only @xl:not-sr-only @xl:table-header-group">
           <tr>
             <Th class="pl-4">{t("orders.product")}</Th>
@@ -127,7 +127,7 @@ export function Items(props: Data) {
             )}
           </For>
         </tbody>
-      </table>
+      </Table>
       <div class="border-t border-border">
         <Totals order={order()} />
         <Show when={order().vat_decision}>{(decision) => <VatReason decision={decision()} />}</Show>
@@ -186,7 +186,7 @@ function VatReason(props: { decision: Schemas["VatDecision"] }) {
 function VatRecap(props: { order: Schemas["OrderView"] }) {
   return (
     <div class="grid gap-2 pb-2">
-      <table class={tableClass}>
+      <Table>
         <thead>
           <tr>
             <Th>{t("orders.taxRate")}</Th>
@@ -207,7 +207,7 @@ function VatRecap(props: { order: Schemas["OrderView"] }) {
             )}
           </For>
         </tbody>
-      </table>
+      </Table>
       <For each={props.order.charges.filter((charge) => charge.tax.amount_minor !== 0)}>
         {(charge) => (
           <p class="px-3 text-sm text-muted-foreground">

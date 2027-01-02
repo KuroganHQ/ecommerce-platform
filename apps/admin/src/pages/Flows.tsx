@@ -16,14 +16,7 @@ import {
 import { A } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, type JSX, Show } from "solid-js";
-import {
-  PageHeader,
-  QueryState,
-  showSection,
-  Th,
-  tableClass,
-  tdClass,
-} from "../components/Page.tsx";
+import { PageHeader, QueryState, showSection, Table, Th, tdClass } from "../components/Page.tsx";
 import { rowTitleClass } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, locale, plural, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, tenantId, unwrap } from "../lib/api.ts";
@@ -215,7 +208,7 @@ export default function Flows() {
                 />
               }
             >
-              <table class={tableClass}>
+              <Table>
                 <thead>
                   <tr>
                     <Th>{t("flows.who")}</Th>
@@ -227,7 +220,7 @@ export default function Flows() {
                     {(r) => <RunRow run={r} />}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Show>
           )}
         </QueryState>

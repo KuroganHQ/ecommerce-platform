@@ -14,7 +14,7 @@ import {
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, createUniqueId, For, Index, type JSX, Match, Show, Switch } from "solid-js";
 import { DateTimeField } from "../components/DateTimeField.tsx";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { RowButton, RowMenu } from "../components/Row.tsx";
 import {
   contentLocales,
@@ -293,8 +293,8 @@ export function PreviewResult(props: { data: Preview }) {
       </p>
       <p class="text-sm text-muted-foreground">{t("marketing.matchingWithout")}</p>
       <Show when={props.data.sample.length > 0}>
-        <div class="overflow-hidden rounded-md border border-border">
-          <table class={tableClass} aria-label={t("marketing.sample")}>
+        <div class="overflow-clip rounded-md border border-border">
+          <Table aria-label={t("marketing.sample")}>
             <thead>
               <tr>
                 <Th>{t("marketing.email")}</Th>
@@ -311,7 +311,7 @@ export function PreviewResult(props: { data: Preview }) {
                 )}
               </For>
             </tbody>
-          </table>
+          </Table>
         </div>
       </Show>
     </div>
@@ -523,7 +523,7 @@ export default function Segments() {
             }
           >
             <Card padding="none">
-              <table class={tableClass}>
+              <Table>
                 <thead>
                   <tr>
                     <Th>{t("marketing.name")}</Th>
@@ -594,7 +594,7 @@ export default function Segments() {
                     }}
                   </For>
                 </tbody>
-              </table>
+              </Table>
             </Card>
           </Show>
         )}

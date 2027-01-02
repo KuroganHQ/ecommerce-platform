@@ -19,7 +19,7 @@ import {
   marketField,
   optionsField,
 } from "../components/filter-fields.tsx";
-import { PageHeader, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, Table, Th, tdClass } from "../components/Page.tsx";
 import { RowMenu, rowTitleClass } from "../components/Row.tsx";
 import {
   errorMessage,
@@ -150,7 +150,7 @@ export default function Subscribers() {
         }
         noMatch={{ title: t("marketing.noMatch"), description: t("marketing.noMatchDesc") }}
       >
-        <table class={tableClass}>
+        <Table>
           <thead>
             <tr>
               <Th>{t("marketing.email")}</Th>
@@ -245,7 +245,7 @@ export default function Subscribers() {
               }}
             </For>
           </tbody>
-        </table>
+        </Table>
       </FilteredList>
 
       <Show keyed when={record()}>

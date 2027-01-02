@@ -10,7 +10,7 @@ import {
 import { A, useNavigate } from "@solidjs/router";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
-import { PageHeader, QueryState, Th, tableClass, tdClass } from "../components/Page.tsx";
+import { PageHeader, QueryState, Table, Th, tdClass } from "../components/Page.tsx";
 import { RowMenu, rowTitleClass } from "../components/Row.tsx";
 import { errorMessage, formatDateTime, locale, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
@@ -125,7 +125,7 @@ export default function Campaigns() {
               }
             >
               <Card padding="none">
-                <table class={tableClass}>
+                <Table>
                   <thead>
                     <tr>
                       <Th>{t("marketing.campaign")}</Th>
@@ -238,7 +238,7 @@ export default function Campaigns() {
                       }}
                     </For>
                   </tbody>
-                </table>
+                </Table>
               </Card>
             </Show>
           </Show>
