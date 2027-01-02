@@ -167,7 +167,7 @@ pub async fn overview(
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
-    let has_account = row.is_some();
+    let has_account = billing.is_some() && row.is_some();
     let checkout_open = row
         .as_ref()
         .is_some_and(|r| r.checkout_session_id.is_some());

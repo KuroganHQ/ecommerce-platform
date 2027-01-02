@@ -673,6 +673,8 @@ async fn old_invoices_stay_in_reach_after_the_end(db: PgPool) {
     assert!(!f.overview().await.subscription.unwrap().open);
     assert_eq!(has_account().await, true);
     assert!(f.portal().await.is_ok());
+    let switched_off = billing::overview(&f.db, None, f.tenant).await.unwrap();
+    assert!(!switched_off.has_account, "the portal answers 503");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
