@@ -364,3 +364,36 @@ async fn next_month_has_its_own_allowance(db: PgPool) {
     let later = plans::month_start(now + Duration::days(32)) + Duration::hours(9);
     assert!(c.schedule(id, Some(later)).await.is_ok());
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_closed_shop_sends_no_newsletter_and_says_so(db: PgPool) {
+    let c = setup(&db).await;
+    let (waiting, half_sent) = (c.campaign().await, c.campaign().await);
+    for id in [waiting, half_sent] {
+        c.schedule(id, None).await.unwrap();
+    }
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query("UPDATE campaigns SET status = 'sending', started_at = now() WHERE id = $1")
+        .bind(half_sent)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    testkit::closed(&c.runtime, c.shop.tenant).await;
+    let after = c.run(waiting, Utc::now()).await;
+    assert_eq!(after.status, CampaignStatus::Draft);
+    assert!(after.stopped_by_closing && after.scheduled_at.is_none());
+    let after = c.run(half_sent, Utc::now()).await;
+    assert_eq!(after.status, CampaignStatus::Cancelled);
+    assert!(after.stopped_by_closing && after.finished_at.is_some());
+    assert_eq!(after.stats.recipients, 0);
+    let later = Utc::now() + Duration::days(3);
+    let planned = c.schedule(waiting, Some(later)).await.unwrap();
+    assert_eq!(planned.status, CampaignStatus::Scheduled);
+
+    testkit::subscribed(&c.runtime, c.shop.tenant, "launch").await;
+    assert!(!c.schedule(waiting, None).await.unwrap().stopped_by_closing);
+    let after = c.run(waiting, Utc::now()).await;
+    assert_eq!((after.status, after.stats.sent), (CampaignStatus::Sent, 3));
+}

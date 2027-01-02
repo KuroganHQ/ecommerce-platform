@@ -3042,6 +3042,7 @@ export const sk: Dictionary = {
     sku_taken: "Tento kód SKU už používa iný produkt.",
     slug_taken: "Tento URL slug sa už používa.",
     already_exists: "Záznam už existuje.",
+    shop_closed: "Váš obchod je pre zákazníkov zatvorený, preto neprijíma nové objednávky.",
     variant_options_taken: "Dve varianty majú rovnaké hodnoty vlastností.",
     idempotency_conflict:
       "Táto akcia už bola odoslaná s inými údajmi. Obnovte stránku a skúste to znova.",
@@ -5637,6 +5638,13 @@ export const sk: Dictionary = {
     refusedTitle: "Newsletter neodišiel",
     refusedText:
       "Počet príjemcov bol {{needs}}, ale v tarife zostávalo na ten mesiac e-mailov: {{left}}.",
+    closedNotSent:
+      "Keď mal odísť, bol obchod zatvorený. Keď bude znova otvorený, môžete ho naplánovať znova.",
+    closedCutShortTitle: "Odosielanie sa zastavilo v polovici",
+    closedCutShort: "Obchod sa zatvoril počas odosielania, takže niektorí ľudia e-mail nedostali.",
+    closedWaitingTitle: "Tento newsletter neodíde",
+    closedWaiting:
+      "Váš obchod je pre zákazníkov zatvorený. Ak bude zatvorený aj v naplánovanom čase, newsletter sa vráti medzi koncepty.",
     subscribers: "Odberatelia",
     subscribersDesc: "Ľudia, ktorí sa prihlásili k vášmu newslettru.",
     searchEmail: "Hľadať podľa e-mailu",
@@ -6086,6 +6094,7 @@ export const sk: Dictionary = {
     reason_flow_disabled: "Automatizácia bola vypnutá",
     reason_flow_cancelled: "Zastavené",
     reason_schedule_exhausted: "Žiadny ďalší e-mail v pláne",
+    reason_shop_closed: "Obchod bol zatvorený",
     reason_order_missing: "Objednávka už neexistuje",
     reason_order_not_delivered: "Objednávka nebola doručená",
     reason_order_closed: "Objednávka uzavretá",
@@ -7735,10 +7744,11 @@ export const sk: Dictionary = {
     },
     trialOver: "Skúšobná doba sa dnes končí.",
     graceTitle: "Obchod sa zákazníkom zatvorí {{date}}",
-    graceDesc: "Teraz nemá žiadny tarif. Zatiaľ predáva ďalej; vyberte tarif a zostane otvorený.",
+    graceDesc:
+      "Teraz nemá žiadny tarif. Dovtedy predáva ďalej; potom zákazníci uvidia, že je obchod zatvorený, a nič si neobjednajú. Vyberte tarif a zostane otvorený.",
     closedTitle: "Váš obchod je pre zákazníkov zatvorený",
     closedDesc:
-      "Zatvoril sa {{date}}, lebo nemá tarif. O produkty ani objednávky ste neprišli. Vyberte tarif a obchod sa hneď znova otvorí.",
+      "Zatvoril sa {{date}}, lebo nemá tarif. Zákazníci si nič neobjednajú a neodchádzajú newslettery ani automatické e-maily. O produkty ste neprišli a objednávky, ktoré máte, môžete ďalej odosielať, vracať za ne peniaze a fakturovať. Vyberte tarif a obchod sa hneď znova otvorí.",
     costMonth: "{{price}} mesačne bez DPH",
     costYear: "{{price}} ročne bez DPH",
     nextPayment: "Ďalšia platba {{date}}.",

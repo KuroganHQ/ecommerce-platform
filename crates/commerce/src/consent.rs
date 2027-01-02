@@ -409,10 +409,16 @@ pub async fn record_imported_refusal(
         "INSERT INTO consent_records (tenant_id, subject_type, subject_id, purpose, granted,
                                       text_version, source, at)
          SELECT $1, $2, $3, $4, false, $5, 'import', $6
-         WHERE NOT EXISTS (SELECT 1 FROM consent_records
-                           WHERE subject_type = $2 AND subject_id = $3 AND purpose = $4
-                             AND ((source <> 'import' AND at > $6)
-                                  OR (source = 'import' AND NOT granted AND at = $6)))",
+         WHERE NOT EXISTS (SELECT 1 FROM consent_records c
+                           WHERE c.subject_type = $2 AND c.subject_id = $3 AND c.purpose = $4
+                             AND ((c.source <> 'import' AND c.at > $6)
+                                  OR (c.source = 'import' AND NOT c.granted AND c.at = $6)))
+           AND NOT EXISTS (SELECT 1 FROM consent_records c
+                           WHERE c.subject_type = 'customer' AND c.purpose = $4
+                             AND c.source <> 'import' AND c.at > $6
+                             AND c.subject_id IN (SELECT id::text FROM customers WHERE email = $3
+                                                  UNION SELECT customer_id::text FROM subscribers
+                                                        WHERE email = $3))",
         tx.tenant_id(),
         kind,
         id,

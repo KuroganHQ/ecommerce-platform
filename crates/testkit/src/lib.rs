@@ -141,6 +141,19 @@ pub async fn subscribed(runtime: &PgPool, tenant_id: Uuid, plan: &str) {
     .unwrap();
 }
 
+/// A shop whose trial and grace are over, with nobody paying. The caller turns billing on.
+pub async fn closed(runtime: &PgPool, tenant_id: Uuid) {
+    sqlx::query(
+        "WITH unpaid AS (DELETE FROM platform.subscriptions WHERE tenant_id = $1)
+         UPDATE platform.tenants SET plan = 'trial', trial_ends_at = now() - interval '14 days'
+         WHERE id = $1",
+    )
+    .bind(tenant_id)
+    .execute(runtime)
+    .await
+    .unwrap();
+}
+
 /// Adds `user_id` to the tenant's staff with `role`.
 pub async fn staff(runtime: &PgPool, tenant_id: Uuid, user_id: &str, role: &str) {
     let mut tx = platform::db::tenant_tx(runtime, tenant_id).await.unwrap();

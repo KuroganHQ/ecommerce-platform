@@ -566,3 +566,28 @@ async fn a_link_asked_for_while_the_order_is_erased_is_refused(db: PgPool) {
     let links = c.number("SELECT count(*) FROM flow_restore_tokens").await;
     assert_eq!(links, 0);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_closed_shop_hands_out_no_link_and_keeps_an_earlier_one(db: PgPool) {
+    commerce::plans::set_billing_on(true);
+    let c = setup(db, CheckoutMode::SameOrigin).await;
+    let a = c.earlier_order(c.shop.cz, "CZK").await;
+    let grant = c.granted(&a).await;
+    let (_, view) = c.preview(&grant, None).await;
+
+    testkit::closed(&c.runtime, c.shop.tenant).await;
+    let (status, body) = c.ask(&c.edge, Some(&a.session), a.order).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (StatusCode::CONFLICT, &json!("shop_closed"))
+    );
+    let (status, body) = c.fill(&grant, None, &view["seen"]).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (StatusCode::CONFLICT, &json!("shop_closed"))
+    );
+
+    testkit::subscribed(&c.runtime, c.shop.tenant, "launch").await;
+    let (status, body) = c.fill(&grant, None, &view["seen"]).await;
+    assert!(status.is_success(), "{body}");
+}

@@ -58,6 +58,7 @@ import {
 } from "../lib/marketing.ts";
 import { tenantKey } from "../lib/me.ts";
 import { fromLocalInput } from "../lib/money.ts";
+import { useShopPlan } from "../lib/plan.ts";
 import { CONTENT_LOCALES } from "../lib/product-form.ts";
 import { useAudience, useMarkets, useSegments } from "../lib/queries.ts";
 import { share } from "./Campaigns.tsx";
@@ -336,6 +337,17 @@ export default function CampaignEditor() {
       ),
     refetchInterval: ({ state }) => (state.data && stillSending(state.data) ? 5000 : false),
   }));
+  const plan = useShopPlan();
+  const closing = createMemo(() => {
+    const c = params.id ? campaign.data : undefined;
+    if (c?.stopped_by_closing)
+      return c.status === "cancelled"
+        ? { title: t("marketing.closedCutShortTitle"), text: t("marketing.closedCutShort") }
+        : { title: t("marketing.refusedTitle"), text: t("marketing.closedNotSent") };
+    return c?.status === "scheduled" && plan.data?.shop.state === "closed"
+      ? { title: t("marketing.closedWaitingTitle"), text: t("marketing.closedWaiting") }
+      : undefined;
+  });
 
   const [name, setName] = createSignal("");
   const [segmentId, setSegmentId] = createSignal("");
@@ -785,6 +797,13 @@ export default function CampaignEditor() {
               left: formatNumber(r().left, adminLocale()),
             })}{" "}
             <ToPlans />
+          </Alert>
+        )}
+      </Show>
+      <Show when={closing()}>
+        {(said) => (
+          <Alert tone="turn" class="mb-4" title={said().title}>
+            {said().text} <ToPlans />
           </Alert>
         )}
       </Show>

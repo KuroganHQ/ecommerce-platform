@@ -59,6 +59,29 @@ test.afterAll(async () => {
   await context?.close();
 });
 
+test("keeps a key that is typed while the page looks for news", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.goto("/move?from=woocommerce");
+  await page.getByRole("textbox", { name: "Address of your shop" }).fill(old);
+  await page.route("**/admin/v1/moves", async (route) => {
+    if (route.request().method() === "GET") await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Consumer key").fill("ck_read");
+  const news = page.waitForResponse((r) => r.url().endsWith("/admin/v1/moves"));
+  release();
+  await news;
+  await expect(page.getByLabel("Consumer key")).toHaveValue("ck_read");
+  await page.waitForTimeout(500);
+  await expect(page.getByLabel("Consumer key")).toHaveValue("ck_read");
+  await page.unroute("**/admin/v1/moves");
+  await endMove();
+});
+
 test("says what is wrong with the key and goes on with a right one", async () => {
   test.setTimeout(180_000);
   await start("Connect it with a key", old);
@@ -103,7 +126,7 @@ test("moves the shop, keeps its links and forgets the key", async () => {
   ).toBe("/p/tricko-basic");
   expect(
     sql(
-      `SELECT access IS NULL AND access_names = '{}' FROM shop_moves WHERE tenant_id = '${tenant}'`,
+      `SELECT bool_and(access IS NULL AND access_names = '{}') FROM shop_moves WHERE tenant_id = '${tenant}'`,
     ),
   ).toBe("t");
 });

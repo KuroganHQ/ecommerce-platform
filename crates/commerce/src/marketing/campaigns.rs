@@ -346,6 +346,8 @@ pub struct Campaign {
     pub stats: CampaignStats,
     /// Its time came and the plan had no room for all recipients, so nothing was sent.
     pub refused: Option<RefusedCampaign>,
+    /// The shop was closed when its time came, so it was not sent, or not to the rest.
+    pub stopped_by_closing: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -369,6 +371,7 @@ struct Row {
     updated_at: DateTime<Utc>,
     refused_needs: Option<i64>,
     refused_left: Option<i64>,
+    stopped_by_closing: bool,
 }
 
 fn to_campaign(r: Row, stats: CampaignStats) -> Result<Campaign, Error> {
@@ -388,6 +391,7 @@ fn to_campaign(r: Row, stats: CampaignStats) -> Result<Campaign, Error> {
             .refused_needs
             .zip(r.refused_left)
             .map(|(needs, left)| RefusedCampaign { needs, left }),
+        stopped_by_closing: r.stopped_by_closing,
     })
 }
 
@@ -438,7 +442,8 @@ pub async fn get(tx: &mut TenantTx, id: Uuid) -> Result<Campaign, Error> {
     let r = sqlx::query_as!(
         Row,
         "SELECT id, name, segment_id, content, status, scheduled_at, started_at, finished_at,
-                created_at, updated_at, refused_needs, refused_left
+                created_at, updated_at, refused_needs, refused_left,
+                stopped_by_closing
          FROM campaigns WHERE id = $1",
         id
     )
@@ -454,7 +459,8 @@ pub async fn list(tx: &mut TenantTx) -> Result<Vec<Campaign>, Error> {
     let rows = sqlx::query_as!(
         Row,
         "SELECT id, name, segment_id, content, status, scheduled_at, started_at, finished_at,
-                created_at, updated_at, refused_needs, refused_left
+                created_at, updated_at, refused_needs, refused_left,
+                stopped_by_closing
          FROM campaigns ORDER BY id DESC LIMIT 200"
     )
     .fetch_all(&mut **tx)
@@ -606,7 +612,7 @@ pub async fn schedule(
     plans::emails_fit(tx, id, audience, at).await??;
     sqlx::query!(
         "UPDATE campaigns SET status = 'scheduled', scheduled_at = $2, updated_at = now(),
-                refused_needs = NULL, refused_left = NULL
+                refused_needs = NULL, refused_left = NULL, stopped_by_closing = false
          WHERE id = $1",
         id,
         at
@@ -1242,6 +1248,23 @@ pub async fn run_batch(
     match status {
         // A job of an earlier schedule that was moved later: the newer job starts it.
         CampaignStatus::Scheduled if scheduled_at.is_some_and(|at| at > now) => return Ok(idle),
+        CampaignStatus::Scheduled | CampaignStatus::Sending
+            if plans::is_closed(&mut tx).await? =>
+        {
+            sqlx::query!(
+                "UPDATE campaigns SET stopped_by_closing = true, updated_at = now(),
+                     finished_at = CASE WHEN status = 'sending' THEN $2 ELSE finished_at END,
+                     scheduled_at = CASE WHEN status = 'sending' THEN scheduled_at END,
+                     status = CASE WHEN status = 'sending' THEN 'cancelled' ELSE 'draft' END
+                 WHERE id = $1",
+                id,
+                now
+            )
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await?;
+            return Ok(idle);
+        }
         CampaignStatus::Scheduled => {
             let rules = c.segment.clone().unwrap_or_default();
             let audience = segments::audience(&mut tx, &rules, now).await?;

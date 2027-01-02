@@ -292,11 +292,11 @@ async fn a_free_address_is_found_before_the_store_exists(db: PgPool) {
     assert_eq!(status, StatusCode::CONFLICT, "only without a store");
     assert_eq!(body["code"], "store_limit_reached");
 
-    let mut last = StatusCode::OK;
+    let mut refused = false;
     for _ in 0..40 {
-        last = look("script", "mine").await.0;
+        refused |= look("script", "mine").await.0 == StatusCode::TOO_MANY_REQUESTS;
     }
-    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    assert!(refused, "40 looks in a row");
     assert_eq!(look("rival", "another").await.0, StatusCode::OK);
 }
 

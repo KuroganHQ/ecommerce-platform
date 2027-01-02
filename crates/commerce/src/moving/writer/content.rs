@@ -260,12 +260,6 @@ impl Writer {
         if self.mapped(tx, "menu", &record.id).await?.is_some() {
             return Ok(Outcome::of(Done::Same));
         }
-        if menus::entries(tx, handle)
-            .await?
-            .is_some_and(|e| !e.is_empty())
-        {
-            return Ok(Outcome::left_out("menu_kept", handle));
-        }
         let mut out = Outcome::of(Done::Created);
         let mut items = Vec::new();
         for item in m.items.iter().take(menus::MAX_ENTRIES) {
@@ -274,6 +268,21 @@ impl Writer {
         if items.is_empty() {
             out.done = Done::LeftOut;
             return Ok(out);
+        }
+        sqlx::query!(
+            "INSERT INTO menus (tenant_id, handle, items) VALUES ($1, $2, '[]')
+             ON CONFLICT (tenant_id, handle) DO NOTHING",
+            tx.tenant_id(),
+            handle
+        )
+        .execute(&mut **tx)
+        .await?;
+        sqlx::query_scalar!("SELECT id FROM menus WHERE handle = $1 FOR UPDATE", handle)
+            .fetch_one(&mut **tx)
+            .await?;
+        let here = menus::entries(tx, handle).await?;
+        if here.is_some_and(|e| !e.is_empty()) {
+            return Ok(Outcome::left_out("menu_kept", handle));
         }
         let saved = menus::put(tx, &self.actor, handle, &MenuInput { items }).await?;
         self.map(tx, "menu", &record.id, Some(saved.id), &json!({}))

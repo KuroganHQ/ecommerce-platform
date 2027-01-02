@@ -6,7 +6,10 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Redirect, Response};
 use chrono::{Duration, Utc};
+use commerce::catalog::categories::{self, CategoryUpdate};
 use commerce::catalog::products::{self, ProductStatus};
+use commerce::content::menus::{self, MenuEntry, MenuInput, MenuLink};
+use commerce::content::{self, Block, PageInput};
 use commerce::moving::reader::{Part, Platform};
 use commerce::moving::record::{
     Benefit, Coupon, Data, Decision, Marketing, Menu, MenuItem, Page, PageKind, Place, Price,
@@ -201,16 +204,20 @@ impl World {
             run::pictures_step(&self.db, &self.worker, self.shop.tenant, id, chain)
                 .await
                 .unwrap();
-            let waiting: Vec<Uuid> =
-                sqlx::query_scalar("SELECT id FROM assets WHERE status = 'processing'")
-                    .fetch_all(&mut *self.tx().await)
-                    .await
-                    .unwrap();
-            for asset in waiting {
-                media::process(&self.db, &self.worker.storage, self.shop.tenant, asset)
-                    .await
-                    .unwrap();
-            }
+            self.encode().await;
+        }
+    }
+
+    async fn encode(&self) {
+        let waiting: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM assets WHERE status = 'processing'")
+                .fetch_all(&mut *self.tx().await)
+                .await
+                .unwrap();
+        for asset in waiting {
+            media::process(&self.db, &self.worker.storage, self.shop.tenant, asset)
+                .await
+                .unwrap();
         }
     }
 
@@ -1522,6 +1529,7 @@ async fn the_daily_import_does_not_replace_a_moved_order(owner: PgPool) {
     let run = w.daily_orders(daily).await;
     let report = run.report.unwrap();
     assert_eq!((report.new, report.existing), (1, 0), "{report:?}");
+    assert_eq!((report.records, report.invalid_rows), (1, 1));
     assert_eq!(report.counts["number_taken"], 1);
     assert_eq!(
         (report.errors[0].line, report.errors[0].code.as_str()),
@@ -1765,6 +1773,44 @@ async fn a_picture_counts_when_the_shop_can_show_it(owner: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn two_chains_of_picture_jobs_bring_a_picture_once(owner: PgPool) {
+    let w = World::new(owner).await;
+    w.put("/slow/a.jpg", jpeg(10));
+    let mut thing = product("1", "Hrnek", vec![variant("A", "10", "1")]);
+    if let Data::Product(p) = &mut thing.data {
+        p.pictures = vec![commerce::moving::record::Picture {
+            url: format!("{}/slow/a.jpg", w.base),
+            alt: None,
+        }];
+    }
+    let id = w.staged("stary.example", &[thing]).await;
+    w.write(id).await;
+    let chain = || {
+        let job = (Uuid::now_v7(), 0);
+        run::pictures_step(&w.db, &w.worker, w.shop.tenant, id, job)
+    };
+    let (first, second, ()) = tokio::join!(
+        chain(),
+        async {
+            w.web.slow_asked.acquire().await.unwrap().forget();
+            chain().await
+        },
+        async {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            w.web.slow_goes.add_permits(2);
+        }
+    );
+    first.unwrap();
+    second.unwrap();
+    assert_eq!(w.product("A").await.media.len(), 1);
+    let copies: i64 = sqlx::query_scalar("SELECT count(*) FROM assets WHERE filename = 'a.jpg'")
+        .fetch_one(&mut *w.tx().await)
+        .await
+        .unwrap();
+    assert_eq!(copies, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn an_erased_person_does_not_come_back_with_something_new(owner: PgPool) {
     let w = World::new(owner).await;
     let customers = String::from_utf8(fixture("customers.csv")).unwrap();
@@ -1958,6 +2004,35 @@ async fn the_newest_word_about_the_newsletter_counts(owner: PgPool) {
     let id = w.staged("stary.example", &refused(10)).await;
     w.write(id).await;
     assert_eq!(status().await, "unsubscribed", "said no there after that");
+
+    let mut tx = w.tx().await;
+    sqlx::query(
+        "WITH account AS (INSERT INTO customers (tenant_id, email, locale)
+                          VALUES ($1, 'ne@example.com', 'cs') RETURNING id)
+         INSERT INTO consent_records (tenant_id, subject_type, subject_id, purpose, granted,
+                                      text_version, source, at)
+         SELECT $1, 'customer', id::text, 'email_marketing', true, 'v1', 'web',
+                now() - interval '5 days' FROM account",
+    )
+    .bind(w.shop.tenant)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE subscribers SET status = 'subscribed'")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let id = w.staged("stary.example", &refused(7)).await;
+    w.write(id).await;
+    assert_eq!(
+        status().await,
+        "subscribed",
+        "agreed in the account after that"
+    );
+    let id = w.staged("stary.example", &refused(3)).await;
+    w.write(id).await;
+    assert_eq!(status().await, "unsubscribed");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -2026,4 +2101,200 @@ async fn products_over_the_plan_arrive_as_drafts(owner: PgPool) {
     assert_eq!(active().await, 500);
     assert_eq!(w.product("E").await.status, ProductStatus::Draft);
     assert_eq!(w.offer("E").await, ([("CZK".into(), 10_000)].into(), 5));
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum At {
+    Text,
+    Cover,
+}
+
+async fn a_save_meets_a_picture(owner: PgPool, kind: &str, at: At) {
+    let w = World::new(owner).await;
+    w.put("/a.jpg", jpeg(1));
+    let url = format!("{}/a.jpg", w.base);
+    let old = Text {
+        html: (at == At::Text).then(|| format!(r#"<p>Text<img src="{url}"></p>"#)),
+        ..text("Starý název")
+    };
+    let image = (at == At::Cover).then(|| commerce::moving::record::Picture {
+        url: url.clone(),
+        alt: None,
+    });
+    let moved = match kind {
+        "product" => {
+            let mut r = product("1", "Starý název", vec![variant("A", "10", "1")]);
+            if let Data::Product(p) = &mut r.data {
+                p.texts = vec![old];
+            }
+            r
+        }
+        "category" => record(
+            "1",
+            Data::Category(commerce::moving::record::Category {
+                parent: None,
+                texts: vec![old],
+                image,
+                position: None,
+                visibility: Visibility::Public,
+            }),
+        ),
+        _ => record(
+            "1",
+            Data::Page(Page {
+                kind: PageKind::BlogPost,
+                texts: vec![old],
+                published_at: None,
+                image,
+            }),
+        ),
+    };
+    let id = w.staged("stary.example", &[moved]).await;
+    w.write(id).await;
+    let turn = || {
+        let chain = (Uuid::now_v7(), 0);
+        run::pictures_step(&w.db, &w.worker, w.shop.tenant, id, chain)
+    };
+    if at == At::Text {
+        turn().await.unwrap();
+        w.encode().await;
+    }
+    let entity: Uuid = sqlx::query_scalar("SELECT entity_id FROM move_pictures")
+        .fetch_one(&mut *w.tx().await)
+        .await
+        .unwrap();
+
+    let mut here = w.tx().await;
+    match kind {
+        "product" => {
+            let now = products::get(&mut here, entity).await.unwrap();
+            let mut input = products::product_input(&now);
+            input.translations[0].name = "Náš název".into();
+            products::replace(&mut here, ACTOR, entity, &input)
+                .await
+                .unwrap();
+        }
+        "category" => {
+            let mut now = categories::get(&mut here, entity).await.unwrap();
+            now.translations[0].name = "Náš název".into();
+            let input = CategoryUpdate {
+                image_asset_id: now.image_asset_id,
+                size_guide_id: now.size_guide_id,
+                translations: now.translations,
+            };
+            categories::update(&mut here, ACTOR, entity, &input)
+                .await
+                .unwrap();
+        }
+        _ => {
+            let now = content::get(&mut here, entity).await.unwrap();
+            let mut input = PageInput {
+                kind: now.kind,
+                legal_type: now.legal_type,
+                status: now.status,
+                published_at: now.published_at,
+                image_asset_id: now.image_asset_id,
+                translations: now.translations,
+                still_covers_experiments: false,
+            };
+            input.translations[0].title = "Náš název".into();
+            content::update(&mut here, ACTOR, entity, &input)
+                .await
+                .unwrap();
+        }
+    }
+    let (turned, ()) = tokio::join!(turn(), async {
+        w.somebody_waits_for_a_lock().await;
+        here.commit().await.unwrap();
+    });
+    turned.unwrap();
+
+    let mut tx = w.tx().await;
+    let (name, html, cover) = match kind {
+        "product" => {
+            let now = products::get(&mut tx, entity).await.unwrap();
+            let t = now.translations[0].clone();
+            (t.name, t.description_html, None)
+        }
+        "category" => {
+            let now = categories::get(&mut tx, entity).await.unwrap();
+            let t = now.translations[0].clone();
+            (t.name, t.description_html, now.image_asset_id)
+        }
+        _ => {
+            let now = content::get(&mut tx, entity).await.unwrap();
+            let t = now.translations[0].clone();
+            let html = t.blocks.iter().find_map(|b| match b {
+                Block::RichText { html } => Some(html.clone()),
+                _ => None,
+            });
+            (t.title, html.unwrap_or_default(), now.image_asset_id)
+        }
+    };
+    assert_eq!(name, "Náš název", "what was saved meanwhile stays");
+    match at {
+        At::Text => assert!(
+            html.contains("src=\"/media/") && !html.contains(&url),
+            "{html}"
+        ),
+        At::Cover => assert!(cover.is_some()),
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_product_saved_while_its_text_gets_a_picture_is_kept(owner: PgPool) {
+    a_save_meets_a_picture(owner, "product", At::Text).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_category_saved_while_its_text_gets_a_picture_is_kept(owner: PgPool) {
+    a_save_meets_a_picture(owner, "category", At::Text).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_post_saved_while_its_text_gets_a_picture_is_kept(owner: PgPool) {
+    a_save_meets_a_picture(owner, "page", At::Text).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_category_saved_while_it_gets_its_cover_is_kept(owner: PgPool) {
+    a_save_meets_a_picture(owner, "category", At::Cover).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_post_saved_while_it_gets_its_cover_is_kept(owner: PgPool) {
+    a_save_meets_a_picture(owner, "page", At::Cover).await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_menu_saved_while_the_run_writes_one_is_kept(owner: PgPool) {
+    let w = World::new(owner).await;
+    let items = vec![MenuItem {
+        labels: BTreeMap::from([("cs".into(), "Ze starého".into())]),
+        target: Target::Home,
+        children: Vec::new(),
+    }];
+    let place = Place::Main;
+    let id = w
+        .staged(
+            "stary.example",
+            &[record("m", Data::Menu(Menu { place, items }))],
+        )
+        .await;
+    let ours = MenuInput {
+        items: vec![MenuEntry {
+            label_i18n: BTreeMap::from([("cs".into(), "Naše".into())]),
+            link: MenuLink::Url { url: "/".into() },
+            children: Vec::new(),
+        }],
+    };
+    let mut here = w.tx().await;
+    menus::put(&mut here, ACTOR, "main", &ours).await.unwrap();
+    let (done, ()) = tokio::join!(w.write(id), async {
+        w.somebody_waits_for_a_lock().await;
+        here.commit().await.unwrap();
+    });
+    let now = menus::entries(&mut w.tx().await, "main").await.unwrap();
+    assert_eq!(now.unwrap()[0].label_i18n["cs"], "Naše");
+    assert_eq!(part(&done.result, Part::Menus).note_count("menu_kept"), 1);
 }

@@ -3,7 +3,7 @@ import { A, useLocation } from "@solidjs/router";
 import { createMemo, type JSX, Show } from "solid-js";
 import { errorMessage, formatDate, plural, t } from "../i18n/index.ts";
 import { useMembership } from "../lib/me.ts";
-import { type Feature, noticeOf, refusalOf, useShopPlan } from "../lib/plan.ts";
+import { type Feature, needsPlan, noticeOf, useShopPlan } from "../lib/plan.ts";
 
 export function ToPlans() {
   const { can } = useMembership();
@@ -18,7 +18,7 @@ export function ToPlans() {
 
 export function PlanWay(props: { error: unknown }) {
   return (
-    <Show when={refusalOf(props.error)}>
+    <Show when={needsPlan(props.error)}>
       <ToPlans />
     </Show>
   );

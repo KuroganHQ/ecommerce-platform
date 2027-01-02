@@ -483,7 +483,6 @@ fn batch(read: Vec<Result<Record, Note>>, window: &Window) -> Batch {
     batch
 }
 
-/// Parents first; `all` in the shape of the API.
 pub(super) fn categories(
     all: &[Value],
     addresses: &HashMap<SourceId, String>,

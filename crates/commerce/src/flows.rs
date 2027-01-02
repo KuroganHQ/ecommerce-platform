@@ -18,6 +18,7 @@ use crate::checkout_access::ShopOrigin;
 use crate::consent::{self, ConsentPurpose, Subject};
 use crate::link_access::{self, Scope};
 use crate::notifications::{self, Brand, Email, Template};
+use crate::plans;
 use crate::storefront::{self, Context, PlatformLink, PublicUrls};
 
 pub const EVENT_JOB: &str = "flows.event";
@@ -464,6 +465,9 @@ async fn execute_one(
         .map_err(|e| Error::Internal(e.to_string()))?;
     if !row.try_get::<bool, _>("enabled")? {
         return finish(tx, id, "cancelled", "disabled").await;
+    }
+    if plans::is_closed(tx).await? {
+        return finish(tx, id, "cancelled", "shop_closed").await;
     }
     match kind.as_str() {
         "abandoned_cart" => execute_cart(tx, urls, id, source, step, &config, now).await,
@@ -1060,6 +1064,9 @@ pub async fn watch_event(
     now: DateTime<Utc>,
 ) -> Result<u64, Error> {
     if kind != "inventory.changed" && kind != "price.changed" {
+        return Ok(0);
+    }
+    if plans::is_closed(tx).await? {
         return Ok(0);
     }
     ensure_defaults(tx).await?;

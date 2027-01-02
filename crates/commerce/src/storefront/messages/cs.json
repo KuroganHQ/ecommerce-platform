@@ -216,6 +216,7 @@
   "checkout.delivery_on": "Doručení: {from}",
   "checkout.ready_between": "K vyzvednutí mezi {from} a {to}",
   "checkout.ready_on": "K vyzvednutí: {from}",
+  "checkout.shop_closed": "Obchod je teď zavřený a nové objednávky nepřijímá.",
   "checkout.too_many_tries": "Zkoušeli jste to příliš mnohokrát, zkuste to znovu za minutu.",
   "common.no": "Ne",
   "common.yes": "Ano",

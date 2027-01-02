@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, segment_id, content, status, scheduled_at, started_at, finished_at,\n                created_at, updated_at, refused_needs, refused_left\n         FROM campaigns ORDER BY id DESC LIMIT 200",
+  "query": "SELECT id, name, segment_id, content, status, scheduled_at, started_at, finished_at,\n                created_at, updated_at, refused_needs, refused_left,\n                stopped_by_closing\n         FROM campaigns WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -134,10 +134,23 @@
             "name": "refused_left"
           }
         }
+      },
+      {
+        "ordinal": 12,
+        "name": "stopped_by_closing",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "stopped_by_closing"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Uuid"
+      ]
     },
     "nullable": [
       false,
@@ -151,8 +164,9 @@
       false,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "0f76c9931562e8b966ac42d7945111e6d84ed470069876953f971c630e7ee49d"
+  "hash": "72250a5a48849cf32d8a836adec84962fab7e0abccc249004b69dc314f8b2a0c"
 }
