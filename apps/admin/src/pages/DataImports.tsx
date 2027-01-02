@@ -117,9 +117,7 @@ function outcome({ status, report, progress }: Run): string {
   const bad = report.invalid_rows;
   const count = progress.done - (progress.outcomes.number_taken ?? 0);
   if (status === "applied")
-    return bad
-      ? t("data.importedAndSkipped", { count, bad })
-      : t("data.importedCount", { count });
+    return bad ? t("data.importedAndSkipped", { count, bad }) : t("data.importedCount", { count });
   return bad
     ? t("data.toImportAndBad", { count: report.records, bad })
     : t("data.toImportCount", { count: report.records });
