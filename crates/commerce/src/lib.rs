@@ -50,6 +50,7 @@ pub mod markets;
 pub mod media;
 pub mod modules;
 pub mod money;
+pub mod moving;
 pub mod notifications;
 pub mod ops;
 pub mod order_access;
