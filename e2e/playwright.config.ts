@@ -12,6 +12,7 @@ const publishesThemes = [
 ];
 const sharedState = [
   "admin/flows.spec.ts",
+  "checkout/closed-shop.spec.ts",
   "checkout/flows.spec.ts",
   "checkout/reviews.spec.ts",
   "admin/newsletter.spec.ts",

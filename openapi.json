@@ -41820,7 +41820,8 @@
           "status",
           "created_at",
           "updated_at",
-          "stats"
+          "stats",
+          "stopped_by_closing"
         ],
         "properties": {
           "content": {
@@ -41887,6 +41888,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/CampaignStatus"
+          },
+          "stopped_by_closing": {
+            "type": "boolean",
+            "description": "The shop was closed when its time came, so it was not sent, or not to the rest."
           },
           "updated_at": {
             "type": "string",
@@ -43195,6 +43200,53 @@
           "url": {
             "type": "string",
             "description": "Where to redirect (exactly what the campaign linked to)."
+          }
+        }
+      },
+      "ClosedLegalPage": {
+        "type": "object",
+        "required": [
+          "legal_type",
+          "locale",
+          "slug",
+          "title"
+        ],
+        "properties": {
+          "legal_type": {
+            "$ref": "#/components/schemas/LegalType"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string",
+            "description": "The page is `/pages/<slug>`."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ClosedShop": {
+        "type": "object",
+        "required": [
+          "name",
+          "seller",
+          "legal_pages"
+        ],
+        "properties": {
+          "legal_pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClosedLegalPage"
+            },
+            "description": "Published legal pages in every language, in the order the shop's footer has them."
+          },
+          "name": {
+            "type": "string"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/LegalEntity"
           }
         }
       },
@@ -60075,6 +60127,25 @@
               "$ref": "#/components/schemas/CheckoutOriginPolicy"
             },
             "description": "Checkout policy of each exact origin of this hostname. An origin without one is isolated."
+          },
+          "closed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClosedShop",
+                "description": "Set while the shop is closed for visitors."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closes_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the shop stops selling unless somebody pays before. Ask again from that moment on:\ntime alone closes a shop."
           },
           "country_codes": {
             "type": "array",

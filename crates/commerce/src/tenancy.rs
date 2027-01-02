@@ -11,9 +11,10 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::checkout_access::ShopOrigin;
+use crate::closing::{self, ClosedShop};
 use crate::domain_checks::{self, DnsCheck, DomainRecord};
 use crate::markets::HomeMarket;
-use crate::{audit, capability, id, pricing, storefront, themes, unique_violation};
+use crate::{audit, capability, id, plans, pricing, storefront, themes, unique_violation};
 
 /// Staff roles, weakest first (spec §5.3). `staff` has no settings, payment config, staff
 /// management or exports.
@@ -839,6 +840,11 @@ pub struct Resolved {
     pub experiment: Option<crate::experiments::ExperimentRef>,
     /// Whether AI assistants may use the shop over MCP.
     pub assistant_access: bool,
+    /// When the shop stops selling unless somebody pays before. Ask again from that moment on:
+    /// time alone closes a shop.
+    pub closes_at: Option<DateTime<Utc>>,
+    /// Set while the shop is closed for visitors.
+    pub closed: Option<ClosedShop>,
 }
 
 /// Where checkout runs for one exact shop origin (same-origin-checkout.md, Routing).
@@ -1128,7 +1134,7 @@ async fn account_shop_host(db: &PgPool, label: &str) -> Result<Option<String>, E
 
 async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Error> {
     let Some(d) = sqlx::query!(
-        r#"SELECT d.tenant_id, d.market_id, t.slug, s.token AS "token?",
+        r#"SELECT d.tenant_id, d.market_id, t.slug, t.name, s.token AS "token?",
                 t.settings -> 'assistant_access' IS DISTINCT FROM 'false'::jsonb
                     AS "assistant_access!",
                 (SELECT m.hostname FROM platform.domains m
@@ -1182,6 +1188,12 @@ async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Err
     .await?;
     let theme = themes::active(&mut tx).await?;
     let experiment = crate::experiments::running(&mut tx).await?;
+    let state = plans::state(&mut tx, d.tenant_id).await?;
+    let closed = if state.is_closed() {
+        Some(closing::closed_shop(&mut tx, d.name, Utc::now()).await?)
+    } else {
+        None
+    };
     tx.commit().await?;
     Ok(Some(Resolved {
         shop_hostname: host.clone(),
@@ -1205,6 +1217,8 @@ async fn resolve_shop(db: &PgPool, host: String) -> Result<Option<Resolved>, Err
         checkout_origins,
         experiment,
         assistant_access: d.assistant_access,
+        closes_at: state.closes_at(),
+        closed,
     }))
 }
 

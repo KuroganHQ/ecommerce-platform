@@ -9,7 +9,7 @@ use crate::checkout_access::{self, enter, require};
 use crate::link_access::{self, Scope};
 use crate::storefront::{self, Context, PlatformLink};
 use crate::tenancy::CheckoutMode;
-use crate::{capability, orders};
+use crate::{capability, orders, plans};
 
 const LINK_MINUTES: i32 = 30;
 
@@ -65,6 +65,7 @@ pub async fn link(
     if orders::customer_of(tx, order).await? != Some(customer) {
         return Err(Error::NotFound);
     }
+    plans::ensure_open(tx).await?;
     sqlx::query!(
         "DELETE FROM flow_restore_tokens WHERE order_id = $1 AND expires_at < now()",
         order

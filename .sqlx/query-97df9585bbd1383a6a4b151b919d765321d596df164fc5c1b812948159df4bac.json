@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.tenant_id, d.market_id, t.slug, s.token AS \"token?\",\n                t.settings -> 'assistant_access' IS DISTINCT FROM 'false'::jsonb\n                    AS \"assistant_access!\",\n                (SELECT m.hostname FROM platform.domains m\n                 WHERE m.market_id = d.market_id AND m.is_primary AND m.verified_at IS NOT NULL\n                   AND m.certificate_at IS NOT NULL AND m.hostname <> d.hostname\n                ) AS \"redirect_hostname?\"\n         FROM platform.domains d JOIN platform.tenants t ON t.id = d.tenant_id\n         LEFT JOIN platform.storefront_tokens s ON s.tenant_id = t.id AND s.expires_at IS NULL\n         WHERE d.hostname = $1 AND d.verified_at IS NOT NULL AND t.status = 'active'",
+  "query": "SELECT d.tenant_id, d.market_id, t.slug, t.name, s.token AS \"token?\",\n                t.settings -> 'assistant_access' IS DISTINCT FROM 'false'::jsonb\n                    AS \"assistant_access!\",\n                (SELECT m.hostname FROM platform.domains m\n                 WHERE m.market_id = d.market_id AND m.is_primary AND m.verified_at IS NOT NULL\n                   AND m.certificate_at IS NOT NULL AND m.hostname <> d.hostname\n                ) AS \"redirect_hostname?\"\n         FROM platform.domains d JOIN platform.tenants t ON t.id = d.tenant_id\n         LEFT JOIN platform.storefront_tokens s ON s.tenant_id = t.id AND s.expires_at IS NULL\n         WHERE d.hostname = $1 AND d.verified_at IS NOT NULL AND t.status = 'active'",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "platform.tenants",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "token?",
         "type_info": "Text",
         "origin": {
@@ -48,13 +59,13 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "assistant_access!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "redirect_hostname?",
         "type_info": "Text",
         "origin": "Expression"
@@ -69,10 +80,11 @@
       false,
       false,
       false,
+      false,
       true,
       null,
       null
     ]
   },
-  "hash": "c9ccdda1152eca18039b1704033ecc154d1de8d97314da9b6fc4c83f7d839638"
+  "hash": "97df9585bbd1383a6a4b151b919d765321d596df164fc5c1b812948159df4bac"
 }
