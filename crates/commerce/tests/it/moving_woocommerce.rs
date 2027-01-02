@@ -51,9 +51,7 @@ struct State {
     by_query: bool,
     only_at: Option<String>,
     meanwhile: Vec<fn(&mut Vec<Value>)>,
-    /// Lists ask to wait from this offset on.
     busy_from: Option<usize>,
-    /// The login may read what everybody reads and nothing more.
     only_reader: bool,
     hosts: Vec<String>,
     asked: Vec<String>,
