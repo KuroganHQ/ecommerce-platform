@@ -13,7 +13,7 @@ const day = (iso: string) =>
   new Intl.DateTimeFormat(locale(), { dateStyle: "medium" }).format(new Date(iso));
 
 const ICONS: Record<PartReport["part"], IconName> = {
-  categories: "bullet",
+  categories: "list-bullet",
   products: "package",
   customers: "users",
   marketing: "mail",

@@ -27,9 +27,8 @@ export function Start(props: {
 }) {
   const markets = useMarkets();
   const keys = submission();
-  const [platform, setPlatform] = createSignal(
-    platformOf(props.from)?.id ?? (PLATFORMS.length === 1 ? PLATFORMS[0]?.id : undefined),
-  );
+  const only = () => (PLATFORMS.length === 1 ? PLATFORMS[0]?.id : undefined);
+  const [platform, setPlatform] = createSignal(props.from ? platformOf(props.from)?.id : only());
   const [address, setAddress] = createSignal(props.address ?? "");
   const [market, setMarket] = createSignal("");
   const all = () => markets.data?.items ?? [];
