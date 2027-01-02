@@ -99,7 +99,10 @@ function list(c: Context, all: Entity[], route: string, isSignedIn: boolean) {
   const from = Number(q("offset") ?? (Number(q("page") ?? 1) - 1) * size);
   c.header("X-WP-Total", String(found.length));
   c.header("X-WP-TotalPages", String(Math.ceil(found.length / size)));
-  return c.json(found.slice(from, from + size));
+  const fields = q("_fields")?.split(",");
+  const shown = (v: Entity) =>
+    fields ? Object.fromEntries(Object.entries(v).filter(([key]) => fields.includes(key))) : v;
+  return c.json(found.slice(from, from + size).map(shown));
 }
 
 function asVisitor({ password: _, ...page }: Entity): Entity {

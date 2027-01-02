@@ -21,6 +21,12 @@ const PRODUCTS: u64 = 20;
 const ORDERS: u64 = 50;
 const OTHERS: u64 = 100;
 
+const CUSTOMER: &str = "_fields=id,email,first_name,last_name,billing,shipping";
+const ORDER: &str = "_fields=id,number,status,currency,date_created_gmt,discount_total,\
+    discount_tax,shipping_total,shipping_tax,total,total_tax,customer_id,customer_note,billing,\
+    shipping,payment_method_title,line_items,shipping_lines,fee_lines,refunds";
+const REVIEW: &str = "_fields=id,date_created_gmt,product_id,reviewer,review,rating";
+
 /// What a merchant gives us to read their shop.
 pub struct Access<'a> {
     pub address: &'a str,
@@ -260,7 +266,7 @@ impl Shop {
     }
 
     async fn orders(&self, after: Option<&str>) -> Result<Batch, ReadError> {
-        let list = ("/wc/v3/orders", "", "orders");
+        let list = ("/wc/v3/orders", ORDER, "orders");
         let window = self.site.window(Api::Shop, list, ORDERS, after).await?;
         let mut read = Vec::new();
         for v in window.items.iter().filter(|v| !sales::is_cart(v)) {
@@ -278,12 +284,10 @@ impl Shop {
 
     async fn simple(
         &self,
-        route: &str,
-        what: &str,
+        list: (&str, &str, &str),
         after: Option<&str>,
         record: impl Fn(&Value) -> Result<Record, Note>,
     ) -> Result<Batch, ReadError> {
-        let list = (route, "", what);
         let window = self.site.window(Api::Shop, list, OTHERS, after).await?;
         let read = window.items.iter().map(record).collect();
         Ok(batch(read, &window))
@@ -478,8 +482,12 @@ impl Reader for Shop {
             Part::Categories => self.categories(after).await,
             Part::Products => self.products(after).await,
             Part::Customers => {
-                self.simple("/wc/v3/customers", "customers", after, sales::customer)
-                    .await
+                self.simple(
+                    ("/wc/v3/customers", CUSTOMER, "customers"),
+                    after,
+                    sales::customer,
+                )
+                .await
             }
             Part::Orders => self.orders(after).await,
             Part::Pages => self.pages(after).await,
@@ -487,13 +495,17 @@ impl Reader for Shop {
             Part::Coupons => {
                 let net = self.settings.taxed && !self.settings.with_vat;
                 let coupon = |v: &Value| sales::coupon(v, &self.settings.currency, net, self.now);
-                self.simple("/wc/v3/coupons", "coupons", after, coupon)
+                self.simple(("/wc/v3/coupons", "", "coupons"), after, coupon)
                     .await
             }
             Part::Reviews => {
                 let review = |v: &Value| sales::review(v, &self.locale);
-                self.simple("/wc/v3/products/reviews", "reviews", after, review)
-                    .await
+                self.simple(
+                    ("/wc/v3/products/reviews", REVIEW, "reviews"),
+                    after,
+                    review,
+                )
+                .await
             }
             Part::Menus | Part::Marketing | Part::Redirects => Ok(Batch::default()),
         }

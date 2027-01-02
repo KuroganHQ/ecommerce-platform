@@ -198,7 +198,13 @@ fn answer(state: &mut State, uri: &Uri, headers: &HeaderMap) -> Response {
     let size = number("per_page").unwrap_or(10);
     let from = number("offset").unwrap_or_else(|| (number("page").unwrap_or(1) - 1) * size);
     let total = found.len();
-    let page: Vec<Value> = found.into_iter().skip(from).take(size).collect();
+    let mut page: Vec<Value> = found.into_iter().skip(from).take(size).collect();
+    if let Some(fields) = query.get("_fields") {
+        let wanted: Vec<&str> = fields.split(',').collect();
+        for v in page.iter_mut().filter_map(Value::as_object_mut) {
+            v.retain(|key, _| wanted.contains(&key.as_str()));
+        }
+    }
     ([("x-wp-total", total.to_string())], Json(page)).into_response()
 }
 
@@ -688,11 +694,12 @@ async fn a_review_needs_its_stars() {
         notes(&skipped),
         [("incomplete_review", Some("rating"), "Petr")]
     );
-    assert!(
-        old.asked()
-            .iter()
-            .all(|uri| !uri.contains("reviewer_email"))
-    );
+    let asked = old.asked();
+    let reviews = asked
+        .iter()
+        .find(|uri| uri.contains("/reviews?_fields="))
+        .unwrap();
+    assert!(!reviews.contains("reviewer_email"));
 }
 
 fn published(records: &[Record]) -> Vec<(&str, PageKind, bool)> {
@@ -1094,6 +1101,8 @@ fn a_file_that_is_not_the_right_one_is_refused_by_name() {
     assert_eq!(code(Some("sku,price\nA,1\n"), None), "not_product_export");
     let half = &CONTENT[..CONTENT.len() / 2 + 1];
     assert_eq!(code(None, Some(half)), "file_cut_off");
+    let (between_items, _) = CONTENT.rsplit_once("<item>").unwrap();
+    assert_eq!(code(None, Some(between_items)), "file_cut_off");
     assert_eq!(
         code(None, Some("<rss><channel></channel></rss>")),
         "not_wordpress_export"
