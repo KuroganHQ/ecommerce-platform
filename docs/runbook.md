@@ -237,6 +237,13 @@ hand in Stripe: give it the metadata `plan` (`launch`, `grow` or `scale`).
 
 A newsletter that no longer fits when its time comes goes back to a draft and says why.
 
+A shop closes 14 days after the trial or the last paid day, by time alone: no job does it and no column says it.
+`plans::ensure_open` refuses every new cart, open checkout and order with `409 shop_closed`; the edge gets `closes_at`
+with the host and answers visitors with 503 and a page that names the seller (`apps/edge/src/closed-shop.ts` lists
+what stays open: orders with their payment and withdrawal, accounts, unsubscribing, legal pages). Newsletters that come
+due go back to the drafts, automatic emails are dropped. A payment opens the shop with the next request. Nothing is
+deleted.
+
 ## 6. Analytics and privacy
 
 - Before consent: only edge counters per route template and day, no identifiers, no cookies.

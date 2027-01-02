@@ -3041,6 +3041,8 @@ export const en = {
     sku_taken: "This SKU is already used by another product.",
     slug_taken: "This URL slug is already used.",
     already_exists: "It already exists.",
+    shop_closed:
+      "Your shop is closed for customers, so it takes no new orders and sends no newsletters.",
     variant_options_taken: "Two variants have the same option values.",
     idempotency_conflict:
       "This action was already submitted with different data. Reload and retry.",
@@ -5632,6 +5634,13 @@ export const en = {
     refusedTitle: "The newsletter was not sent",
     refusedText:
       "It had {{needs}} recipients and your plan had {{left}} emails left for the month.",
+    closedNotSent:
+      "The shop was closed when its time came. When the shop is open again, you can schedule it again.",
+    closedCutShortTitle: "Sending stopped part-way",
+    closedCutShort: "The shop closed while it was being sent, so some people did not get it.",
+    closedWaitingTitle: "This newsletter will not go out",
+    closedWaiting:
+      "Your shop is closed for customers. If it is still closed at the planned time, the newsletter returns to your drafts.",
     subscribers: "Subscribers",
     subscribersDesc: "People who signed up for your newsletter.",
     searchEmail: "Search by email",
@@ -6081,6 +6090,7 @@ export const en = {
     reason_flow_disabled: "The automation was off",
     reason_flow_cancelled: "Stopped",
     reason_schedule_exhausted: "No more emails planned",
+    reason_shop_closed: "The shop was closed",
     reason_order_missing: "Order no longer exists",
     reason_order_not_delivered: "Order not delivered",
     reason_order_closed: "Order closed",
@@ -7724,10 +7734,11 @@ export const en = {
     },
     trialOver: "Your free trial ends today.",
     graceTitle: "Your shop closes for customers on {{date}}",
-    graceDesc: "It has no plan now. It still sells; choose a plan and it stays open.",
+    graceDesc:
+      "It has no plan now. It still sells until then; after that day customers see that the shop is closed and cannot order. Choose a plan and it stays open.",
     closedTitle: "Your shop is closed for customers",
     closedDesc:
-      "It closed on {{date}} because it has no plan. Your products and orders are safe. Choose a plan and the shop opens again at once.",
+      "It closed on {{date}} because it has no plan. Customers cannot order, and no newsletters or automatic emails go out. Your products are safe, and you can still ship, refund and invoice the orders you have. Choose a plan and the shop opens again at once.",
     costMonth: "{{price}} a month without VAT",
     costYear: "{{price}} a year without VAT",
     nextPayment: "Next payment on {{date}}.",

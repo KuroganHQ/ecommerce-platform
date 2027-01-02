@@ -201,7 +201,7 @@ one sentence and one button.
 ## What the plan allows
 
 The server checks every limit and refuses with `plan_limit_reached` or `plan_feature_missing`. `errorMessage` turns both
-into a sentence with the numbers and the plan that has room, so a page shows `<ErrorText error={...} />`
+into a sentence with the numbers and the plan that has room, and `shop_closed` into one that says the shop is closed, so a page shows `<ErrorText error={...} />`
 (`components/Plan.tsx`), which adds the link to the plans for the owner and the words "ask the owner" for the rest;
 `PlanWay` is the link alone, for an `ErrorState`. Nothing disappears from the menu because of the plan: a page whose
 feature the plan lacks says so at the top with `<PlanLacks feature="..." />`. The line above every page in the last week

@@ -16,6 +16,10 @@ export function useShopPlan() {
 
 export const refusalOf = (error: unknown) => (error instanceof ApiError ? error.plan : undefined);
 
+/** The plans page is the way out of this refusal. */
+export const needsPlan = (error: unknown) =>
+  refusalOf(error) !== undefined || (error instanceof ApiError && error.code === "shop_closed");
+
 const DAY = 86_400_000;
 const SOON_DAYS = 7;
 

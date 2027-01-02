@@ -19,6 +19,7 @@ import { PickupMap } from "../components/order/PickupMap.tsx";
 import { PickupPoints } from "../components/order/PickupPoints.tsx";
 import { viewMoney } from "../components/order/shared.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { PlanWay } from "../components/Plan.tsx";
 import { errorMessage, languageInText, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
@@ -169,7 +170,11 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
   const [shown, setShown] = createSignal<Preview>();
   const [dropped, setDropped] = createSignal("");
   const [tried, setTried] = createSignal(false);
-  const [notice, setNotice] = createSignal<{ tone: "warning" | "error"; text: string }>();
+  const [notice, setNotice] = createSignal<{
+    tone: "warning" | "error";
+    text: string;
+    error?: unknown;
+  }>();
   const [creating, setCreating] = createSignal(false);
   const [loading, setLoading] = createSignal<Person>();
   const [mapOpen, setMapOpen] = createSignal(false);
@@ -273,8 +278,8 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     return gap && t("newOrder.onlyInStock", { count: gap.available });
   };
 
-  const stop = (tone: "warning" | "error", text: string) => {
-    setNotice({ tone, text });
+  const stop = (tone: "warning" | "error", text: string, error?: unknown) => {
+    setNotice({ tone, text, error });
     queueMicrotask(() => alertBox?.focus());
   };
 
@@ -387,7 +392,7 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
     } catch (e) {
       answered = e instanceof ApiError && e.status < 500;
       if (!alive) return;
-      stop("error", posted && !answered ? t("newOrder.unanswered") : problemText(e));
+      stop("error", posted && !answered ? t("newOrder.unanswered") : problemText(e), e);
       if (answered) void preview.refetch();
     } finally {
       askAgain = answered;
@@ -662,13 +667,13 @@ function OrderForm(props: { markets: Schemas["Market"][]; first: Schemas["Market
                     )
                   }
                 >
-                  {problemText(preview.error)}
+                  {problemText(preview.error)} <PlanWay error={preview.error} />
                 </Alert>
               </Show>
               <Show when={notice()}>
                 {(n) => (
                   <Alert tone={n().tone} live>
-                    {n().text}
+                    {n().text} <PlanWay error={n().error} />
                   </Alert>
                 )}
               </Show>
