@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Collapse,
   FileInput,
   Icon,
@@ -38,7 +39,41 @@ export function Files(props: { move: Move; platform: PlatformEntry; onChange: (m
       <For each={props.platform.files}>
         {(entry) => <FileCard entry={entry} move={props.move} onChange={props.onChange} />}
       </For>
+      <For each={props.platform.answers}>
+        {(answer) => <Answer answer={answer} move={props.move} onChange={props.onChange} />}
+      </For>
     </section>
+  );
+}
+
+function Answer(props: {
+  answer: NonNullable<PlatformEntry["answers"]>[number];
+  move: Move;
+  onChange: (m: Move) => void;
+}) {
+  const save = createMutation(() => ({
+    mutationFn: (yes: boolean) =>
+      unwrap(
+        api.PUT("/admin/v1/moves/{id}/access", {
+          params: { header: tenantHeader(), path: { id: props.move.id } },
+          body: { values: { [props.answer.name]: yes ? "yes" : "" } },
+        }),
+      ),
+    onSuccess: props.onChange,
+  }));
+  return (
+    <div class="flex flex-col gap-2">
+      <Checkbox
+        label={t(props.answer.label)}
+        description={t(props.answer.hint)}
+        checked={save.isPending ? save.variables : props.move.access.includes(props.answer.name)}
+        disabled={save.isPending}
+        onChange={(yes) => save.mutate(yes)}
+      />
+      <Show when={save.isError}>
+        <Alert tone="error">{moveError(save.error)}</Alert>
+      </Show>
+    </div>
   );
 }
 

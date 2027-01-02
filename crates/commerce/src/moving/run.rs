@@ -607,10 +607,15 @@ pub async fn set_access(
     let mut access = opened(Some(secrets), tenant, &r)?;
     let mut files = r.files()?;
     for (name, value) in &input.values {
-        let known = if files_way {
+        let is_answer = files_way && source::answers(platform).contains(&name.as_str());
+        let is_link = files_way && !is_answer;
+        let known = if is_answer {
+            matches!(value.trim(), "" | "yes")
+        } else if files_way {
             source::files(platform).iter().any(|k| k.name == name)
         } else {
-            source::keys(platform).iter().any(|k| k.name == name)
+            let keys = [source::keys(platform), source::optional_keys(platform)];
+            keys.iter().any(|k| k.contains(&name.as_str()))
         };
         let value = value.trim();
         if !known || value.len() > 2000 {
@@ -619,14 +624,14 @@ pub async fn set_access(
                 format!("{name:?} is not asked for"),
             ));
         }
-        if files_way {
+        if is_link {
             files.remove(name);
         }
         if value.is_empty() {
             access.remove(name);
             continue;
         }
-        if files_way {
+        if is_link {
             fetch
                 .check_https(value)
                 .map_err(|_| invalid("invalid_link", "the link must start with https://"))?;
@@ -683,10 +688,11 @@ pub async fn keys(
 pub fn refusal(e: ReadError) -> Error {
     match e {
         ReadError::Credentials => invalid("key_refused", "the old shop refused the key"),
-        ReadError::Blocked(what) => invalid(source::reason(&what), what),
+        ReadError::Blocked(what) => invalid("shop_blocks_us", what),
+        ReadError::Stop(n) => invalid(source::reason(&n.code), n.at),
         ReadError::RetryAt(at) => conflict("shop_asks_to_wait", at.to_rfc3339()),
         ReadError::Other(e) => e,
-        e => invalid("unexpected_answer", e.to_string()),
+        e => invalid("answer_unclear", e.to_string()),
     }
 }
 
@@ -741,7 +747,7 @@ pub async fn read(tx: &mut TenantTx, actor: &str, id: Uuid, input: &Parts) -> Re
         }
     } else if source::keys(r.platform()?)
         .iter()
-        .any(|k| k.required && !r.access_names.iter().any(|n| n == k.name))
+        .any(|k| !r.access_names.iter().any(|n| n == k))
     {
         return Err(conflict("nothing_to_read", "give the key first"));
     }
@@ -1206,7 +1212,8 @@ async fn read_turn(
 async fn stop(db: &PgPool, tenant: Uuid, me: (Uuid, i32), e: &ReadError) -> Result<(), Error> {
     let (code, detail) = match e {
         ReadError::Credentials => ("key_refused", String::new()),
-        ReadError::Blocked(what) => (source::reason(what), what.clone()),
+        ReadError::Blocked(what) => ("shop_blocks_us", what.clone()),
+        ReadError::Stop(n) => (n.code.as_str(), n.at.clone()),
         e => ("unexpected", e.to_string()),
     };
     fail(db, tenant, me, code, &detail).await

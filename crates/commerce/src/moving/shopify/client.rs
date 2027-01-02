@@ -144,16 +144,16 @@ impl Client {
             if let Some(got) = answer.header("x-shopify-api-version")
                 && got != API_VERSION
             {
-                return Err(ReadError::Invalid(note("unexpected_answer", got)));
+                return Err(ReadError::Invalid(note("answer_unclear", got)));
             }
             let said: Said = serde_json::from_slice(&answer.body)
-                .map_err(|_| ReadError::Blocked("not_shopify".into()))?;
+                .map_err(|_| ReadError::Stop(note("not_shopify", "")))?;
             if let Some(cost) = &said.extensions.cost {
                 self.pace(|p| p.note(query, cost));
             }
             if said.errors.is_null() {
                 return serde_json::from_value(said.data.unwrap_or_default())
-                    .map_err(|_| ReadError::Invalid(note("unexpected_answer", query.name)));
+                    .map_err(|_| ReadError::Invalid(note("answer_unclear", query.name)));
             }
             if said.errors[0]["extensions"]["code"] != "THROTTLED" {
                 return Err(refusal(query, &said.errors));
@@ -219,13 +219,13 @@ impl Client {
                 .into_iter()
                 .find(|r| said.contains(r));
             return Err(match reason {
-                Some(reason) => ReadError::Blocked(reason.into()),
+                Some(reason) => ReadError::Stop(note(reason, "")),
                 None => ReadError::Credentials,
             });
         }
         check_status(&answer)?;
         let grant: Grant = serde_json::from_slice(&answer.body)
-            .map_err(|_| ReadError::Blocked("not_shopify".into()))?;
+            .map_err(|_| ReadError::Stop(note("not_shopify", "")))?;
         Ok(grant.access_token)
     }
 }
@@ -240,11 +240,11 @@ fn unreachable(e: FetchError) -> ReadError {
 fn check_status(answer: &Answer) -> Result<(), ReadError> {
     Err(match answer.status {
         200 => return Ok(()),
-        300..=399 => ReadError::Blocked("shop_renamed".into()),
+        300..=399 => ReadError::Stop(note("shop_renamed", "")),
         401 => ReadError::Credentials,
-        402 => ReadError::Blocked("shop_frozen".into()),
-        404 => ReadError::Blocked("no_such_shop".into()),
-        423 => ReadError::Blocked("shop_locked".into()),
+        402 => ReadError::Stop(note("shop_frozen", "")),
+        404 => ReadError::Stop(note("no_such_shop", "")),
+        423 => ReadError::Stop(note("shop_locked", "")),
         status @ (429 | 430 | 500..) => {
             let now = Utc::now();
             tracing::info!(status, "Shopify asks to wait");
@@ -266,11 +266,11 @@ fn refusal(query: &Query, errors: &Value) -> ReadError {
                 .into(),
         ),
         Some("INTERNAL_SERVER_ERROR") => ReadError::RetryAt(Utc::now() + TRY_AGAIN),
-        Some("SHOP_INACTIVE") => ReadError::Blocked("shop_frozen".into()),
+        Some("SHOP_INACTIVE") => ReadError::Stop(note("shop_frozen", "")),
         _ if message.contains("not approved") => ReadError::Scope(CUSTOMER_DATA.into()),
         _ => {
             tracing::warn!(query = query.name, message, "Shopify refused a query");
-            ReadError::Invalid(note("unexpected_answer", query.name))
+            ReadError::Invalid(note("answer_unclear", query.name))
         }
     }
 }

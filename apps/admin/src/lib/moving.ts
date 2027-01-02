@@ -24,8 +24,8 @@ export interface FileEntry {
 export interface KeyEntry {
   name: string;
   label: TextKey;
-  hint?: TextKey;
   secret: boolean;
+  hint?: TextKey;
   optional?: boolean;
 }
 
@@ -46,6 +46,10 @@ export interface PlatformEntry {
   files: FileEntry[];
   keys: KeyEntry[];
   keySteps: TextKey[];
+  /** Where to get the optional keys. */
+  optionalStep?: TextKey;
+  /** Questions about the files that only the merchant can answer. */
+  answers?: { name: string; label: TextKey; hint: TextKey }[];
   rights?: Rights;
 }
 
@@ -174,8 +178,18 @@ export const PLATFORMS: readonly PlatformEntry[] = [
       shopify("orders", { ask: ["email", "currency"] }),
       shopify("redirects"),
     ],
+    answers: [
+      {
+        name: "prices_without_vat",
+        label: "move.shopify.withoutVat",
+        hint: "move.shopify.withoutVatHint",
+      },
+    ],
   },
 ];
+
+export const hasKeys = (p: PlatformEntry, m: Pick<Move, "access">): boolean =>
+  p.keys.every((k) => k.optional || m.access.includes(k.name));
 
 export const platformOf = (id: string | undefined): PlatformEntry | undefined =>
   PLATFORMS.find((p) => p.id === id);
@@ -186,9 +200,6 @@ export function fieldKey(kind: string, field: string): TextKey {
   if (field === "title" && kind === "products") return "move.field.name";
   return `move.field.${field}` as TextKey;
 }
-
-export const hasKeys = (m: Pick<Move, "platform" | "access">): boolean =>
-  (platformOf(m.platform)?.keys ?? []).every((k) => k.optional || m.access.includes(k.name));
 
 export type NoteGroup = "hand" | "stays" | "know";
 
@@ -217,7 +228,7 @@ export const NOTES = {
   sale_later: "hand",
   gone_there: "hand",
   orders_hidden: "hand",
-  coupon_rule_other: "hand",
+  coupon_condition: "hand",
   automatic_discount: "hand",
   menu_kept: "stays",
   consent_unproven: "stays",
@@ -281,7 +292,7 @@ const MEND: Partial<Record<NoteCode, string>> = {
   stock_kept: "/inventory",
   reviews_wait: "/marketing/reviews",
   coupon_rule_unknown: "/coupons",
-  coupon_rule_other: "/coupons",
+  coupon_condition: "/coupons",
   over_plan_limit: "/billing",
 };
 

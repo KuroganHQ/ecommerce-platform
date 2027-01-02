@@ -59,6 +59,7 @@ const PRODUCTS: &[Column] = &[
         "compareAtPrice",
         &["variant compare at price", "compare-at price"],
     ),
+    column("taxable", &["variant taxable", "charge tax"]),
     column("tracker", headings::TRACKER),
     column("stock", headings::QUANTITY),
     column(
@@ -145,6 +146,7 @@ pub struct Files {
     pub tenant: Uuid,
     pub id: Uuid,
     pub files: BTreeMap<String, MoveFile>,
+    pub prices_without_vat: bool,
     pub defaults: Defaults,
 }
 
@@ -254,7 +256,13 @@ impl Files {
         if rows.iter().any(|r| t.says(r, "giftCard", "true")) {
             return Err(note("gift_card", title));
         }
-        let mut notes = vec![note("currency_assumed", title), note("vat_assumed", title)];
+        let mut notes = vec![note("currency_assumed", title)];
+        let vat = if !self.prices_without_vat {
+            notes.push(note("vat_assumed", title));
+            Vat::Included
+        } else {
+            Vat::Excluded(None)
+        };
         let mut listed: Vec<_> = rows
             .iter()
             .filter_map(|r| Some((r, t.get(r, "image")?)))
@@ -311,7 +319,12 @@ impl Files {
                 prices: amount
                     .map(|amount| Price {
                         currency: self.defaults.currency.clone(),
-                        vat: Vat::Included,
+                        vat: match vat {
+                            Vat::Excluded(_) if t.says(r, "taxable", "false") => {
+                                Vat::Excluded(Some(Decimal::default()))
+                            }
+                            vat => vat,
+                        },
                         amount,
                         regular: regular(amount, t.number(r, "compareAtPrice")),
                         sale_ends: None,

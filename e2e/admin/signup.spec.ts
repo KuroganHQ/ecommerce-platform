@@ -178,7 +178,7 @@ async function createShop(page: Page, answer: string) {
 }
 
 for (const [answer, from, leads] of [
-  ["Shopify", "shopify", "/imports"],
+  ["Shopify", "shopify", "/move?from=shopify"],
   ["Shoptet", "shoptet", "/move?from=shoptet"],
   ["WooCommerce", "woocommerce", "/imports"],
   ["Yes, somewhere else", "other", "/imports"],

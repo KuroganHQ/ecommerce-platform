@@ -59,7 +59,7 @@ export default function MovePage() {
               <StepLine
                 at={stepOf(shown(), editing())}
                 done={shown()?.status === "done"}
-                key={shown()?.way === "connection"}
+                byKey={shown()?.way === "connection"}
               />
             </div>
             <Show
@@ -93,10 +93,10 @@ export default function MovePage() {
   );
 }
 
-function StepLine(props: { at: 1 | 2 | 3 | 4; done: boolean; key: boolean }) {
-  const named = (step: (typeof STEPS)[number]) =>
-    t(`move.steps.${step === "files" && props.key ? "key" : step}`);
-  const name = () => named(STEPS[props.at - 1] ?? "shop");
+function StepLine(props: { at: 1 | 2 | 3 | 4; done: boolean; byKey: boolean }) {
+  const label = (step: (typeof STEPS)[number]) =>
+    t(`move.steps.${step === "files" && props.byKey ? "key" : step}`);
+  const name = () => label(STEPS[props.at - 1] ?? "shop");
   return (
     <>
       <p class="sr-only">{t("move.step", { n: props.at, name: name() })}</p>
@@ -114,7 +114,7 @@ function StepLine(props: { at: 1 | 2 | 3 | 4; done: boolean; key: boolean }) {
                   "border-border text-muted-foreground": !past() && !now(),
                 }}
               >
-                {named(step)}
+                {label(step)}
               </li>
             );
           }}
@@ -179,10 +179,13 @@ function Open(props: {
     m().status === "collecting" ||
     props.editing ||
     (m().status === "failed" && m().failed_step === "reading");
-  const canRead = () =>
-    (m().way === "files" || hasKeys(m())) &&
-    (Object.values(m().files).some((f) => f.checked) || m().access.length > 0) &&
-    !Object.values(m().files).some((f) => f.missing.length);
+  const isGiven = () => {
+    const p = platform();
+    if (!p) return false;
+    if (m().way === "connection") return hasKeys(p, m());
+    return p.files.some((f) => m().files[f.kind]?.checked || m().access.includes(f.kind));
+  };
+  const canRead = () => isGiven() && !Object.values(m().files).some((f) => f.missing.length);
   const readButton = () => (
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button
@@ -232,7 +235,7 @@ function Open(props: {
                 fallback={
                   <>
                     <Keys move={m()} platform={p()} onChange={props.onChange} />
-                    <Show when={hasKeys(m())}>
+                    <Show when={p().rights && hasKeys(p(), m())}>
                       <OldShop move={m()} platform={p()} onChange={props.onChange} />
                     </Show>
                   </>
@@ -250,7 +253,7 @@ function Open(props: {
         <Match when={m().status === "ready"}>
           <Heading title={t("move.readyTitle")} text={t("move.readyLead")}>
             <Button onClick={() => props.setEditing(true)}>
-              {t(m().way === "connection" ? "move.changeKeys" : "move.changeFiles")}
+              {t(m().way === "connection" ? "move.changeKey" : "move.changeFiles")}
             </Button>
             <Button
               variant="confirm"
@@ -287,7 +290,7 @@ function Open(props: {
           <SwitchList
             again={() => again.mutate()}
             pending={again.isPending}
-            hint={t(m().way === "connection" ? "move.againHintKey" : "move.againHint")}
+            byKey={m().way === "connection"}
           />
           <Pictures
             pictures={m().pictures}
@@ -369,7 +372,7 @@ function Progress(props: {
   );
 }
 
-function SwitchList(props: { again: () => void; pending: boolean; hint: string }) {
+function SwitchList(props: { again: () => void; pending: boolean; byKey: boolean }) {
   const markets = useMarkets();
   const shop = () => markets.data?.shop_url;
   const row = "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 text-sm sm:px-5";
@@ -402,7 +405,11 @@ function SwitchList(props: { again: () => void; pending: boolean; hint: string }
             )}
           </Show>
         </Step>
-        <Step n={2} text={t("move.switch.again")} more={props.hint}>
+        <Step
+          n={2}
+          text={t("move.switch.again")}
+          more={t(props.byKey ? "move.againKeyHint" : "move.againHint")}
+        >
           <Button size="small" loading={props.pending} onClick={props.again}>
             {t("move.again")}
           </Button>

@@ -16,15 +16,10 @@ use platform::http::SafeClient;
 use super::decimal::Decimal;
 use super::reader::ReadError;
 use super::record::Picture;
-use super::source::Key;
 
-pub const KEYS: &[Key] = &[
-    Key::required("shop"),
-    Key::optional("client_id"),
-    Key::required("secret"),
-    Key::optional("places"),
-];
-/// Why a shop does not let us in ([`ReadError::Blocked`]), each with its own sentence.
+pub const KEYS: &[&str] = &["shop", "secret"];
+pub const OPTIONAL_KEYS: &[&str] = &["client_id", "places"];
+/// Why a shop does not let us in ([`ReadError::Stop`]).
 pub const REASONS: &[&str] = &[
     "app_not_installed",
     "shop_not_permitted",

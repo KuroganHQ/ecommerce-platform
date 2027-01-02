@@ -20,7 +20,7 @@ export const move: Shape<typeof en> = {
   address: "Adresa vašeho obchodu",
   addressHint: "Tak, jak ji píší zákazníci. Staré odkazy povedou na nové stránky.",
   market: "Trh",
-  marketHint: "Jeho jazyk a měna platí tam, kde je soubory neuvádějí.",
+  marketHint: "Jeho jazyk a měna platí tam, kde je starý obchod neuvádí.",
   way: {
     title: "Jak ho máme číst?",
     connection: "Propojit klíčem",
@@ -33,6 +33,7 @@ export const move: Shape<typeof en> = {
   keysText: "Ukládáme ho zašifrovaně, použijeme jen pro toto stěhování a pak ho smažeme.",
   keysStored: "Klíč máme",
   keysSave: "Uložit klíč",
+  keysOptional: "I koncepty a menu (nepovinné)",
   keysChange: "Dát jiný klíč",
   begin: "Pokračovat",
   cancel: "Ukončit stěhování",
@@ -79,7 +80,7 @@ export const move: Shape<typeof en> = {
   readyLead: "V obchodě se zatím nic nezměnilo. Projděte si to a pak stěhujte.",
   write: "Přestěhovat do mého obchodu",
   changeFiles: "Změnit soubory",
-  changeKeys: "Změnit klíč",
+  changeKey: "Změnit klíč",
   writing: "Stěhujeme váš obchod",
   writtenOf: "{{done}} z {{total}}",
   doneTitle: "Váš obchod je tady",
@@ -90,7 +91,7 @@ export const move: Shape<typeof en> = {
   again: "Přenést, co přibylo",
   againHint:
     "Ve starém obchodě dál přibývají objednávky a zákazníci. Než přepnete, dejte nám ještě jednou čerstvé soubory: přidáme, co je nové, a vaši práci tady necháme být.",
-  againHintKey:
+  againKeyHint:
     "Ve starém obchodě dál přibývají objednávky a zákazníci. Než přepnete, dejte nám klíč ještě jednou: přidáme, co je nové, a vaši práci tady necháme být.",
   another: "Přestěhovat jiný obchod",
   have: "Co tu budete mít",
@@ -138,7 +139,7 @@ export const move: Shape<typeof en> = {
   },
   home: {
     title: "Váš obchod se stěhuje",
-    collecting: "Začali jste stěhovat {{address}}. Dejte nám soubory nebo klíč a pokračujeme.",
+    collecting: "Začali jste stěhovat {{address}}. Pokračujte tam, kde jste skončili.",
     reading: "Čteme {{address}}.",
     ready: "Přečetli jsme {{address}}. Podívejte se, co se přestěhuje.",
     writing: "Stěhujeme sem {{address}}.",
@@ -147,7 +148,7 @@ export const move: Shape<typeof en> = {
     look: "Jak jsme daleko",
   },
   nav: "Přestěhovat celý obchod",
-  navHint: "Produkty, zákazníci, objednávky a staré adresy ze Shoptetu nebo Shopify",
+  navHint: "Produkty, zákazníci, objednávky a staré adresy z vašeho starého obchodu",
   part: {
     categories: "Kategorie",
     products: "Produkty",
@@ -226,8 +227,9 @@ export const move: Shape<typeof en> = {
     not_shopify: "Na této adrese neodpovídá žádný obchod na Shopify.",
     protected_customer_data:
       "Shopify nám nedá jména, e-maily a adresy vašich zákazníků. Změňte klíč a ukážeme vám, jak to povolit.",
-    unexpected_answer: "Starý obchod odpověděl něco, čemu nerozumíme. Zkuste ho přečíst znovu.",
-    changed_while_reading: "Ve starém obchodě se během čtení něco změnilo. Přečtěte ho znovu.",
+    answer_unclear: "Starý obchod odpověděl něčím, čemu nerozumíme.",
+    shop_keeps_changing:
+      "Starý obchod se při čtení stále měnil. Zkuste ho přečíst znovu za chvíli.",
     shop_asks_to_wait: "Starý obchod má moc práce. Zkuste to za minutu.",
   },
   note: {
@@ -306,15 +308,15 @@ export const move: Shape<typeof en> = {
     consent_refused: "Lidé, kteří newsletter odmítli. Zůstanou odhlášení.",
     orders_hidden:
       "Starší objednávky, které Shopify vašemu klíči neukáže. Povolte mu read_all_orders a přečtěte obchod znovu.",
-    coupon_rule_other:
-      "Slevové kódy s podmínkou, kterou neumíme, třeba jednou na zákazníka nebo jen na některé produkty. Pokud je potřebujete, vytvořte je tady znovu.",
+    coupon_condition:
+      "Slevové kódy s podmínkou, kterou neumíme přesně převést. Vytvořte je tady znovu.",
     automatic_discount: "Slevy, které platí bez kódu. Nastavte je tady znovu.",
     category_rules_lost:
       "Kolekce, které Shopify plní podle pravidel. Jejich produkty jsou tady, nové do nich přidávejte ručně.",
     gift_card: "Dárkové poukazy v prodeji. Jako produkty se nepřenášejí.",
     test_order: "Zkušební objednávky.",
     menu_without_place: "Jiná menu než hlavní a patička.",
-    coupon_over: "Slevové kódy, které skončily nebo jsou vyčerpané.",
+    coupon_over: "Slevové kódy, které skončily, jsou vyčerpané nebo vypnuté.",
     video_left_out: "Videa a 3D modely produktů. Přenášejí se jen obrázky.",
     menu_in_one_language: "Menu přišla v jednom jazyce. Názvy v dalších jazycích doplňte tady.",
     other: "Něco, co jsme nemohli převzít tak, jak to bylo.",
@@ -431,5 +433,8 @@ export const move: Shape<typeof en> = {
       s2: "Zvolte Export, všechna přesměrování a soubor CSV.",
       s3: "Potvrďte Export URL redirects a soubor nahrajte sem.",
     },
+    withoutVat: "Ceny v souboru jsou bez DPH",
+    withoutVatHint:
+      "V Shopify otevřete Settings → Taxes and duties. Pokud je „Include sales tax in product price and shipping rate“ vypnuté, zaškrtněte to tady a DPH připočítáme.",
   },
 };

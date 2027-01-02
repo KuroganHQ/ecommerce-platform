@@ -41,7 +41,7 @@ pub const SCOPES: [&str; 12] = [
 const FIRST_ORDER: i64 = 1001;
 const MOST_HIDDEN: i64 = 100_000;
 const BLOG: &str = "/blog";
-const OTHER_RULE: &str = "coupon_rule_other";
+const CONDITION: &str = "coupon_condition";
 const MAX_IDS: usize = 250;
 const FULL: usize = 250;
 const TURN: Duration = Duration::from_secs(8);
@@ -554,24 +554,24 @@ fn understood(kind: &str, r: &CodeRule) -> Result<(Benefit, Option<String>), &'s
     match r.status.as_str() {
         "EXPIRED" => return Err("coupon_over"),
         "ACTIVE" | "SCHEDULED" => {}
-        _ => return Err(OTHER_RULE),
+        _ => return Err(CONDITION),
     }
     if r.applies_once_per_customer {
-        return Err(OTHER_RULE);
+        return Err(CONDITION);
     }
     if r.context.kind != "DiscountBuyerSelectionAll" {
-        return Err(OTHER_RULE);
+        return Err(CONDITION);
     }
     if r.combines_with.values().any(|c| *c) {
-        return Err(OTHER_RULE);
+        return Err(CONDITION);
     }
     if r.codes.page_info.has_next_page {
-        return Err(OTHER_RULE);
+        return Err(CONDITION);
     }
     let minimum = match &r.minimum_requirement {
         Some(m) => {
             let m = m.greater_than_or_equal_to_subtotal.as_ref();
-            Some(m.ok_or(OTHER_RULE)?)
+            Some(m.ok_or(CONDITION)?)
         }
         None => None,
     };
@@ -587,24 +587,24 @@ fn understood(kind: &str, r: &CodeRule) -> Result<(Benefit, Option<String>), &'s
         return if plain {
             Ok((Benefit::FreeShipping, currency))
         } else {
-            Err(OTHER_RULE)
+            Err(CONDITION)
         };
     }
-    let gets = r.customer_gets.as_ref().ok_or(OTHER_RULE)?;
+    let gets = r.customer_gets.as_ref().ok_or(CONDITION)?;
     if gets.items.kind != "AllDiscountItems" || !gets.applies_on_one_time_purchase {
-        return Err(OTHER_RULE);
+        return Err(CONDITION);
     }
     match (&gets.value.percentage, &gets.value.amount) {
         (Some(share), None) => {
             let percent = Decimal::parse(&format!("{:.2}", share * 100.0));
-            let percent = percent.filter(|p| !p.is_zero()).ok_or(OTHER_RULE)?;
+            let percent = percent.filter(|p| !p.is_zero()).ok_or(CONDITION)?;
             Ok((Benefit::Percent(percent), currency))
         }
         (None, Some(off)) if gets.value.applies_on_each_item == Some(false) => {
             Ok((Benefit::Fixed(off.amount), Some(off.currency_code.clone())))
         }
-        (None, Some(_)) => Err(OTHER_RULE),
-        _ => Err(OTHER_RULE),
+        (None, Some(_)) => Err(CONDITION),
+        _ => Err(CONDITION),
     }
 }
 
@@ -757,7 +757,7 @@ impl Connection {
             let primary = primary
                 .into_iter()
                 .next()
-                .ok_or_else(|| ReadError::Invalid(note("unexpected_answer", "")))?;
+                .ok_or_else(|| ReadError::Invalid(note("answer_unclear", "")))?;
             Ok(Setup {
                 currency: a.shop.currency_code,
                 taxes_included: a.shop.taxes_included,
@@ -787,7 +787,7 @@ impl Connection {
             Some(Ok(last)) if root.page.page_info.has_next_page => Some((last + 1).to_string()),
             _ if root.page.page_info.has_next_page => {
                 return Err(ReadError::Invalid(note(
-                    "unexpected_answer",
+                    "answer_unclear",
                     last.unwrap_or_default(),
                 )));
             }
@@ -822,7 +822,7 @@ impl Connection {
             let variables = json!({ "id": id, "after": list.page_info.end_cursor });
             let answer: Answer<T> = self.client.ask(query, variables).await?;
             let Some(node) = answer.node else {
-                return Err(ReadError::Invalid(note("changed_while_reading", id)));
+                return Err(ReadError::Invalid(note("shop_keeps_changing", id)));
             };
             list.nodes.extend(node.items.nodes);
             list.page_info = node.items.page_info;
@@ -1193,7 +1193,7 @@ impl Connection {
                 let skipped = if kind.starts_with("DiscountAutomatic") {
                     note("automatic_discount", title)
                 } else {
-                    note("coupon_rule_other", title)
+                    note("coupon_condition", title)
                 };
                 batch.skipped.push(skipped);
                 continue;

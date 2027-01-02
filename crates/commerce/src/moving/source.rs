@@ -62,32 +62,26 @@ pub fn files(platform: Platform) -> &'static [FileKind] {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct Key {
-    pub name: &'static str,
-    pub required: bool,
-}
-
-impl Key {
-    pub const fn required(name: &'static str) -> Self {
-        Self {
-            name,
-            required: true,
-        }
-    }
-
-    pub const fn optional(name: &'static str) -> Self {
-        Self {
-            name,
-            required: false,
-        }
-    }
-}
-
-pub fn keys(platform: Platform) -> &'static [Key] {
+pub fn keys(platform: Platform) -> &'static [&'static str] {
     match platform {
         Platform::Shopify => shopify::KEYS,
         Platform::Shoptet | Platform::Woocommerce => &[],
+    }
+}
+
+/// Keys that bring more when they are given.
+pub fn optional_keys(platform: Platform) -> &'static [&'static str] {
+    match platform {
+        Platform::Shopify => shopify::OPTIONAL_KEYS,
+        Platform::Shoptet | Platform::Woocommerce => &[],
+    }
+}
+
+/// Questions about the files with "yes" for an answer, kept like the links to them.
+pub fn answers(platform: Platform) -> &'static [&'static str] {
+    match platform {
+        Platform::Shopify | Platform::Woocommerce => &["prices_without_vat"],
+        Platform::Shoptet => &[],
     }
 }
 
@@ -99,9 +93,9 @@ pub fn accept(platform: Platform, key: &str, value: &str) -> Option<String> {
     }
 }
 
-/// The code of a [`ReadError::Blocked`] that has a sentence of its own.
-pub fn reason(blocked: &str) -> &'static str {
-    let known = shopify::REASONS.iter().find(|r| **r == blocked);
+/// The code of a [`ReadError::Stop`] for an answer of the API.
+pub fn reason(code: &str) -> &'static str {
+    let known = shopify::REASONS.iter().find(|r| **r == code);
     known.copied().unwrap_or("shop_blocks_us")
 }
 
@@ -186,6 +180,7 @@ pub fn open(o: Opening) -> Result<Source, ReadError> {
             tenant: o.tenant,
             id: o.id,
             files: o.files,
+            prices_without_vat: o.access.contains_key("prices_without_vat"),
             defaults: o.defaults,
         })),
         _ => Err(ReadError::Blocked("unknown platform".into())),

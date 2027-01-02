@@ -10,7 +10,7 @@ export const move = {
   address: "Address of your shop",
   addressHint: "As your customers type it. Your old links will lead to the new pages.",
   market: "Market",
-  marketHint: "Its language and currency apply where the files name none.",
+  marketHint: "Its language and currency apply where the old shop names none.",
   way: {
     title: "How shall we read it?",
     connection: "Connect it with a key",
@@ -23,6 +23,7 @@ export const move = {
   keysText: "We keep it encrypted, use it for this move only and delete it at its end.",
   keysStored: "We have the key",
   keysSave: "Save the key",
+  keysOptional: "Drafts and the menu too (optional)",
   keysChange: "Give another key",
   begin: "Continue",
   cancel: "End the move",
@@ -69,7 +70,7 @@ export const move = {
   readyLead: "Nothing has changed in your shop yet. Look through it, then move.",
   write: "Move it into my shop",
   changeFiles: "Change the files",
-  changeKeys: "Change the key",
+  changeKey: "Change the key",
   writing: "We are moving your shop",
   writtenOf: "{{done}} of {{total}}",
   doneTitle: "Your shop is here",
@@ -80,8 +81,8 @@ export const move = {
   again: "Bring what is new",
   againHint:
     "Orders and customers keep coming in the old shop. Before you switch, give us fresh files once more: we add what is new and leave your work here alone.",
-  againHintKey:
-    "Orders and customers keep coming in the old shop. Before you switch, give us the key once more: we add what is new and leave your work here alone.",
+  againKeyHint:
+    "Orders and customers keep arriving in the old shop. Before you switch over, give us the key once more: we add what is new and leave your work here alone.",
   another: "Move another shop",
   have: "What you will have",
   came: "What came over",
@@ -128,7 +129,7 @@ export const move = {
   },
   home: {
     title: "Your shop is moving",
-    collecting: "You started moving {{address}}. Give us the files or the key and we go on.",
+    collecting: "You started moving {{address}}. Go on where you stopped.",
     reading: "We are reading {{address}}.",
     ready: "We have read {{address}}. Look at what will be moved.",
     writing: "We are moving {{address}} here.",
@@ -137,7 +138,7 @@ export const move = {
     look: "See how far it is",
   },
   nav: "Move a whole shop",
-  navHint: "Products, customers, orders and old addresses from Shoptet or Shopify",
+  navHint: "Products, customers, orders and old addresses from your old shop",
   part: {
     categories: "Categories",
     products: "Products",
@@ -216,10 +217,8 @@ export const move = {
     not_shopify: "No Shopify shop answers at this address.",
     protected_customer_data:
       "Shopify holds back your customers' names, emails and addresses. Change the key and we show you how to allow them.",
-    unexpected_answer:
-      "The old shop answered something we do not understand. Try to read it again.",
-    changed_while_reading:
-      "Something changed in the old shop while we were reading. Read it again.",
+    answer_unclear: "The old shop answered with something we do not understand.",
+    shop_keeps_changing: "The old shop kept changing while we read. Read it again in a while.",
     shop_asks_to_wait: "The old shop is busy. Try again in a minute.",
   },
   note: {
@@ -298,15 +297,15 @@ export const move = {
     consent_refused: "People who said no to the newsletter. They stay unsubscribed.",
     orders_hidden:
       "Older orders Shopify does not show to your key. Allow it read_all_orders and read the shop again.",
-    coupon_rule_other:
-      "Discount codes with a condition we do not have, such as once per customer or only some products. Create them again here if you need them.",
+    coupon_condition:
+      "Discount codes with a condition we cannot copy exactly. Create them again here.",
     automatic_discount: "Discounts that apply without a code. Set them up again here.",
     category_rules_lost:
       "Collections that Shopify fills by rules. Their products came, but add new ones here by hand.",
     gift_card: "Gift cards on sale. They do not move as products.",
     test_order: "Test orders.",
     menu_without_place: "Other menus than the main one and the footer.",
-    coupon_over: "Discount codes that have ended or are used up.",
+    coupon_over: "Discount codes that are over, used up or switched off.",
     video_left_out: "Videos and 3D models of products. Only pictures move.",
     menu_in_one_language: "Menus came in one language. Add the other names here.",
     other: "Something we could not take over as it was.",
@@ -423,5 +422,8 @@ export const move = {
       s2: "Choose Export, all redirects and a CSV file.",
       s3: "Confirm with Export URL redirects and upload the file here.",
     },
+    withoutVat: "The prices in the file are without VAT",
+    withoutVatHint:
+      "In Shopify open Settings → Taxes and duties. If “Include sales tax in product price and shipping rate” is off, tick this and we add VAT.",
   },
 };

@@ -4,7 +4,8 @@ import { For, Match, Show, Switch } from "solid-js";
 import { t } from "../../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { tenantKey } from "../../lib/me.ts";
-import type { Move, PlatformEntry } from "../../lib/moving.ts";
+import type { Move, PlatformEntry, Rights } from "../../lib/moving.ts";
+import { CopyRights } from "./Keys.tsx";
 import { moveError } from "./shared.ts";
 
 export function OldShop(props: {
@@ -47,7 +48,9 @@ export function OldShop(props: {
                   {t("move.oldShop.found", { name: shop().name, address: shop().address })}{" "}
                   <Show when={!shop().missing_rights.length}>{t("move.oldShop.all")}</Show>
                 </p>
-                <Missing platform={props.platform} rights={shop().missing_rights} />
+                <Show when={props.platform.rights}>
+                  {(rights) => <Missing rights={rights()} missing={shop().missing_rights} />}
+                </Show>
                 <Show when={shop().missing_rights.length}>
                   <Button
                     class="self-start"
@@ -75,10 +78,9 @@ export function OldShop(props: {
   );
 }
 
-function Missing(props: { platform: PlatformEntry; rights: string[] }) {
-  const special = () => props.platform.rights?.special ?? {};
-  const plain = () => props.rights.filter((r) => !special()[r]);
-  const told = () => props.rights.flatMap((r) => special()[r] ?? []);
+function Missing(props: { rights: Rights; missing: string[] }) {
+  const plain = () => props.missing.filter((r) => !props.rights.special[r]);
+  const told = () => props.missing.flatMap((r) => props.rights.special[r] ?? []);
   return (
     <>
       <For each={told()}>
@@ -88,12 +90,13 @@ function Missing(props: { platform: PlatformEntry; rights: string[] }) {
           </Alert>
         )}
       </For>
-      <Show when={plain().length ? props.platform.rights : undefined}>
-        {(rights) => (
-          <Alert tone="warning" title={t(rights().missing, { rights: plain().join(", ") })}>
-            {t(rights().missingDo)}
-          </Alert>
-        )}
+      <Show when={plain().length}>
+        <Alert tone="warning" title={t(props.rights.missing, { rights: plain().join(", ") })}>
+          {t(props.rights.missingDo)}
+        </Alert>
+      </Show>
+      <Show when={props.missing.some((r) => props.rights.all.includes(r))}>
+        <CopyRights rights={props.rights} />
       </Show>
     </>
   );

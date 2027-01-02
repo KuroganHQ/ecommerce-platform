@@ -104,6 +104,7 @@ async fn stored(files: &[(&str, &[u8])]) -> Files {
         tenant,
         id,
         files: known,
+        prices_without_vat: false,
         defaults: Defaults {
             locale: "en".into(),
             currency: "USD".into(),
@@ -154,17 +155,17 @@ async fn a_product_file_gives_whole_products() {
 
 const SHORT: &str = "Handle,Title,Option1 Name,Option1 Value,Variant SKU,Variant Inventory Tracker,\
 Variant Inventory Qty,Variant Inventory Policy,Variant Price,Variant Compare At Price,\
-Variant Barcode,Gift Card,Status,Published";
+Variant Taxable,Variant Barcode,Gift Card,Status,Published";
 
 #[tokio::test]
 async fn prices_stock_and_visibility_of_a_file_say_no_more_than_the_file() {
     let file = format!(
         "{SHORT}\n\
-         a,A,Title,Default Title,,,,deny,\"24,00\",24.00,123,false,active,true\n\
-         b,B,Title,Default Title,B-1,shopify,-3,continue,10.00,9.00,,false,draft,true\n\
-         c,C,Title,Default Title,C-1,shopify,1,deny,ask,,,false,active,false\n\
-         d,Card,Title,Default Title,D-1,,,deny,50.00,,,true,active,true\n\
-         ,No handle,Title,Default Title,E-1,,,deny,50.00,,,false,active,true\n"
+         a,A,Title,Default Title,,,,deny,\"24,00\",24.00,true,123,false,active,true\n\
+         b,B,Title,Default Title,B-1,shopify,-3,continue,10.00,9.00,false,,false,draft,true\n\
+         c,C,Title,Default Title,C-1,shopify,1,deny,ask,,true,,false,active,false\n\
+         d,Card,Title,Default Title,D-1,,,deny,50.00,,,,true,active,true\n\
+         ,No handle,Title,Default Title,E-1,,,deny,50.00,,,,false,active,true\n"
     );
     let files = stored(&[("products", file.as_bytes())]).await;
     let batch = all(&files, Part::Products).await.unwrap();
@@ -193,6 +194,19 @@ async fn prices_stock_and_visibility_of_a_file_say_no_more_than_the_file() {
     );
     assert!(of(c).variants[0].prices.is_empty());
     assert!(noted(c).contains(&"price_unreadable"));
+    assert_eq!(price(&of(a)).vat, Vat::Included);
+
+    let net = Files {
+        prices_without_vat: true,
+        ..files
+    };
+    let batch = all(&net, Part::Products).await.unwrap();
+    let [a, b, _] = &batch.records[..] else {
+        panic!("{batch:?}")
+    };
+    assert_eq!(price(&of(a)).vat, Vat::Excluded(None));
+    assert_eq!(price(&of(b)).vat, Vat::Excluded(Some(dec("0"))), "untaxed");
+    assert_eq!(noted(a), ["currency_assumed"]);
 }
 
 #[tokio::test]
@@ -683,16 +697,16 @@ async fn only_codes_we_can_state_whole_become_coupons() {
     assert_eq!(
         codes(&batch),
         [
-            ("coupon_rule_other", "JEDNOU"),
-            ("coupon_rule_other", "JENTRICKA"),
-            ("coupon_rule_other", "KAZDYKUS"),
-            ("coupon_rule_other", "VIP"),
-            ("coupon_rule_other", "TRIKUSY"),
-            ("coupon_rule_other", "SPOLU"),
+            ("coupon_condition", "JEDNOU"),
+            ("coupon_condition", "JENTRICKA"),
+            ("coupon_condition", "KAZDYKUS"),
+            ("coupon_condition", "VIP"),
+            ("coupon_condition", "TRIKUSY"),
+            ("coupon_condition", "SPOLU"),
             ("coupon_over", "LONI"),
             ("coupon_over", "VYCERPANO"),
             ("automatic_discount", "Víkendová sleva"),
-            ("coupon_rule_other", "2PLUS1"),
+            ("coupon_condition", "2PLUS1"),
         ]
     );
 }
@@ -727,7 +741,7 @@ async fn a_refused_token_says_why() {
         let got = shop.read(&at(Part::Menus, None)).await.unwrap_err();
         match got {
             ReadError::Credentials => assert!(credentials, "{error}"),
-            ReadError::Blocked(why) => assert_eq!((why.as_str(), credentials), (error, false)),
+            ReadError::Stop(why) => assert_eq!((why.code.as_str(), credentials), (error, false)),
             other => panic!("{other:?}"),
         }
     }
@@ -831,26 +845,23 @@ async fn other_answers_never_look_like_an_empty_shop() {
     let moved = vec![("location", "https://evil.example/".to_owned())];
     let old = vec![("x-shopify-api-version", "2026-01".to_owned())];
     for (canned, expected) in [
-        ((402, vec![], json!({})), "blocked shop_frozen"),
-        ((404, vec![], json!({})), "blocked no_such_shop"),
-        ((301, moved, json!({})), "blocked shop_renamed"),
-        ((200, vec![], json!("<html>")), "blocked not_shopify"),
+        ((402, vec![], json!({})), "stop shop_frozen"),
+        ((404, vec![], json!({})), "stop no_such_shop"),
+        ((301, moved, json!({})), "stop shop_renamed"),
+        ((200, vec![], json!("<html>")), "stop not_shopify"),
         ((429, wait, json!({})), "retry"),
         ((503, vec![], json!({})), "retry"),
-        (
-            (200, old, json!({ "data": {} })),
-            "invalid unexpected_answer",
-        ),
+        ((200, old, json!({ "data": {} })), "invalid answer_unclear"),
         (
             (200, vec![], json!({ "data": {} })),
-            "invalid unexpected_answer",
+            "invalid answer_unclear",
         ),
     ] {
         let server = Server::start().await;
         server.first("Redirects", canned);
         let got = server.open().read(&at(Part::Redirects, None)).await;
         let got = match got.unwrap_err() {
-            ReadError::Blocked(why) => format!("blocked {why}"),
+            ReadError::Stop(why) => format!("stop {}", why.code),
             ReadError::RetryAt(_) => "retry".into(),
             ReadError::Invalid(n) => format!("invalid {}", n.code),
             other => format!("{other:?}"),
