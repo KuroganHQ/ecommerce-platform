@@ -8,7 +8,7 @@ const MAX_SCALE: u32 = 12;
 const MAX_DIGITS: usize = 18;
 
 /// An exact decimal as the old shop wrote it: money in major units, weights, quantities, rates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Decimal {
     units: i128,
@@ -130,6 +130,15 @@ impl fmt::Display for Decimal {
     }
 }
 
+impl From<i32> for Decimal {
+    fn from(n: i32) -> Self {
+        Self {
+            units: n.into(),
+            scale: 0,
+        }
+    }
+}
+
 impl TryFrom<String> for Decimal {
     type Error = String;
 
@@ -189,6 +198,8 @@ mod tests {
         let most = dec(&"9".repeat(18));
         assert_eq!(most.plus(dec("1")), None);
         assert_eq!(most.times(most), None);
+        assert_eq!(Decimal::from(-3).to_string(), "-3");
+        assert!(Decimal::default().is_zero());
     }
 
     #[test]
