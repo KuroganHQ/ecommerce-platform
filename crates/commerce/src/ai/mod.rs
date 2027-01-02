@@ -143,13 +143,6 @@ impl Ai {
     pub(crate) fn price(&self, model: &str) -> Option<platform::ai::ModelPrice> {
         self.prices.0.get(model).copied()
     }
-
-    fn quota_for(&self, plan: &str, overridden: Option<i64>) -> i64 {
-        overridden
-            .or_else(|| self.plan_quotas.get(plan).copied())
-            .or_else(|| self.plan_quotas.get("standard").copied())
-            .unwrap_or(0)
-    }
 }
 
 /// `503 service_unavailable`: no provider configured (production without a key).
@@ -185,7 +178,7 @@ pub struct UsageSummary {
     pub month_start: DateTime<Utc>,
     /// Tokens used this month (input incl. cache reads/writes + output).
     pub tokens_used: i64,
-    /// Monthly allowance: the plan default or a superadmin override.
+    /// Monthly allowance of the plan; for a shop without one the default or a superadmin override.
     pub tokens_quota: i64,
     /// USD micros this month at the configured list prices.
     pub cost_micros: i64,
@@ -198,13 +191,11 @@ pub fn month_start(now: DateTime<Utc>) -> DateTime<Utc> {
         .unwrap_or(now)
 }
 
-pub(crate) async fn quota_state(tx: &mut TenantTx, ai: &Ai) -> Result<(i64, i64, i64), Error> {
-    let tenant = sqlx::query!(
-        "SELECT plan, ai_monthly_tokens FROM platform.tenants WHERE id = $1",
-        tx.tenant_id()
-    )
-    .fetch_one(&mut **tx)
-    .await?;
+pub(crate) async fn tokens_used(tx: &mut TenantTx) -> Result<i64, Error> {
+    Ok(month_usage(tx).await?.0)
+}
+
+async fn month_usage(tx: &mut TenantTx) -> Result<(i64, i64), Error> {
     let used = sqlx::query!(
         r#"SELECT coalesce(sum(input_tokens + output_tokens + cache_read_tokens
                                + cache_write_tokens), 0)::bigint AS "tokens!",
@@ -214,11 +205,25 @@ pub(crate) async fn quota_state(tx: &mut TenantTx, ai: &Ai) -> Result<(i64, i64,
     )
     .fetch_one(&mut **tx)
     .await?;
-    Ok((
-        used.tokens,
-        ai.quota_for(&tenant.plan, tenant.ai_monthly_tokens),
-        used.cost,
-    ))
+    Ok((used.tokens, used.cost))
+}
+
+pub(crate) async fn quota_state(tx: &mut TenantTx, ai: &Ai) -> Result<(i64, i64, i64), Error> {
+    let quota = match crate::plans::limits(tx).await? {
+        Some(limits) => limits.ai_tokens,
+        None => {
+            let own = sqlx::query_scalar!(
+                "SELECT ai_monthly_tokens FROM platform.tenants WHERE id = $1",
+                tx.tenant_id()
+            )
+            .fetch_one(&mut **tx)
+            .await?;
+            own.or_else(|| ai.plan_quotas.get("standard").copied())
+                .unwrap_or(0)
+        }
+    };
+    let (tokens, cost) = month_usage(tx).await?;
+    Ok((tokens, quota, cost))
 }
 
 /// `402 ai_quota_exceeded` when this month's usage reached the allowance.
@@ -537,17 +542,5 @@ mod tests {
                 "{e}"
             );
         }
-    }
-
-    #[test]
-    fn quota_prefers_override_then_plan_then_standard() {
-        let mut ai = Ai::fake();
-        ai.plan_quotas = Arc::new(BTreeMap::from([
-            ("standard".to_owned(), 100),
-            ("pro".to_owned(), 1000),
-        ]));
-        assert_eq!(ai.quota_for("pro", None), 1000);
-        assert_eq!(ai.quota_for("unknown", None), 100);
-        assert_eq!(ai.quota_for("pro", Some(5)), 5);
     }
 }

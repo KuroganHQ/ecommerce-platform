@@ -121,6 +121,7 @@ pub fn domains() -> platform::config::DomainConfig {
 pub const MAIL_EVENTS_SECRET: &str = "test-mail-events-secret-0123456789abcdef";
 
 pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
+    commerce::plans::set_billing_on(true);
     let stripe = commerce::payments::stripe::Stripe::new(
         &platform::config::StripeConfig {
             mode: platform::config::StripeMode::Simulator,
@@ -139,8 +140,8 @@ pub fn state(db: PgPool, jwks: &Jwks, forced_interval: Duration) -> AppState {
         billing: commerce::billing::Billing::new(
             Some(&stripe),
             &platform::config::BillingConfig {
-                plans: vec![("pro".into(), "price_1PgafmB7WZ01zgkW6dKueIc5".into())],
                 webhook_secret: Some(BILLING_WEBHOOK_SECRET.into()),
+                ..Default::default()
             },
         ),
         db,

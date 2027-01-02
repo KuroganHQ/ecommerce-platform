@@ -205,6 +205,7 @@ pub fn all(
     let domains = e4.domains.clone();
     let flow_tick_urls = campaign_urls.clone();
     let billing = e4.billing.clone();
+    let billing_sweep = e4.billing.clone();
     let search_console = e4.search_console.clone();
     let to_github = e4.github.clone();
     let github = move || (to_github.clone(), github_storage.clone());
@@ -319,6 +320,9 @@ pub fn all(
         })
         .register(commerce::billing::EVENT_JOB, move |ctx, job| {
             billing_event(ctx, job, billing.clone())
+        })
+        .register(commerce::billing::SWEEP_JOB, move |ctx, _job| {
+            sweep_billing(ctx, billing_sweep.clone())
         })
         .register(PAYMENTS_REMIND, move |ctx, job| {
             payments_remind(ctx, job, urls.clone())
@@ -561,6 +565,18 @@ async fn billing_event(
         Err(platform::Error::NotFound) => Err(JobError::Permanent("unknown event".into())),
         Err(e) => Err(JobError::Retry(e.to_string())),
     }
+}
+
+async fn sweep_billing(
+    ctx: Ctx,
+    billing: Option<commerce::billing::Billing>,
+) -> Result<(), JobError> {
+    let Some(billing) = billing else {
+        return Ok(());
+    };
+    commerce::billing::sweep(&ctx.db, &billing)
+        .await
+        .map_err(|e| JobError::Retry(e.to_string()))
 }
 
 fn ai_outcome(r: Result<Outcome, platform::Error>) -> Result<(), JobError> {

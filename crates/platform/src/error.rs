@@ -5,7 +5,7 @@
 
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub const PROBLEM_CONTENT_TYPE: &str = "application/problem+json";
@@ -48,6 +48,12 @@ pub enum Error {
     /// A paid allowance is used up (`ai_quota_exceeded`, ...): 402.
     #[error("{detail}")]
     PaymentRequired { code: &'static str, detail: String },
+    /// One more does not fit into the shop's plan: 402 `plan_limit_reached`.
+    #[error("the plan of this shop allows no more {}", .0.what)]
+    PlanLimit(Box<PlanRefusal>),
+    /// The shop's plan does not have this: 402 `plan_feature_missing`.
+    #[error("the plan of this shop does not include {}", .0.what)]
+    PlanFeature(Box<PlanRefusal>),
     /// A rate limit was hit (`too_many_attempts`, ...).
     #[error("too many requests: {code}")]
     TooManyRequests { code: &'static str },
@@ -95,7 +101,9 @@ impl Error {
             Self::Forbidden { .. } => StatusCode::FORBIDDEN,
             Self::Conflict { .. } | Self::ConflictOn { .. } => StatusCode::CONFLICT,
             Self::Validation { .. } | Self::Field { .. } => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::PaymentRequired { .. } => StatusCode::PAYMENT_REQUIRED,
+            Self::PaymentRequired { .. } | Self::PlanLimit(_) | Self::PlanFeature(_) => {
+                StatusCode::PAYMENT_REQUIRED
+            }
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable(_) | Self::NotConfigured { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::Database(_) | Self::Storage(_) | Self::Internal(_) => {
@@ -119,6 +127,8 @@ impl Error {
             | Self::PaymentRequired { code, .. }
             | Self::Validation { code, .. }
             | Self::Field { code, .. } => code,
+            Self::PlanLimit(_) => "plan_limit_reached",
+            Self::PlanFeature(_) => "plan_feature_missing",
             Self::Unavailable(_) => "service_unavailable",
             Self::Database(_) | Self::Storage(_) | Self::Internal(_) => "internal_error",
         }
@@ -128,6 +138,9 @@ impl Error {
         let mut problem = Problem::new(self.status(), self.code(), self.public_detail());
         if let Self::Field { field, .. } | Self::ConflictOn { field, .. } = self {
             problem.field = Some(field.clone());
+        }
+        if let Self::PlanLimit(refusal) | Self::PlanFeature(refusal) = self {
+            problem.plan = Some(PlanRefusal::clone(refusal));
         }
         problem
     }
@@ -148,9 +161,28 @@ impl Error {
             | Self::PaymentRequired { detail, .. }
             | Self::Validation { detail, .. }
             | Self::Field { detail, .. } => Some(detail.clone()),
+            Self::PlanLimit(_) | Self::PlanFeature(_) => Some(self.to_string()),
             Self::Unavailable(_) | Self::Database(_) | Self::Storage(_) | Self::Internal(_) => None,
         }
     }
+}
+
+/// What the plan of the shop refused, and the plan that would allow it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PlanRefusal {
+    /// `products`, `staff`, `markets` or `emails`; of a missing feature `experiments` or
+    /// `theme_code`.
+    pub what: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub used: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allowed: Option<i64>,
+    /// How many more were asked for: 1, or all recipients of a newsletter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub needed: Option<i64>,
+    /// The smallest plan that allows it: `launch`, `grow` or `scale`. Absent when none does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
 }
 
 /// RFC 9457 problem details body.
@@ -171,6 +203,9 @@ pub struct Problem {
     /// the size in bytes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
+    /// With `plan_limit_reached` and `plan_feature_missing`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<PlanRefusal>,
 }
 
 impl Problem {
@@ -182,6 +217,7 @@ impl Problem {
             detail,
             code: code.into(),
             field: None,
+            plan: None,
         }
     }
 }

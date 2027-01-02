@@ -19,6 +19,7 @@ fn owner(slug: &'static str) -> NewTenant<'static> {
         home: &markets::CZECHIA,
         shop_domain: "localhost",
         moving_from: None,
+        trial: false,
     }
 }
 

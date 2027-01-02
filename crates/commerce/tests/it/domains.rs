@@ -103,6 +103,7 @@ impl Shop {
                 home: &commerce::markets::CZECHIA,
                 shop_domain: "localhost",
                 moving_from: None,
+                trial: false,
             },
         )
         .await

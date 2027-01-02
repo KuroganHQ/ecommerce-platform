@@ -18,6 +18,7 @@ import { A, useSearchParams } from "@solidjs/router";
 import { createInfiniteQuery, createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { PageHeader, QueryState, Th, tdClass } from "../components/Page.tsx";
+import { ErrorText } from "../components/Plan.tsx";
 import { ProductThumb } from "../components/ProductThumb.tsx";
 import { ProductExportMenu } from "../components/product/ProductExportMenu.tsx";
 import { ProductFilters } from "../components/product/ProductFilters.tsx";
@@ -28,6 +29,7 @@ import { errorMessage, locale, plural, productName, t } from "../i18n/index.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { keepRowsOfSameShop, tenantKey, useMembership } from "../lib/me.ts";
 import { formatMoney } from "../lib/money.ts";
+import { refusalOf } from "../lib/plan.ts";
 import {
   PRODUCT_VIEWS,
   productFilter,
@@ -73,7 +75,8 @@ export default function Products() {
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   const [choosingGuide, setChoosingGuide] = createSignal(false);
   const [guide, setGuide] = createSignal("");
-  const [refused, setRefused] = createSignal<{ name: string; reason: string }[]>([]);
+  const [refused, setRefused] = createSignal<{ name: string; reason: unknown }[]>([]);
+  const overPlan = () => refused().find((r) => refusalOf(r.reason))?.reason;
   const markets = useMarkets();
   const todo = useTodo();
   const filter = createMemo(() => productFilter(params));
@@ -148,7 +151,7 @@ export default function Products() {
             reason:
               "status" in to && to.status === "active" && p?.variant_count === 0
                 ? t("products.needsVariant")
-                : errorMessage(new ApiError(error.status, error.code)),
+                : new ApiError(error.status, error.code, undefined, undefined, error.plan),
           };
         }),
       );
@@ -225,11 +228,21 @@ export default function Products() {
             <For each={refused()}>
               {(r) => (
                 <li>
-                  {r.name}: {r.reason}
+                  {r.name}
+                  <Show when={!refusalOf(r.reason)}>
+                    : <ErrorText error={r.reason} />
+                  </Show>
                 </li>
               )}
             </For>
           </ul>
+          <Show when={overPlan()}>
+            {(reason) => (
+              <p class="pt-2">
+                <ErrorText error={reason()} />
+              </p>
+            )}
+          </Show>
         </Alert>
       </Show>
       <QueryState query={products}>

@@ -780,3 +780,36 @@ async fn only_admins_of_the_tenant_reach_its_experiments(db: PgPool) {
         .await;
     assert_eq!(list, json!({"items": []}));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_smaller_plan_starts_no_test_and_keeps_the_one_that_runs(db: PgPool) {
+    let jwks = jwks_server(json!([jwk("a", X_A)])).await;
+    let runtime = testkit::runtime_pool(&db, 4).await;
+    let shop = testkit::storefront::shop(&runtime, "exp-plan").await;
+    testkit::staff(&runtime, shop.tenant, "boss", "owner").await;
+    publish_cookie_page(&runtime, shop.tenant).await;
+    let s = state(runtime.clone(), &jwks, Duration::from_secs(30));
+    let owner = sign(&claims("boss"));
+    let id = draft(&runtime, shop.tenant).await;
+    let act = async |action: &str| {
+        let uri = format!("/admin/v1/experiments/{id}/{action}");
+        let call = Call::post_raw(&uri, "", "application/json");
+        let (status, body, _) = as_owner(call, &owner, shop.tenant).send(&s).await;
+        (status, body)
+    };
+    testkit::subscribed(&runtime, shop.tenant, "launch").await;
+    let (status, body) = act("start").await;
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{body}");
+    let missing = json!({ "what": "experiments", "plan": "grow" });
+    assert_eq!(body["plan"], missing);
+
+    testkit::subscribed(&runtime, shop.tenant, "grow").await;
+    assert_eq!(act("start").await.0, StatusCode::NO_CONTENT);
+    testkit::subscribed(&runtime, shop.tenant, "launch").await;
+    let uri = format!("/admin/v1/experiments/{id}");
+    let (_, running, _) = as_owner(Call::get(&uri), &owner, shop.tenant)
+        .send(&s)
+        .await;
+    assert_eq!(running["experiment"]["status"], "running", "{running}");
+    assert_eq!(act("stop").await.0, StatusCode::NO_CONTENT);
+}

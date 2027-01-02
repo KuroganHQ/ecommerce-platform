@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, segment_id, content, status, scheduled_at, started_at, finished_at,\n                created_at, updated_at\n         FROM campaigns ORDER BY id DESC LIMIT 200",
+  "query": "SELECT id, name, segment_id, content, status, scheduled_at, started_at, finished_at,\n                created_at, updated_at, refused_needs, refused_left\n         FROM campaigns ORDER BY id DESC LIMIT 200",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,28 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "refused_needs",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "refused_needs"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "refused_left",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "refused_left"
+          }
+        }
       }
     ],
     "parameters": {
@@ -127,8 +149,10 @@
       true,
       true,
       false,
-      false
+      false,
+      true,
+      true
     ]
   },
-  "hash": "8b16154ba2cd9d88ed8fbf2a0a8bd70b1ce0b46431300e0ed870cfb089db4a96"
+  "hash": "0f76c9931562e8b966ac42d7945111e6d84ed470069876953f971c630e7ee49d"
 }

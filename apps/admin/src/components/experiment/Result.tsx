@@ -13,7 +13,7 @@ import {
 import { A } from "@solidjs/router";
 import { createMutation, type QueryClient, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, type JSX, Match, Show, Switch } from "solid-js";
-import { contentLocales, errorMessage, formatDateTime, locale, say, t } from "../../i18n/index.ts";
+import { contentLocales, formatDateTime, locale, say, t } from "../../i18n/index.ts";
 import { formatNumber, formatPercent } from "../../lib/analytics.ts";
 import { ApiError, api, type Schemas, tenantHeader, unwrap } from "../../lib/api.ts";
 import { changeMessage, promotable } from "../../lib/experiments.ts";
@@ -21,6 +21,7 @@ import { tenantKey, useMembership } from "../../lib/me.ts";
 import { useThemeVersion } from "../../lib/queries.ts";
 import { resultOf, runningTime, verdictOf } from "../../lib/verdict.ts";
 import { headingOf, lostSections } from "../home/names.ts";
+import { ErrorText } from "../Plan.tsx";
 import { leftOut } from "../theme/PresetGallery.tsx";
 import { VersionPair } from "./Versions.tsx";
 
@@ -66,7 +67,7 @@ export function Refusal(props: { error: unknown }) {
   const fix = () => (props.error instanceof ApiError ? FIXES[props.error.code] : undefined);
   return (
     <Alert tone="error">
-      {errorMessage(props.error)}
+      <ErrorText error={props.error} />
       <Show when={fix()}>
         {(f) => (
           <>

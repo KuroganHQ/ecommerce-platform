@@ -16,6 +16,7 @@ import { post, ResultPanel, refreshTests, testName } from "../components/experim
 import { BeforeStart, Fact, Sentence, testsQuery } from "../components/experiment/Setup.tsx";
 import { VersionPair } from "../components/experiment/Versions.tsx";
 import { PageHeader, QueryState } from "../components/Page.tsx";
+import { PlanLacks } from "../components/Plan.tsx";
 import { errorMessage, formatDate, locale, say, t } from "../i18n/index.ts";
 import { api, type Schemas, tenantHeader, unwrap } from "../lib/api.ts";
 import { inPreparation, STATUS_TONE } from "../lib/experiments.ts";
@@ -138,6 +139,7 @@ function ExperimentList() {
         description={t("experiments.intro")}
         actions={newTest()}
       />
+      <PlanLacks feature="experiments" class="mb-4" />
       <Show when={list.data} fallback={<QueryState query={list}>{() => null}</QueryState>}>
         <Show
           when={tests().length + preparing().length > 0}

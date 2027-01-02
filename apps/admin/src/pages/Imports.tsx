@@ -163,6 +163,9 @@ function RunDetail() {
                   <Fact label={t("content.products")} value={run.progress.total} />
                   <Fact label={t("content.new_products")} value={run.progress.created} />
                   <Fact label={t("content.updated_products")} value={run.progress.updated} />
+                  <Show when={run.progress.over_plan}>
+                    {(n) => <Fact label={t("content.over_plan")} value={n()} />}
+                  </Show>
                   <Show when={run.progress.failed}>
                     {(count) => <Fact label={t("content.notImported")} value={count()} />}
                   </Show>
