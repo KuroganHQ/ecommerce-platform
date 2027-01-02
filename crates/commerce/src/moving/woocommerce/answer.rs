@@ -15,7 +15,6 @@ pub(super) fn text(v: &Value, key: &str) -> Option<String> {
     }
 }
 
-/// WordPress answers `{raw, rendered}` for texts of pages.
 pub(super) fn rendered(v: &Value, key: &str) -> Option<String> {
     text(v.get(key)?, "rendered")
 }

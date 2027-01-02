@@ -54,7 +54,6 @@ struct Settings {
     country: String,
     grams_per_unit: Option<Decimal>,
     rates: Vec<Value>,
-    /// Pages WooCommerce builds itself.
     own_pages: Vec<SourceId>,
 }
 
@@ -115,7 +114,6 @@ impl Settings {
         }
     }
 
-    /// The rate of the shop's own country, when there is exactly one.
     fn rate(&self, class: &str) -> Option<Decimal> {
         let of = |country: &str| {
             let rates: HashSet<Decimal> = self
@@ -293,7 +291,6 @@ impl Shop {
         Ok(batch(read, &window))
     }
 
-    /// Pages first, then posts; the cursor says which.
     async fn pages(&self, after: Option<&str>) -> Result<Batch, ReadError> {
         let (kind, after) = match after.and_then(|a| a.split_once('/')) {
             Some((kind, after)) => (kind, Some(after).filter(|a| !a.is_empty())),
@@ -438,7 +435,6 @@ fn batch(read: Vec<Result<Record, Note>>, window: &Window) -> Batch {
     batch
 }
 
-/// Level by level from the roots. One whose parent is missing or is its own descendant is a root.
 fn parents_first(all: &[Value]) -> Vec<(&Value, Option<SourceId>)> {
     let ids: HashSet<SourceId> = all.iter().filter_map(|v| id(v, "id")).collect();
     let parent = |v: &Value| id(v, "parent").filter(|p| ids.contains(p));

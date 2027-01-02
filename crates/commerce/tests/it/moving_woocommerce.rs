@@ -37,13 +37,11 @@ type Fault = (u16, Vec<(&'static str, String)>, String);
 #[derive(Default)]
 struct State {
     routes: HashMap<String, Value>,
-    /// What a route answers instead of its data.
     faults: HashMap<String, Fault>,
     by_query: bool,
     asked: Vec<String>,
 }
 
-/// The old shop: pages, offsets, keys and refusals as WordPress gives them.
 #[derive(Clone)]
 struct Old {
     state: Arc<Mutex<State>>,

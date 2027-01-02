@@ -115,7 +115,6 @@ async fn bad_urls_are_refused_before_any_request() {
 
 type Seen = std::sync::Arc<std::sync::Mutex<Vec<(String, Option<String>)>>>;
 
-/// A shop that wants a key; it notes what each request carried.
 async fn keyed_shop() -> (u16, Seen) {
     use axum::http::{HeaderMap, StatusCode, Uri};
     let seen = Seen::default();

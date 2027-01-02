@@ -23,7 +23,6 @@ fn note(code: &str, field: Option<&str>, at: &str) -> Note {
     }
 }
 
-/// The words of a title WordPress keeps as HTML.
 fn plain(html: &str) -> String {
     let text = ammonia::Builder::empty().clean(html).to_string();
     let text = text

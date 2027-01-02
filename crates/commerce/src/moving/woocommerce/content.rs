@@ -1,5 +1,3 @@
-//! Pages, posts and menus, the same from the WordPress API and from its export file.
-
 use std::collections::{BTreeMap, HashMap};
 
 use super::{filled, note, text};
@@ -9,7 +7,6 @@ use crate::moving::record::{
 
 const MENU_DEPTH: usize = 8;
 
-/// A page or a post of WordPress.
 pub(super) struct Article {
     pub id: SourceId,
     pub kind: PageKind,
@@ -43,7 +40,6 @@ fn is_same_address(a: &str, b: &str) -> bool {
 }
 
 impl Article {
-    /// `own` are the pages WooCommerce builds itself: cart, checkout, account, shop.
     pub(super) fn record(self, home: &str, own: &[SourceId], locale: &str) -> Result<Record, Note> {
         let mut words = text(locale, &self.title, self.slug);
         let name = words.title.clone().unwrap_or_else(|| self.id.clone());
@@ -103,9 +99,7 @@ pub(super) struct Entry {
     pub parent: Option<SourceId>,
     pub order: i64,
     pub label: String,
-    /// `post_type`, `taxonomy` or `custom`.
     pub kind: String,
-    /// `page`, `post`, `product`, `product_cat`, ...
     pub object: String,
     pub object_id: Option<SourceId>,
     pub url: String,
@@ -175,7 +169,6 @@ pub(super) fn menu(
     }
 }
 
-/// Where a menu belongs, from the name of the menu or of its place in the theme.
 pub(super) fn place(name: &str) -> Option<Place> {
     let name = name.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| name.contains(w));

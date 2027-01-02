@@ -20,7 +20,6 @@ const MAX_DEPTH: usize = 32;
 struct Item {
     fields: HashMap<String, String>,
     meta: HashMap<String, String>,
-    /// The menu a menu item belongs to.
     menu: Option<String>,
 }
 
@@ -45,7 +44,6 @@ impl Item {
     }
 }
 
-/// What the product CSV does not say about a product.
 pub(super) struct Published {
     pub slug: Option<String>,
     pub link: Option<String>,
@@ -79,8 +77,6 @@ fn menu_of(e: &BytesStart<'_>) -> Option<String> {
     (of("domain")? == "nav_menu").then(|| of("nicename"))?
 }
 
-/// Calls `f` with the path of every element below the channel, its text and, for an item, its
-/// fields.
 fn items(bytes: &[u8], mut f: impl FnMut(&str, Item)) -> Result<(), ReadError> {
     let mut reader = Reader::from_reader(bytes);
     reader.config_mut().expand_empty_elements = true;

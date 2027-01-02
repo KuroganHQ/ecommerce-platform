@@ -11,7 +11,6 @@ use crate::moving::record::{
     Variant, Vat, Visibility,
 };
 
-/// A row of the old shop that can be bought; `None` among `values` means "any".
 pub(super) struct Row {
     pub id: SourceId,
     pub sku: Option<String>,
@@ -127,7 +126,6 @@ pub(super) fn variants(
     out
 }
 
-/// The prices of a row as the shop keeps them.
 #[derive(Default)]
 pub(super) struct Listed {
     pub regular: Option<Decimal>,
@@ -137,7 +135,6 @@ pub(super) struct Listed {
 }
 
 impl Listed {
-    /// What a customer pays at `now`.
     pub(super) fn price(self, currency: &str, vat: Vat, now: At) -> Option<Price> {
         let runs =
             self.sale_starts.is_none_or(|t| t <= now) && self.sale_ends.is_none_or(|t| now <= t);
@@ -152,7 +149,6 @@ impl Listed {
     }
 }
 
-/// `quantity` of a counted row, `None` for one that only says whether it is in stock.
 pub(super) fn stock(quantity: Option<Tracking>, sold: bool, sell_when_out: bool) -> Stock {
     let zero = || Decimal::parse("0").map_or(Tracking::Unknown, Tracking::Tracked);
     let at_least_zero = |n: Decimal, t: fn(Decimal) -> Tracking| {
@@ -171,7 +167,6 @@ pub(super) fn stock(quantity: Option<Tracking>, sold: bool, sell_when_out: bool)
     }
 }
 
-/// What the settings of the shop say about every product.
 pub(super) struct Basis<'a> {
     pub locale: &'a str,
     pub currency: &'a str,
@@ -180,7 +175,6 @@ pub(super) struct Basis<'a> {
     pub vat: &'a (dyn Fn(Option<&str>, Option<&str>) -> Vat + Sync),
 }
 
-/// `variations` are those of a variable product, all of them.
 pub(super) fn record(v: &Value, variations: &[Value], basis: &Basis<'_>) -> Result<Record, Note> {
     let name = plain(&text(v, "name").unwrap_or_default());
     let source = id(v, "id").ok_or_else(|| note("no_id", None, &name))?;

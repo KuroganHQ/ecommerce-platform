@@ -39,7 +39,6 @@ pub(crate) enum Source {
 }
 
 impl Source {
-    /// Read only when a whole shop moves here; the product import names these columns as ignored.
     fn is_for_moving(self) -> bool {
         matches!(
             self,
@@ -245,7 +244,6 @@ impl Record {
         self.attributes().into_iter().map(|(_, name)| name)
     }
 
-    /// Numbers and names of the attributes, in the order of the file.
     pub(crate) fn attributes(&self) -> Vec<(usize, &str)> {
         let mut named: Vec<(usize, &str)> = self
             .cells
@@ -263,7 +261,6 @@ impl Record {
         self.attribute_cell(name).map(|v| v.replace("\\,", ","))
     }
 
-    /// All values of a product's attribute, where a variation has one.
     pub(crate) fn attribute_values(&self, name: &str) -> Vec<String> {
         self.attribute_cell(name).map(list).unwrap_or_default()
     }
@@ -651,7 +648,6 @@ fn all_lines(records: &[Record], grams_per_unit: f64) -> (Vec<Line>, Vec<(u64, P
 pub(crate) struct Rows {
     pub(crate) records: Vec<Record>,
     pub(crate) grams_per_unit: Option<f64>,
-    /// Which columns hold something that nothing reads.
     unread: Vec<bool>,
 }
 

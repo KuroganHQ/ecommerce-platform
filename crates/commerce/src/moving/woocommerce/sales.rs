@@ -1,5 +1,3 @@
-//! Customers, orders, coupons and reviews.
-
 use serde_json::Value;
 
 use super::answer::{id, list, number, text, time, yes};
@@ -78,7 +76,6 @@ fn with_tax(v: &Value, net: &str, tax: &str) -> Option<Decimal> {
     number(v, tax).map_or(Some(net), |tax| net.plus(tax))
 }
 
-/// `refunds` are the details of an order that has some.
 pub(super) fn order(v: &Value, refunds: &[Value]) -> Result<Record, Note> {
     let source = id(v, "id").ok_or_else(|| note("no_id", None, ""))?;
     let shown = text(v, "number").unwrap_or_else(|| source.clone());
@@ -158,8 +155,6 @@ pub(super) fn order(v: &Value, refunds: &[Value]) -> Result<Record, Note> {
     })
 }
 
-/// Only a code whose whole rule fits [`Coupon`]. That a code excludes others is no condition
-/// here: a cart takes one code.
 pub(super) fn coupon(v: &Value, currency: &str, net: bool, now: At) -> Result<Record, Note> {
     let code = text(v, "code").unwrap_or_default();
     let left_out = |why: &str| note("coupon_left_out", Some(why), &code);

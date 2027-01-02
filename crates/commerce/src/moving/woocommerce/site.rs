@@ -1,6 +1,3 @@
-//! The two APIs of the old shop: WooCommerce's with the key, WordPress' with an application
-//! password or without one.
-
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
@@ -43,7 +40,6 @@ pub(super) struct Site {
     now: At,
 }
 
-/// A window of a list and where the next one starts.
 pub(super) struct Window {
     pub items: Vec<Value>,
     pub total: Option<u64>,
@@ -59,7 +55,6 @@ fn basic(user: &str, password: &str) -> HeaderMap {
     headers
 }
 
-/// The address of the site from what a person copies: a name alone, or a page of its admin.
 fn address(typed: &str) -> String {
     let typed = typed.trim();
     let full = match typed.split_once("://") {
@@ -162,7 +157,6 @@ impl Site {
         }
     }
 
-    /// What an answer without the data means. `what` is the right that is missing.
     fn refusal(&self, answer: &Answer, what: &str) -> ReadError {
         let json = json(&answer.body);
         let code = json.as_ref().and_then(|v| text(v, "code"));
@@ -201,7 +195,6 @@ impl Site {
         }
     }
 
-    /// The key is not sent on: the merchant gives the address the shop really has.
     fn moved(&self, answer: &Answer) -> ReadError {
         let target = answer
             .header("location")
@@ -215,7 +208,6 @@ impl Site {
         }
     }
 
-    /// One answer with a list, which its API does not split into pages when `query` is empty.
     pub(super) async fn rows(
         &self,
         api: Api,
@@ -238,8 +230,6 @@ impl Site {
         Ok(self.get(api, route, "", what).await?.0)
     }
 
-    /// A whole list that is short enough to read at once; again from its start when it changes
-    /// under our hands.
     pub(super) async fn every(
         &self,
         api: Api,
