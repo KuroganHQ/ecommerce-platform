@@ -24,6 +24,7 @@ use crate::moving::record::{
     Category, CategoryRef, Data, Product, Record, Stock, Text, Tracking, Vat, Visibility,
 };
 use crate::moving::report::PartReport;
+use crate::plans::{self, Limit};
 use crate::pricing::cart::MAX_AMOUNT;
 use crate::pricing::{self, PriceItem, PriceUpsert};
 
@@ -205,10 +206,10 @@ fn value_code(option: &mut ProductOption, locale: &str, name: &str) -> String {
 impl Writer {
     async fn status_on_arrival(
         &self,
-        _tx: &mut TenantTx,
+        tx: &mut TenantTx,
         publish: bool,
     ) -> Result<ProductStatus, Error> {
-        Ok(if publish {
+        Ok(if publish && plans::has_room(tx, Limit::Products).await? {
             ProductStatus::Active
         } else {
             ProductStatus::Draft
@@ -381,18 +382,23 @@ impl Writer {
         let ids = products.iter().flat_map(|(_, p)| &p.variants);
         let ids: Vec<&str> = ids.map(|v| v.id.as_str()).collect();
         let shelf = self.shelf(tx, &known, &ids).await?;
+        let room = plans::room_left(tx, Limit::Products).await?;
         for ((record, product), whose) in products.into_iter().zip(whose) {
             let title = super::name(record);
             let planned = self.plan(record, product);
             let out = match whose {
                 Whose::Nobodys(why) => Outcome::left_out(why, title),
                 Whose::New => {
+                    let fits = room.is_none_or(|n| i64::from(part.active) < n);
                     let mut out = Outcome {
                         done: Done::Created,
-                        active: planned.publish,
+                        active: planned.publish && fits,
                         pictures: u32::try_from(product.pictures.len()).unwrap_or(0),
                         notes: planned.out.notes,
                     };
+                    if planned.publish && !fits {
+                        out.note("over_plan_limit", title.as_str());
+                    }
                     if product.pictures.is_empty() {
                         out.note("no_picture", title);
                     }
