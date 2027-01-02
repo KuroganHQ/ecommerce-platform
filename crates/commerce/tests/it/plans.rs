@@ -1,6 +1,7 @@
 //! The newsletter allowance: the whole audience fits into the month or nothing is sent.
 
 use chrono::{DateTime, Duration, Utc};
+use commerce::catalog::categories;
 use commerce::catalog::products::{self, ProductStatus};
 use commerce::marketing::campaigns::{
     self, Campaign, CampaignInput, CampaignStatus, EmailBlock, LocaleContent, RefusedCampaign,
@@ -234,7 +235,7 @@ async fn a_batch_that_commits_during_an_admission_is_counted_once(db: PgPool) {
     }
     let admission = async { c.schedule(second, None).await };
     let commit = async {
-        testkit::somebody_waits(&db).await;
+        testkit::until_waiting(&db, 1).await;
         batch.commit().await.unwrap();
     };
     let (admitted, ()) = tokio::join!(admission, commit);
@@ -270,12 +271,87 @@ async fn publishing_waits_for_prices_instead_of_blocking_them(db: PgPool) {
         tx.commit().await.map_err(Error::from)
     };
     let holder = async {
-        testkit::somebody_waits(&db).await;
+        testkit::until_waiting(&db, 1).await;
         publish(&mut prices_first, drafts[0]).await?;
         prices_first.commit().await.map_err(Error::from)
     };
     let (other, holder) = tokio::join!(other, holder);
     assert!(other.is_ok() && holder.is_ok(), "{other:?} {holder:?}");
+}
+
+async fn delete_category(c: &Ctx, id: Uuid) -> Result<(), Error> {
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await?;
+    categories::delete(&mut tx, "boss", id).await?;
+    Ok(tx.commit().await?)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn publishing_and_deleting_its_category_do_not_block_each_other(db: PgPool) {
+    let c = setup(&db).await;
+    let category = testkit::catalog::category(&c.runtime, c.shop.tenant, "hrnky", None)
+        .await
+        .id;
+    let input = products::ProductInput {
+        status: ProductStatus::Draft,
+        category_ids: vec![category],
+        ..testkit::catalog::product_input("MUG", 1)
+    };
+    let draft = testkit::catalog::create(&c.runtime, c.shop.tenant, &input).await;
+    let mut publisher = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    commerce::pricing::refresh_category_sales(&mut publisher)
+        .await
+        .unwrap();
+    let publish = async {
+        testkit::until_waiting(&db, 1).await;
+        products::set_status(&mut publisher, "boss", draft.id, ProductStatus::Active).await?;
+        publisher.commit().await.map_err(Error::from)
+    };
+    let (deleted, published) = tokio::join!(delete_category(&c, category), publish);
+    assert!(
+        deleted.is_ok() && published.is_ok(),
+        "{deleted:?} {published:?}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn filing_a_product_and_deleting_the_category_do_not_block_each_other(db: PgPool) {
+    let c = setup(&db).await;
+    let category = testkit::catalog::category(&c.runtime, c.shop.tenant, "hrnky", None)
+        .await
+        .id;
+    let input = testkit::catalog::product_input("MUG", 1);
+    let product = testkit::catalog::create(&c.runtime, c.shop.tenant, &input).await;
+    let mut prices = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    commerce::pricing::refresh_category_sales(&mut prices)
+        .await
+        .unwrap();
+    let save = async {
+        testkit::until_waiting(&db, 1).await;
+        let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await?;
+        let filed = products::ProductInput {
+            category_ids: vec![category],
+            ..products::product_input(&product)
+        };
+        products::replace(&mut tx, "boss", product.id, &filed).await?;
+        tx.commit().await.map_err(Error::from)
+    };
+    let release = async {
+        testkit::until_waiting(&db, 2).await;
+        prices.commit().await.unwrap();
+    };
+    let (deleted, saved, ()) = tokio::join!(delete_category(&c, category), save, release);
+    assert!(deleted.is_ok(), "{deleted:?}");
+    assert!(
+        matches!(
+            saved,
+            Ok(())
+                | Err(Error::Validation {
+                    code: "unknown_reference",
+                    ..
+                })
+        ),
+        "{saved:?}"
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

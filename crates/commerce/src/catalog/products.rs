@@ -578,6 +578,7 @@ pub async fn replace(
     input.validate()?;
     // Locks the row: concurrent replaces of one product run one after the other.
     let before = get_locked(tx, id).await?;
+    crate::pricing::intervals::lock(tx).await?;
     save(tx, id, before.status, input).await?;
     // Category membership decides which sales apply (A18 intervals).
     crate::pricing::refresh_product(tx, id).await?;

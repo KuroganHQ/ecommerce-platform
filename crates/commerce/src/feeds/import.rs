@@ -1715,6 +1715,7 @@ impl ApplyCtx<'_> {
             }
         };
         let status = existing.as_ref().map(|p| p.status);
+        pricing::intervals::lock(&mut tx).await?;
         let held_back = products::hold_back_without_room(&mut tx, status, &mut input).await?;
         let product = match &existing {
             Some(p) => products::replace(&mut tx, self.actor, p.id, &input).await?,
