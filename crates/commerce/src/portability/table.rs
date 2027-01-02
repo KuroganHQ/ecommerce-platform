@@ -80,7 +80,7 @@ fn delimiter(bytes: &[u8]) -> u8 {
     )
 }
 
-pub(super) fn open(
+pub(crate) fn open(
     bytes: &[u8],
     max_columns: usize,
     flexible: bool,

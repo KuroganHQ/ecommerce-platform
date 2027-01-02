@@ -8,7 +8,7 @@ use crate::catalog::MAX_HTML;
 use crate::catalog::products::MAX_OPTIONS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Source {
+pub(crate) enum Source {
     Id,
     Type,
     Sku,
@@ -26,6 +26,35 @@ enum Source {
     Parent,
     AttributeName(usize),
     AttributeValue(usize),
+    Visibility,
+    SalePrice,
+    SaleStarts,
+    SaleEnds,
+    TaxStatus,
+    TaxClass,
+    Backorders,
+    Brands,
+    ImageTexts,
+    AttributeVisible(usize),
+}
+
+impl Source {
+    /// Read only when a whole shop moves here; the product import names these columns as ignored.
+    fn is_for_moving(self) -> bool {
+        matches!(
+            self,
+            Self::Visibility
+                | Self::SalePrice
+                | Self::SaleStarts
+                | Self::SaleEnds
+                | Self::TaxStatus
+                | Self::TaxClass
+                | Self::Backorders
+                | Self::Brands
+                | Self::ImageTexts
+                | Self::AttributeVisible(_)
+        )
+    }
 }
 
 /// English, Czech and Slovak: the exporter writes its header in the language of the admin.
@@ -59,6 +88,52 @@ const COLUMNS: &[(&[&str], Source)] = &[
     ),
     (&["images", "obrázky"], Source::Images),
     (&["parent", "nadřazené", "nadradené"], Source::Parent),
+    (
+        &[
+            "visibility in catalog",
+            "viditelnost v katalogu",
+            "viditeľnosť v katalógu",
+        ],
+        Source::Visibility,
+    ),
+    (
+        &["sale price", "akční cena", "cena po zľave"],
+        Source::SalePrice,
+    ),
+    (
+        &[
+            "date sale price starts",
+            "akční cena začíná dne",
+            "dátum začiatku zľavy",
+        ],
+        Source::SaleStarts,
+    ),
+    (
+        &[
+            "date sale price ends",
+            "akční cena končí dne",
+            "dátum konca akciovej ceny",
+        ],
+        Source::SaleEnds,
+    ),
+    (
+        &["tax status", "zdanitelnost", "zdaniteľnosť"],
+        Source::TaxStatus,
+    ),
+    (
+        &["tax class", "daňová třída", "sadzba dane"],
+        Source::TaxClass,
+    ),
+    (
+        &[
+            "backorders allowed?",
+            "povolen nákup na objednávku?",
+            "povoliť objednávky, ak nie je na sklade?",
+        ],
+        Source::Backorders,
+    ),
+    (&["brands", "značky"], Source::Brands),
+    (&["image alt text"], Source::ImageTexts),
 ];
 
 const ATTRIBUTE_NAMES: [&str; 3] = [
@@ -70,6 +145,11 @@ const ATTRIBUTE_VALUES: [&str; 3] = [
     "attribute # value(s)",
     "hodnota(y) # vlastnosti",
     "hodnota(y) vlastnosti #",
+];
+const ATTRIBUTE_VISIBLE: [&str; 3] = [
+    "attribute # visible",
+    "vlastnost # viditelnost",
+    "vlastnosť # viditeľná",
 ];
 const WEIGHTS: [&str; 3] = ["weight (", "hmotnost (", "hmotnosť ("];
 const GRAMS: [(&str, f64); 4] = [
@@ -94,6 +174,8 @@ fn source(header: &str) -> Option<Source> {
         Some(Source::AttributeName(n))
     } else if ATTRIBUTE_VALUES.contains(&&*pattern) {
         Some(Source::AttributeValue(n))
+    } else if ATTRIBUTE_VISIBLE.contains(&&*pattern) {
+        Some(Source::AttributeVisible(n))
     } else {
         None
     }
@@ -102,11 +184,14 @@ fn source(header: &str) -> Option<Source> {
 fn grams_per_unit(header: &str) -> Option<f64> {
     let header = header.to_lowercase();
     let unit = WEIGHTS.iter().find_map(|w| header.strip_prefix(w))?;
-    let unit = unit.strip_suffix(')')?;
+    grams_in(unit.strip_suffix(')')?)
+}
+
+pub(crate) fn grams_in(unit: &str) -> Option<f64> {
     GRAMS.iter().find(|(name, _)| *name == unit).map(|g| g.1)
 }
 
-pub(super) fn is_export(headers: &[String]) -> bool {
+pub(crate) fn is_export(headers: &[String]) -> bool {
     [Source::Type, Source::Name, Source::RegularPrice]
         .iter()
         .all(|wanted| headers.iter().any(|h| source(h) == Some(*wanted)))
@@ -129,7 +214,7 @@ fn kind(v: &str) -> Kind {
     }
 }
 
-pub(super) fn is_in_another_language(bytes: &[u8], headers: &[String]) -> bool {
+pub(crate) fn is_in_another_language(bytes: &[u8], headers: &[String]) -> bool {
     let is_id = headers
         .first()
         .is_some_and(|h| h.eq_ignore_ascii_case("id"));
@@ -141,14 +226,14 @@ pub(super) fn is_in_another_language(bytes: &[u8], headers: &[String]) -> bool {
 
 type Refusal = (Option<Col>, &'static str, String);
 
-struct Record {
-    line: u64,
+pub(crate) struct Record {
+    pub(crate) line: u64,
     too_long: bool,
     cells: HashMap<Source, String>,
 }
 
 impl Record {
-    fn get(&self, source: Source) -> Option<&str> {
+    pub(crate) fn get(&self, source: Source) -> Option<&str> {
         self.cells.get(&source).map(String::as_str)
     }
 
@@ -157,6 +242,11 @@ impl Record {
     }
 
     fn attribute_names(&self) -> impl Iterator<Item = &str> {
+        self.attributes().into_iter().map(|(_, name)| name)
+    }
+
+    /// Numbers and names of the attributes, in the order of the file.
+    pub(crate) fn attributes(&self) -> Vec<(usize, &str)> {
         let mut named: Vec<(usize, &str)> = self
             .cells
             .iter()
@@ -166,19 +256,27 @@ impl Record {
             })
             .collect();
         named.sort_unstable();
-        named.into_iter().map(|(_, name)| name)
+        named
     }
 
-    fn attribute(&self, name: &str) -> Option<String> {
+    pub(crate) fn attribute(&self, name: &str) -> Option<String> {
+        self.attribute_cell(name).map(|v| v.replace("\\,", ","))
+    }
+
+    /// All values of a product's attribute, where a variation has one.
+    pub(crate) fn attribute_values(&self, name: &str) -> Vec<String> {
+        self.attribute_cell(name).map(list).unwrap_or_default()
+    }
+
+    fn attribute_cell(&self, name: &str) -> Option<&str> {
         let n = self.cells.iter().find_map(|(source, v)| match source {
             Source::AttributeName(n) if v.to_lowercase() == name.to_lowercase() => Some(*n),
             _ => None,
         })?;
         self.get(Source::AttributeValue(n))
-            .map(|v| v.replace("\\,", ","))
     }
 
-    fn pictures(&self) -> Vec<String> {
+    pub(crate) fn pictures(&self) -> Vec<String> {
         self.get(Source::Images).map(list).unwrap_or_default()
     }
 
@@ -214,7 +312,7 @@ fn unescape(v: &str) -> &str {
     }
 }
 
-fn list(v: &str) -> Vec<String> {
+pub(crate) fn list(v: &str) -> Vec<String> {
     const COMMA: &str = "\u{0}";
     v.replace("\\,", COMMA)
         .split(',')
@@ -273,7 +371,7 @@ fn is_block(tag: &str) -> bool {
 }
 
 /// WordPress keeps a text without its paragraphs and adds them when it shows the page.
-fn paragraphs(text: &str) -> String {
+pub(crate) fn paragraphs(text: &str) -> String {
     let (mut out, mut paragraph) = (Vec::new(), Vec::new());
     let mut in_block = false;
     let end = |paragraph: &mut Vec<&str>, out: &mut Vec<String>| {
@@ -301,7 +399,7 @@ fn paragraphs(text: &str) -> String {
     out.join("\n")
 }
 
-fn description(v: &str) -> String {
+pub(crate) fn description(v: &str) -> String {
     let lines: Vec<String> = v
         .split("\\\\n")
         .map(|part| part.replace("\\n", "\n"))
@@ -550,14 +648,23 @@ fn all_lines(records: &[Record], grams_per_unit: f64) -> (Vec<Line>, Vec<(u64, P
     (out, problems)
 }
 
-pub(super) fn read(
+pub(crate) struct Rows {
+    pub(crate) records: Vec<Record>,
+    pub(crate) grams_per_unit: Option<f64>,
+    /// Which columns hold something that nothing reads.
+    unread: Vec<bool>,
+}
+
+pub(crate) fn rows(
     reader: csv::Reader<&[u8]>,
-    headers: Vec<String>,
-    price_markets: &[String],
-) -> Result<File, FileError> {
-    let sources: Vec<Option<Source>> = headers.iter().map(|h| source(h)).collect();
-    let grams_per_unit = headers.iter().find_map(|h| grams_per_unit(h));
-    let mut left_out = vec![false; headers.len()];
+    headers: &[String],
+    takes: impl Fn(Source) -> bool,
+) -> Result<Rows, FileError> {
+    let sources: Vec<Option<Source>> = headers
+        .iter()
+        .map(|h| source(h).filter(|s| takes(*s)))
+        .collect();
+    let mut unread = vec![false; headers.len()];
     let mut records: Vec<Record> = Vec::new();
     table::each_row(reader, MAX_HTML, |position, row| {
         let mut cells = HashMap::new();
@@ -568,13 +675,8 @@ pub(super) fn read(
                 Some(source) => {
                     cells.insert(source, v.replace("\r\n", "\n"));
                 }
-                None => left_out[i] |= v != "0",
+                None => unread[i] |= v != "0",
             }
-        }
-        if cells.contains_key(&Source::Description) && cells.contains_key(&Source::ShortDescription)
-        {
-            let short = |s: &Option<Source>| *s == Some(Source::ShortDescription);
-            left_out[sources.iter().position(short).unwrap_or_default()] = true;
         }
         records.push(Record {
             line: position.record() + 1,
@@ -582,11 +684,35 @@ pub(super) fn read(
             cells,
         });
     })?;
+    Ok(Rows {
+        records,
+        grams_per_unit: headers.iter().find_map(|h| grams_per_unit(h)),
+        unread,
+    })
+}
+
+pub(super) fn read(
+    reader: csv::Reader<&[u8]>,
+    headers: Vec<String>,
+    price_markets: &[String],
+) -> Result<File, FileError> {
+    let Rows {
+        records,
+        grams_per_unit,
+        mut unread,
+    } = rows(reader, &headers, |source| !source.is_for_moving())?;
+    let both = |r: &Record| {
+        r.get(Source::Description).is_some() && r.get(Source::ShortDescription).is_some()
+    };
+    if records.iter().any(both) {
+        let short = |h: &String| source(h) == Some(Source::ShortDescription);
+        unread[headers.iter().position(short).unwrap_or_default()] = true;
+    }
     let (lines, problems) = all_lines(&records, grams_per_unit.unwrap_or(1.0));
     let ignored = headers
         .iter()
-        .zip(left_out)
-        .filter(|(h, left_out)| *left_out && !h.is_empty())
+        .zip(unread)
+        .filter(|(h, unread)| *unread && !h.is_empty())
         .map(|(h, _)| h.clone())
         .collect();
     Ok(File {
