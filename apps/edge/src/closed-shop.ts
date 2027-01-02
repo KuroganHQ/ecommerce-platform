@@ -52,7 +52,7 @@ const TEXTS = {
     title: "Obchod je zavřený",
     lead: "Nové objednávky teď nepřijímáme.",
     orders:
-      "Už jste u nás objednali? Svou objednávku dál najdete v odkazu z e-mailu nebo ve svém účtu. Zaplatit ji, odstoupit od smlouvy i reklamovat zboží můžete jako dosud.",
+      "Už jste u nás objednali? Svou objednávku dál najdete v odkazu z e‑mailu nebo ve svém účtu. Zaplatit ji, odstoupit od smlouvy i reklamovat zboží můžete jako dosud.",
     account: "Můj účet",
     seller: "Prodejce",
     id: "IČO",
@@ -62,7 +62,7 @@ const TEXTS = {
     title: "Obchod je zatvorený",
     lead: "Nové objednávky teraz neprijímame.",
     orders:
-      "Už ste u nás objednali? Svoju objednávku ďalej nájdete v odkaze z e-mailu alebo vo svojom účte. Zaplatiť ju, odstúpiť od zmluvy aj reklamovať tovar môžete ako doteraz.",
+      "Už ste u nás objednali? Svoju objednávku ďalej nájdete v odkaze z e‑mailu alebo vo svojom účte. Zaplatiť ju, odstúpiť od zmluvy aj reklamovať tovar môžete ako doteraz.",
     account: "Môj účet",
     seller: "Predajca",
     id: "IČO",
@@ -88,10 +88,12 @@ main{max-width:36rem;margin:0 auto;padding:clamp(2rem,10vh,6rem) 1rem 3rem}
 .shop{margin:0 0 .5rem;color:var(--muted);font-weight:600}
 h1{margin:0 0 .75rem;font-size:clamp(1.75rem,6vw,2.25rem);line-height:1.2}
 h2{margin:0 0 .5rem;font-size:1rem}
-p{margin:0 0 1rem}
+p{margin:0 0 1rem;text-wrap:pretty}
 .lead{font-size:1.125rem}
 section{margin-top:1rem;padding:1.25rem;background:var(--card);border:1px solid var(--line);border-radius:.625rem}
-section>:last-child{margin-bottom:0}
+section p{margin-bottom:.25rem}
+section>:last-child{margin-bottom:-.5rem}
+address:last-child{margin-bottom:0}
 address{font-style:normal;color:var(--muted)}
 ul{margin:0;padding:0;list-style:none}
 a{color:var(--link);text-underline-offset:.2em}
