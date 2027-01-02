@@ -26,7 +26,6 @@ const LIMITS: Limits = Limits {
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const TRY_AGAIN: TimeDelta = TimeDelta::seconds(60);
 
-/// What opens the shop.
 #[derive(Clone)]
 pub enum Access {
     /// The merchant's own app: its token lasts a day and is asked for again.

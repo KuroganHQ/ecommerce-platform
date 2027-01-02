@@ -688,7 +688,6 @@ pub async fn set_access(
     get(tx, id).await
 }
 
-/// The keys of a connection, to look at the old shop before it is read.
 pub async fn keys(
     tx: &mut TenantTx,
     secrets: &SecretBox,

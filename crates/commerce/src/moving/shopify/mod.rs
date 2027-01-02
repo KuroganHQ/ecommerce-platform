@@ -19,7 +19,6 @@ use super::record::Picture;
 
 pub const KEYS: &[&str] = &["shop", "secret"];
 pub const OPTIONAL_KEYS: &[&str] = &["client_id", "places"];
-/// Why a shop does not let us in ([`ReadError::Stop`]).
 pub const REASONS: &[&str] = &[
     "app_not_installed",
     "shop_not_permitted",
@@ -38,7 +37,6 @@ pub fn admin_url() -> String {
     set.and_then(filled).unwrap_or_else(|| ADMIN_URL.into())
 }
 
-/// A value as it is stored, or `None` when it cannot be one.
 pub fn accept(key: &str, value: &str) -> Option<String> {
     match key {
         "shop" => shop_address(value),
@@ -84,7 +82,6 @@ fn filled(text: impl AsRef<str>) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// The reference price counts only above the price of today.
 fn regular(amount: Decimal, compare_at: Option<Decimal>) -> Option<Decimal> {
     compare_at.filter(|c| {
         c.minus(amount)
@@ -92,7 +89,6 @@ fn regular(amount: Decimal, compare_at: Option<Decimal>) -> Option<Decimal> {
     })
 }
 
-/// Shopify sells on below zero; what is left to sell is never negative.
 fn sellable(quantity: Decimal) -> Decimal {
     if quantity.is_negative() {
         Decimal::default()
@@ -101,7 +97,6 @@ fn sellable(quantity: Decimal) -> Decimal {
     }
 }
 
-/// Keeps each picture once and says where it is.
 fn place(pictures: &mut Vec<Picture>, url: &str, alt: Option<String>) -> usize {
     if let Some(at) = pictures.iter().position(|p| p.url == url) {
         return at;
@@ -113,7 +108,6 @@ fn place(pictures: &mut Vec<Picture>, url: &str, alt: Option<String>) -> usize {
     pictures.len() - 1
 }
 
-/// The payment and the delivery in Shopify's words, `partially_refunded` as `partially refunded`.
 fn status(words: [Option<&str>; 2], cancelled: bool) -> Option<String> {
     let words = words.into_iter().flatten();
     let words = cancelled.then_some("cancelled").into_iter().chain(words);
@@ -123,7 +117,6 @@ fn status(words: [Option<&str>; 2], cancelled: bool) -> Option<String> {
     filled(words.join(", "))
 }
 
-/// Somebody still waits for goods or for money.
 fn unfinished([paid, delivered]: [Option<&str>; 2], cancelled: bool) -> bool {
     let is = |v: Option<&str>, words: &[&str]| {
         v.is_some_and(|v| words.iter().any(|w| v.eq_ignore_ascii_case(w)))

@@ -23,7 +23,6 @@ use crate::moving::source::{Connected, StockPlace};
 use crate::moving::tabular::note;
 use crate::portability::shopify::gtin;
 
-/// The rights to tick for the app, and nothing that writes.
 pub const SCOPES: [&str; 12] = [
     "read_all_orders",
     "read_content",
@@ -549,7 +548,6 @@ struct Code {
     async_usage_count: u32,
 }
 
-/// The benefit and the currency its amounts are in, or why we cannot state the rule.
 fn understood(kind: &str, r: &CodeRule) -> Result<(Benefit, Option<String>), &'static str> {
     match r.status.as_str() {
         "EXPIRED" => return Err("coupon_over"),
@@ -802,7 +800,6 @@ impl Connection {
         Ok((root.page.nodes, batch))
     }
 
-    /// Follows a list inside an entity to its end, or past `most` items.
     async fn rest<T: DeserializeOwned>(
         &self,
         query: &Query,
@@ -930,7 +927,6 @@ impl Connection {
         Ok(batch)
     }
 
-    /// What can be sold at the chosen places, by variant; `None` when all places count.
     async fn stock(
         &self,
         products: &[ShopProduct],
@@ -980,7 +976,6 @@ impl Connection {
         Ok(Some(stock))
     }
 
-    /// Customers; a page where Shopify emptied every one of them is a missing right.
     async fn people(
         &self,
         query: &Query,

@@ -140,7 +140,6 @@ const REDIRECTS: &[Column] = &[
     required("toUrl", &["redirect to"]),
 ];
 
-/// The files a Shopify admin exports.
 pub struct Files {
     pub storage: Storage,
     pub tenant: Uuid,
@@ -216,7 +215,6 @@ impl Files {
         }
     }
 
-    /// One record of every run of rows with the same `key`, in the file's order.
     async fn grouped(
         &self,
         kind: &str,

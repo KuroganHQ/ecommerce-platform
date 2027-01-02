@@ -287,6 +287,7 @@ const STAFF_ONLY: &[&str] = &[
     "POST /admin/v1/moves/{id}/files/{kind}",
     "DELETE /admin/v1/moves/{id}/files/{kind}",
     "POST /admin/v1/moves/{id}/files/{kind}/check",
+    "GET /admin/v1/moves/{id}/old-shop",
     "PUT /admin/v1/moves/{id}/access",
     "POST /admin/v1/moves/{id}/read",
     "POST /admin/v1/moves/{id}/write",

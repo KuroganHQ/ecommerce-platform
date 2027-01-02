@@ -293,7 +293,6 @@ type Canned = (u16, Vec<(&'static str, String)>, Value);
 
 #[derive(Default)]
 struct Said {
-    /// Answers given before the recorded ones, by operation.
     first: HashMap<String, VecDeque<Canned>>,
     asked: Vec<(String, Value)>,
     tokens: usize,
