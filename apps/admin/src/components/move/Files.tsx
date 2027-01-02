@@ -6,7 +6,6 @@ import {
   Collapse,
   FileInput,
   Icon,
-  labelClass,
   ProgressBar,
   SelectField,
   TextField,
@@ -49,6 +48,7 @@ function FileCard(props: { entry: FileEntry; move: Move; onChange: (m: Move) => 
   const [progress, setProgress] = createSignal<number>();
   const [other, setOther] = createSignal(false);
   const [link, setLink] = createSignal("");
+  const [linking, setLinking] = createSignal(false);
   const file = (): MoveFile | undefined => props.move.files[props.entry.kind];
   const linked = () => props.move.access.includes(props.entry.kind);
   const given = () => Boolean(file()?.checked || linked());
@@ -57,6 +57,7 @@ function FileCard(props: { entry: FileEntry; move: Move; onChange: (m: Move) => 
   const accept = (m: Move) => {
     setOther(false);
     setLink("");
+    setLinking(false);
     props.onChange(m);
   };
   const upload = createMutation(() => ({
@@ -118,7 +119,7 @@ function FileCard(props: { entry: FileEntry; move: Move; onChange: (m: Move) => 
         </Show>
       }
     >
-      <div class="flex flex-col gap-4">
+      <div class="flex flex-col gap-3">
         <Show when={given()}>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             <Icon name="document" class="shrink-0 text-muted-foreground" />
@@ -145,61 +146,66 @@ function FileCard(props: { entry: FileEntry; move: Move; onChange: (m: Move) => 
           )}
         </Show>
         <Show when={!given() || other()}>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <FileInput
+              id={inputId}
+              aria-label={t("move.uploadOf", { file: title() })}
+              accept={props.entry.accept}
+              chooseLabel={t("move.upload")}
+              emptyLabel=""
+              icon="upload"
+              reset
+              disabled={busy()}
+              onChange={(chosen) => chosen && upload.mutate(chosen)}
+            />
+            <Show when={props.entry.link}>
+              <Button
+                category="tertiary"
+                icon="link"
+                aria-expanded={linking()}
+                onClick={() => setLinking(!linking())}
+              >
+                {t("move.orLink")}
+              </Button>
+            </Show>
+          </div>
+          <Show when={progress() !== undefined}>
+            <ProgressBar
+              showLabel
+              tone="info"
+              label={t("move.uploading")}
+              max={1}
+              value={progress() ?? 0}
+            />
+          </Show>
+          <Show when={linking()}>
+            <form
+              class="flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                save.mutate(link());
+              }}
+            >
+              <TextField
+                label={t("move.link")}
+                description={t("move.linkHint")}
+                placeholder="https://"
+                inputMode="url"
+                autocomplete="off"
+                required
+                value={link()}
+                onChange={setLink}
+              />
+              <Button type="submit" class="self-start" loading={save.isPending}>
+                {t("move.linkSave")}
+              </Button>
+            </form>
+          </Show>
           <Collapse summary={t("move.how")} open={props.entry.first}>
             <ol class="flex list-decimal flex-col gap-1.5 pl-5 text-sm">
               <For each={props.entry.steps}>{(step) => <li>{t(step)}</li>}</For>
             </ol>
           </Collapse>
-          <div class="grid items-start gap-4" classList={{ "@2xl:grid-cols-2": props.entry.link }}>
-            <div class="flex flex-col gap-1.5">
-              <label class={labelClass} for={inputId}>
-                {t("move.upload")}
-              </label>
-              <FileInput
-                id={inputId}
-                accept={props.entry.accept}
-                chooseLabel={t("move.upload")}
-                emptyLabel={t("move.uploadNone")}
-                icon="upload"
-                reset
-                disabled={busy()}
-                onChange={(chosen) => chosen && upload.mutate(chosen)}
-              />
-              <Show when={progress() !== undefined}>
-                <ProgressBar
-                  showLabel
-                  tone="info"
-                  label={t("move.uploading")}
-                  max={1}
-                  value={progress() ?? 0}
-                />
-              </Show>
-            </div>
-            <Show when={props.entry.link}>
-              <form
-                class="flex flex-col gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  save.mutate(link());
-                }}
-              >
-                <TextField
-                  label={t("move.orLink")}
-                  description={t("move.linkHint")}
-                  placeholder="https://"
-                  inputMode="url"
-                  autocomplete="off"
-                  value={link()}
-                  onChange={setLink}
-                />
-                <Show when={link().trim()}>
-                  <Button type="submit" class="self-start" loading={save.isPending}>
-                    {t("move.linkSave")}
-                  </Button>
-                </Show>
-              </form>
-            </Show>
-          </div>
         </Show>
         <Show when={error()}>
           <Alert tone="error">{moveError(error(), title())}</Alert>

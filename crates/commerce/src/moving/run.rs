@@ -750,8 +750,8 @@ pub async fn write(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Err
     let report: Report = of(r.report.clone())?;
     if let Some(p) = report.get(Part::Products)
         && p.created > 0
-        && p.note_count("no_price") >= p.created
-        && p.note_count("currency_without_market") > 0
+        && p.active == 0
+        && p.note_count("currency_without_market") >= p.created
     {
         return Err(conflict(
             "no_price_fits",

@@ -1,7 +1,7 @@
 import { Alert, Button, Card, Collapse, Icon, type IconName, linkClass } from "@platform/ui";
 import { A } from "@solidjs/router";
 import { For, type JSX, Show } from "solid-js";
-import { formatDay, locale, t } from "../../i18n/index.ts";
+import { locale, t } from "../../i18n/index.ts";
 import { formatNumber } from "../../lib/analytics.ts";
 import { formatMoney } from "../../lib/money.ts";
 import { gain, type NoteGroup, noteRows, type PartReport } from "../../lib/moving.ts";
@@ -9,9 +9,11 @@ import { TurnBlock } from "../home/TurnBlock.tsx";
 import { partError } from "./shared.ts";
 
 const num = (n: number) => formatNumber(n, locale());
+const day = (iso: string) =>
+  new Intl.DateTimeFormat(locale(), { dateStyle: "medium" }).format(new Date(iso));
 
 const ICONS: Record<PartReport["part"], IconName> = {
-  categories: "list-task",
+  categories: "bullet",
   products: "package",
   customers: "users",
   marketing: "mail",
@@ -24,24 +26,25 @@ const ICONS: Record<PartReport["part"], IconName> = {
 };
 
 /** Answers in order: what will I have, what do I have to do, what is missing, what changed. */
-export function Report(props: { parts: PartReport[]; title: string; handFirst?: boolean }) {
+/** `done`: it happened, so the notes lead to where the merchant mends them. */
+export function Report(props: { parts: PartReport[]; title: string; done?: boolean }) {
   const have = () =>
     props.parts.filter((p) => gain(p).total > 0 || p.error || p.read > 0 || p.left_out > 0);
   return (
     <>
       <Card labelledBy="move-have" title={props.title} padding="none">
         <ul class="divide-y divide-border" aria-labelledby="move-have">
-          <For each={have()}>{(p) => <Have part={p} />}</For>
+          <For each={have()}>{(p) => <Have part={p} done={props.done} />}</For>
         </ul>
       </Card>
-      <Hand parts={props.parts} />
+      <Hand parts={props.parts} done={props.done} />
       <Notes parts={props.parts} group="stays" title={t("move.stays")} id="move-stays" />
       <Notes parts={props.parts} group="know" title={t("move.know")} id="move-know" />
     </>
   );
 }
 
-function Have(props: { part: PartReport }) {
+function Have(props: { part: PartReport; done: boolean | undefined }) {
   const g = () => gain(props.part);
   const made = () => {
     const { counts } = g();
@@ -52,7 +55,8 @@ function Have(props: { part: PartReport }) {
         : counts.map((c) => t(`move.counts.${c.key}`, { n: num(c.n) }));
     if (props.part.left_out) said.push(t("move.counts.left_out", { n: num(props.part.left_out) }));
     if (props.part.active) said.push(t("move.counts.active", { n: num(props.part.active) }));
-    if (props.part.pictures) said.push(t("move.pictures.count", { n: num(props.part.pictures) }));
+    if (props.part.pictures && !props.done)
+      said.push(t("move.pictures.count", { n: num(props.part.pictures) }));
     return said.join(" · ");
   };
   const money = () =>
@@ -61,9 +65,7 @@ function Have(props: { part: PartReport }) {
       .join(" + ");
   const span = () => {
     const { from, to } = props.part;
-    return from && to
-      ? t("move.between", { from: formatDay(from.slice(0, 10)), to: formatDay(to.slice(0, 10)) })
-      : "";
+    return from && to ? t("move.between", { from: day(from), to: day(to) }) : "";
   };
   return (
     <li class="flex gap-4 px-4 py-3.5 sm:px-5">
@@ -98,7 +100,7 @@ function Have(props: { part: PartReport }) {
   );
 }
 
-function Hand(props: { parts: PartReport[] }) {
+function Hand(props: { parts: PartReport[]; done: boolean | undefined }) {
   const rows = () => noteRows(props.parts, "hand");
   return (
     <TurnBlock id="move-hand" title={t("move.hand")} waits={rows().length > 0}>
@@ -111,7 +113,7 @@ function Hand(props: { parts: PartReport[] }) {
           </p>
         }
       >
-        <NoteList parts={props.parts} group="hand" />
+        <NoteList parts={props.parts} group="hand" links={props.done} />
       </Show>
     </TurnBlock>
   );
@@ -127,7 +129,7 @@ function Notes(props: { parts: PartReport[]; group: NoteGroup; title: string; id
   );
 }
 
-function NoteList(props: { parts: PartReport[]; group: NoteGroup }): JSX.Element {
+function NoteList(props: { parts: PartReport[]; group: NoteGroup; links?: boolean }): JSX.Element {
   return (
     <ul class="divide-y divide-border">
       <For each={noteRows(props.parts, props.group)}>
@@ -139,7 +141,7 @@ function NoteList(props: { parts: PartReport[]; group: NoteGroup }): JSX.Element
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <p class="text-pretty">
                 <span class="sr-only">{t(`move.part.${n.part}`)}: </span>
-                <Show when={n.href} fallback={t(n.text)}>
+                <Show when={props.links && n.href} fallback={t(n.text)}>
                   {(href) => (
                     <A href={href()} class={linkClass}>
                       {t(n.text)}

@@ -283,7 +283,7 @@ export function sentence(e: Entry): Sentence {
     : { did: t("audit.other"), record: undefined, href: undefined, detail: undefined };
 }
 
-const isAutomatic = (actor: string) => actor === "seed" || actor.startsWith("system");
+const isAutomatic = (actor: string) => actor === "seed" || /^(system|import:|move:)/.test(actor);
 
 export function actorName(
   e: Pick<Entry, "actor" | "actor_email" | "actor_key">,

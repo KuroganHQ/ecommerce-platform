@@ -23,7 +23,7 @@ const PRODUCTS = `<?xml version="1.0" encoding="UTF-8"?>
     <NAME>Glazed mug</NAME>
     <DESCRIPTION><![CDATA[<p>Fired twice.</p>]]></DESCRIPTION>
     <CATEGORIES><CATEGORY>Kitchen &gt; Mugs</CATEGORY></CATEGORIES>
-    <IMAGES><IMAGE description="Blue mug">http://mocks:4010/images/demo/tricko-basic.jpg</IMAGE></IMAGES>
+    <IMAGES><IMAGE description="Blue mug">http://mocks:4010/images/demo/tee-sand.jpg</IMAGE></IMAGES>
     <GUID>11111111-1111-4111-8111-111111111101</GUID>
     <ORIG_URL>https://old-mugs.example/glazed-mug/</ORIG_URL>
     <VARIANTS>
@@ -90,13 +90,17 @@ test("leads to the files and asks for columns it does not know", async () => {
   const check = page.getByRole("button", { name: "Check what will be moved" });
   await expect(check).toBeDisabled();
   await card("Products")
-    .getByLabel("Upload the file")
+    .getByLabel(/^Upload the file/)
     .setInputFiles(file("productsComplete.xml", PRODUCTS));
   await expect(card("Products").getByText("We understand this file")).toBeVisible();
-  await card("Customers").getByLabel("Upload the file").setInputFiles(file("a.csv", "PK"));
+  await card("Customers")
+    .getByLabel(/^Upload the file/)
+    .setInputFiles(file("a.csv", "PK"));
   await expect(card("Customers").getByRole("alert")).toContainText("This is an Excel file");
 
-  await card("Past orders").getByLabel("Upload the file").setInputFiles(file("orders.csv", ORDERS));
+  await card("Past orders")
+    .getByLabel(/^Upload the file/)
+    .setInputFiles(file("orders.csv", ORDERS));
   await expect(card("Past orders").getByText("We do not know these columns")).toBeVisible();
   await expect(check).toBeDisabled();
   await expectAccessible(page, "move-files");
@@ -116,7 +120,7 @@ test("keeps the open move first on Home", async () => {
 
 test("reports before it writes anything", async () => {
   await page.getByRole("button", { name: "Check what will be moved" }).click();
-  await expect(page.getByRole("heading", { name: "This is what you will have" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "We have read your old shop" })).toBeVisible({
     timeout: 60_000,
   });
   const have = card("What you will have");

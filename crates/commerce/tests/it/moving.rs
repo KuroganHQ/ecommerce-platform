@@ -533,6 +533,13 @@ async fn shoptet_files_become_a_shop(owner: PgPool) {
     drop(tx);
     assert_eq!(w.count("coupons").await, 0);
     assert_eq!(w.leads("/hrnky").await.as_deref(), Some("/c/hrnky"));
+    // The file of products names no addresses, the redirect leads to one made from the name.
+    assert_eq!(
+        w.leads("/stary-hrnek").await.as_deref(),
+        Some("/p/glazovany-hrnek")
+    );
+    assert_eq!(part(&done.result, Part::Marketing).created, 0);
+    assert_eq!(part(&done.result, Part::Marketing).left_out, 2);
 
     // Keys, files and staged records end with the run.
     let (access, chunks): (Option<Vec<u8>>, i64) = sqlx::query_as(

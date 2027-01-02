@@ -122,11 +122,7 @@ impl Writer {
                 Data::Marketing(m) => match m.decision {
                     Decision::Unproven => Outcome::left_out("consent_unproven", ""),
                     Decision::Granted { .. } => Outcome::of(Done::Created),
-                    Decision::Refused { .. } => {
-                        let mut out = Outcome::of(Done::Created);
-                        out.note("consent_refused", "");
-                        out
-                    }
+                    Decision::Refused { .. } => Outcome::left_out("consent_refused", ""),
                 },
                 Data::Order(o) if o.email.is_none() && o.customer.is_none() => {
                     Outcome::left_out("order_without_email", o.number.as_str())
@@ -250,21 +246,16 @@ impl Writer {
                 (Outcome::of(done), was_refused)
             }
             // A refusal we wrote already must not undo what the person decided here since.
-            Decision::Refused { .. } if was_refused => (Outcome::of(Done::Same), true),
+            Decision::Refused { .. } if was_refused => {
+                (Outcome::left_out("consent_refused", ""), true)
+            }
             Decision::Refused { at } => {
                 let at = at.unwrap_or_else(Utc::now);
                 subscribers::apply(tx, &input(None), &defaults, self.move_id).await?;
                 let subject = Subject::Email(email.clone());
-                let applied = consent::record_imported_refusal(
-                    tx,
-                    &subject,
-                    ConsentPurpose::EmailMarketing,
-                    at,
-                )
-                .await?;
-                let mut out = Outcome::of(if applied { Done::Created } else { Done::Same });
-                out.note("consent_refused", "");
-                (out, true)
+                consent::record_imported_refusal(tx, &subject, ConsentPurpose::EmailMarketing, at)
+                    .await?;
+                (Outcome::left_out("consent_refused", ""), true)
             }
         };
         let id = sqlx::query_scalar!("SELECT id FROM subscribers WHERE email = $1", email)

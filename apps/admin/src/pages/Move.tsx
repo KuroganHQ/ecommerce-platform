@@ -1,4 +1,4 @@
-import { Alert, Button, buttonClass, Card, ConfirmDialog, Icon, ProgressBar } from "@platform/ui";
+import { Alert, Button, buttonClass, Card, ConfirmDialog, ProgressBar } from "@platform/ui";
 import { A, useSearchParams } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
@@ -20,7 +20,7 @@ import {
   stepOf,
   written,
 } from "../lib/moving.ts";
-import { useTodo } from "../lib/queries.ts";
+import { useMarkets } from "../lib/queries.ts";
 
 const STEPS = ["shop", "files", "check", "move"] as const;
 
@@ -267,7 +267,7 @@ function Open(props: {
             retrying={pending("pictures")}
             onRetry={() => act.mutate("pictures")}
           />
-          <Report parts={resultOf(m())} title={t("move.came")} />
+          <Report done parts={resultOf(m())} title={t("move.came")} />
           <div>
             <Button category="tertiary" onClick={props.onAnother}>
               {t("move.another")}
@@ -343,12 +343,17 @@ function Progress(props: {
 }
 
 function SwitchList(props: { again: () => void; pending: boolean }) {
-  const todo = useTodo();
-  const shop = () => todo.data?.first_steps.find((s) => s.shop_url)?.shop_url;
+  const markets = useMarkets();
+  const shop = () => markets.data?.shop_url;
   const row = "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 text-sm sm:px-5";
-  const Step = (step: { children: JSX.Element; text: string; more?: string }) => (
+  const Step = (step: { n: number; children: JSX.Element; text: string; more?: string }) => (
     <li class={row}>
-      <Icon name="chevron-right" class="shrink-0 text-muted-foreground" />
+      <span
+        aria-hidden="true"
+        class="figures grid size-8 shrink-0 place-items-center rounded-full bg-subtle text-sm font-bold text-muted-foreground"
+      >
+        {step.n}
+      </span>
       <div class="min-w-0 flex-1 basis-56">
         <p class="text-pretty text-heading">{step.text}</p>
         <Show when={step.more}>
@@ -361,7 +366,7 @@ function SwitchList(props: { again: () => void; pending: boolean }) {
   return (
     <Card labelledBy="move-switch" title={t("move.switch.title")} padding="none">
       <ol class="divide-y divide-border">
-        <Step text={t("move.switch.order")}>
+        <Step n={1} text={t("move.switch.order")}>
           <Show when={shop()}>
             {(url) => (
               <a href={url()} target="_blank" rel="noopener" class={buttonClass({ size: "small" })}>
@@ -370,17 +375,19 @@ function SwitchList(props: { again: () => void; pending: boolean }) {
             )}
           </Show>
         </Step>
-        <Step text={t("move.switch.again")} more={t("move.againHint")}>
+        <Step n={2} text={t("move.switch.again")} more={t("move.againHint")}>
           <Button size="small" loading={props.pending} onClick={props.again}>
             {t("move.again")}
           </Button>
         </Step>
-        <Step text={t("move.switch.domain")}>
+        <Step n={3} text={t("move.switch.domain")}>
           <A href="/settings/domains" class={buttonClass({ size: "small" })}>
             {t("move.switch.domainDo")}
           </A>
         </Step>
-        <Step text={t("move.switch.keep")}>{null}</Step>
+        <Step n={4} text={t("move.switch.keep")}>
+          {null}
+        </Step>
       </ol>
     </Card>
   );

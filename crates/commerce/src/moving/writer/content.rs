@@ -359,6 +359,26 @@ impl Writer {
         Ok(Outcome::of(Done::Created))
     }
 
+    /// What this old shop brought under the last word of an address. Some exports name no addresses
+    /// of products, and a platform makes them from the same name as we do.
+    async fn brought_as(&self, tx: &mut TenantTx, path: &str) -> Result<Option<String>, Error> {
+        let slug = path.rsplit('/').next().unwrap_or_default();
+        Ok(sqlx::query_scalar!(
+            r#"SELECT '/p/' || t.slug AS "path!" FROM product_translations t
+               JOIN move_mappings m ON m.entity_id = t.product_id AND m.kind = 'product'
+               WHERE t.slug = $1 AND m.source_id = $2
+               UNION ALL
+               SELECT '/c/' || t.slug FROM category_translations t
+               JOIN move_mappings m ON m.entity_id = t.category_id AND m.kind = 'category'
+               WHERE t.slug = $1 AND m.source_id = $2
+               LIMIT 1"#,
+            slug,
+            self.source_id
+        )
+        .fetch_optional(&mut **tx)
+        .await?)
+    }
+
     /// Readers hand redirects over with every target before its use, so one look ends a chain.
     pub(super) async fn redirect(
         &self,
@@ -386,9 +406,14 @@ impl Writer {
         let to = match self.old.old_url(&r.to) {
             OldUrl::Path(path) if path == "/" => Some(path),
             OldUrl::Path(path) => {
-                sqlx::query_scalar!("SELECT to_path FROM redirects WHERE from_path = $1", path)
-                    .fetch_optional(&mut **tx)
-                    .await?
+                let led =
+                    sqlx::query_scalar!("SELECT to_path FROM redirects WHERE from_path = $1", path)
+                        .fetch_optional(&mut **tx)
+                        .await?;
+                match led {
+                    Some(to) => Some(to),
+                    None => self.brought_as(tx, &path).await?,
+                }
             }
             OldUrl::Query(_) | OldUrl::Foreign => None,
         };

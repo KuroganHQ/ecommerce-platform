@@ -282,7 +282,10 @@ impl Writer {
         let priced = variants.iter().filter(|v| !v.prices.is_empty()).count();
         match product.visibility {
             Visibility::Public if priced == 0 => {
-                codes.insert("no_price");
+                let said = ["price_zero", "price_unreadable"];
+                if currencies.is_empty() && !said.iter().any(|c| codes.contains(c)) {
+                    codes.insert("no_price");
+                }
             }
             Visibility::Public if priced < variants.len() => {
                 codes.insert("variant_without_price");
