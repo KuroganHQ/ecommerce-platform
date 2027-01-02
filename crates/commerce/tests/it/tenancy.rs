@@ -1,6 +1,6 @@
 //! Tenancy, markets, audit and idempotency against a real Postgres, as the runtime role.
 
-use commerce::markets::{self, NewMarket, TaxMode};
+use commerce::markets::{self, HOME_MARKETS, HomeMarket, NewMarket, TaxMode};
 use commerce::tenancy::{self, CheckoutMode, CheckoutOriginPolicy, HostKind, NewTenant, Role};
 use commerce::{audit, idempotency};
 use platform::Error;
@@ -16,6 +16,9 @@ fn owner(slug: &'static str) -> NewTenant<'static> {
         owner_user_id: "user-owner",
         owner_email: "owner@example.test",
         signup_user_id: None,
+        home: &markets::CZECHIA,
+        shop_domain: "localhost",
+        moving_from: None,
         trial: false,
     }
 }
@@ -82,6 +85,55 @@ async fn create_tenant_sets_up_market_domain_owner_audit_and_event(db: PgPool) {
     for slug in ["api", "developers"] {
         let refused = tenancy::create_tenant(&runtime, &owner(slug)).await;
         assert_eq!(refused.unwrap_err().code(), "reserved_slug");
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_shop_fits_its_country_and_lives_on_the_shop_domain(db: PgPool) {
+    let runtime = testkit::runtime_pool(&db, 2).await;
+    for (slug, country, currency, locale) in [
+        ("dilna", "CZ", "CZK", "cs"),
+        ("dielna", "SK", "EUR", "sk"),
+        ("sklep", "PL", "PLN", "en"),
+        ("bolt", "HU", "HUF", "en"),
+        ("laden", "DE", "EUR", "en"),
+    ] {
+        let shop = NewTenant {
+            home: HomeMarket::of(country).unwrap(),
+            shop_domain: "shops.example",
+            ..owner(slug)
+        };
+        let created = tenancy::create_tenant(&runtime, &shop).await.unwrap();
+        assert_eq!(created.hostname, format!("{slug}.shops.example"));
+        let site = tenancy::resolve_host(&runtime, &created.hostname)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(site.market_code, country.to_lowercase());
+        assert_eq!(site.country_codes, [country]);
+        assert_eq!(
+            (site.currency.as_str(), site.default_locale.as_str()),
+            (currency, locale)
+        );
+        assert_eq!(site.locales, [locale]);
+
+        let mut tx = tenant_tx(&runtime, created.tenant_id).await.unwrap();
+        let prices: String = sqlx::query_scalar(
+            "SELECT p.currency FROM price_lists p JOIN markets m ON m.price_list_id = p.id",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(prices, currency);
+        let cfg = platform::config::DomainConfig::from_env(platform::config::AppEnv::Dev).unwrap();
+        let domains = tenancy::domains(&mut tx, &cfg).await.unwrap();
+        assert!(domains[0].is_platform && domains[0].is_main);
+        assert_eq!(domains[0].state, tenancy::DomainState::Working);
+        for home in HOME_MARKETS {
+            let today = chrono::Utc::now().date_naive();
+            let vat = commerce::catalog::tax::rate(&mut tx, home.country, "standard", today).await;
+            assert!(vat.unwrap().is_some(), "no VAT rate for {}", home.country);
+        }
     }
 }
 

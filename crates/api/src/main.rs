@@ -372,6 +372,7 @@ async fn serve() -> anyhow::Result<()> {
         )),
         coupon_codes: Arc::new(api::rate_limit::StorefrontLimiter::coupon_codes()),
         api_keys: Arc::new(api::rate_limit::StorefrontLimiter::api_keys()),
+        store_addresses: Arc::new(api::rate_limit::StorefrontLimiter::store_addresses()),
         carriers: Some(
             commerce::carriers::Carriers::new(
                 fulfillment.packeta_api_url.to_string(),
@@ -419,6 +420,7 @@ async fn serve() -> anyhow::Result<()> {
         state.rate_limit.clone(),
         state.coupon_codes.clone(),
         state.api_keys.clone(),
+        state.store_addresses.clone(),
     ];
     limiters.extend(state.self_signup.clone());
     tokio::spawn(async move {

@@ -580,6 +580,28 @@ M1 is verified locally against mocks (spec §17). Before a real shop launches:
       `www`); `DNS_QUERY_URL`, a DNS over HTTPS resolver with JSON answers (without it
       `https://cloudflare-dns.com/dns-query`). Both hosts need a certificate: a domain works, and
       can become the main one, only after the worker saw a valid one on each.
+- [ ] **Shop domain**: with `SELF_SIGNUP=1` the API starts in production only with `SHOP_DOMAIN`,
+      the domain under which new shops live (`<slug>.<SHOP_DOMAIN>`); set the same value for the
+      worker. Changing it later moves only new shops. The platform does not check these addresses
+      by itself, it shows them as working at once, so before sign-up is turned on:
+      1. DNS: `*.<SHOP_DOMAIN>` and `checkout.<slug>.<SHOP_DOMAIN>` lead to the edge. A DNS wildcard
+         covers both levels, unless a more specific name exists.
+      2. Certificates: `*.<SHOP_DOMAIN>` covers the shops and the theme previews
+         (`preview-<n>--<slug>.<SHOP_DOMAIN>`). A certificate wildcard covers one level only, so
+         `checkout.<slug>.<SHOP_DOMAIN>`, where a shop's checkout runs in the isolated mode (§6e),
+         needs a certificate of its own for every new shop, issued on demand or by automation.
+         Without it nobody can pay in a new shop.
+      3. Use a domain that serves nothing else, not the one of the admin, the auth service or
+         `ACCOUNT_DOMAIN`'s parent: shops run their own theme code and could set cookies for the whole
+         domain. Ask for it to be added to the Public Suffix List. `ACCOUNT_DOMAIN` may not be the
+         same domain or a parent of it; the API refuses to start.
+      4. `PREVIEW_FRAME_SRC` of the admin is `https://*.<SHOP_DOMAIN>`.
+      5. The browser checks of the theme builder resolve only `*.localhost` to the preview proxy
+         (`apps/theme-builder/src/pipeline.ts`, `docker/caddy/PreviewOnly.Caddyfile`); the managed
+         runtime of "Theme runtime" below has to know `*.<SHOP_DOMAIN>`.
+
+      Verify: sign up with a new address, open the shop, a theme preview and the checkout, and pay a
+      test order.
 - [ ] **Secrets**: `SECRETS_KEY`, `BETTER_AUTH_SECRET`, service tokens freshly generated, none
       from `.env.example`; stored in the secret manager.
 - [ ] **Prod mode**: `APP_ENV=prod` refuses the fake payment gateway (boot fails) and ignores

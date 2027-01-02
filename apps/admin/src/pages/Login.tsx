@@ -18,7 +18,7 @@ import {
   status,
   verifyTotp,
 } from "../lib/session.ts";
-import { signupEnabled } from "../lib/signup.ts";
+import { signupStatus } from "../lib/signup.ts";
 
 /** Maps Better Auth error codes to messages (no account enumeration beyond Better Auth's). */
 export function signInError(code: string, httpStatus: number): string {
@@ -71,7 +71,7 @@ export function Login() {
     params.error ? t("auth.resetInvalid") : undefined,
   );
   const [pending, setPending] = createSignal<"password" | "magic" | "reset" | "code" | null>(null);
-  const [signupOn] = createResource(() => signupEnabled().catch(() => false));
+  const [signupOn] = createResource(() => signupStatus().catch(() => undefined));
 
   createEffect(() => {
     if (status() === "signed-in") navigate(safeNext(params.next), { replace: true });

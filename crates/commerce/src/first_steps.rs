@@ -15,7 +15,7 @@ use crate::payments::{self, MethodKind, Payments};
 use crate::shipping::{self, ShippingMethod};
 use crate::storefront::{self, MarketCtx, PublicUrls, cards, cards::VariantData};
 use crate::tax::{self, TaxProfile};
-use crate::tenancy::{self, DomainState, ShopDomain};
+use crate::tenancy::{self, DomainState, MovingFrom, ShopDomain};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -58,6 +58,7 @@ pub enum StepGap {
     PriceList,
     /// There is no product at all.
     Product,
+    BringProducts,
     /// The products are drafts.
     ProductDraft,
     /// No active product has a price in the market and something to sell.
@@ -111,6 +112,8 @@ pub struct FirstStep {
     pub market: Option<StepMarket>,
     /// The product the gap is about.
     pub product_id: Option<Uuid>,
+    /// `bring_products`: where the shop is now.
+    pub moving_from: Option<MovingFrom>,
     /// Test order: the address of a market where an order goes through.
     pub shop_url: Option<String>,
 }
@@ -123,6 +126,7 @@ impl FirstStep {
             gap,
             market: None,
             product_id: None,
+            moving_from: None,
             shop_url: None,
         }
     }
@@ -418,10 +422,13 @@ async fn product_step(
             step.product_id = newest.as_ref().map(|p| p.id);
             if newest.as_ref().is_none_or(|p| !p.active) {
                 step.market = None;
-                step.gap = Some(if newest.is_some() {
-                    StepGap::ProductDraft
-                } else {
-                    StepGap::Product
+                if newest.is_none() {
+                    step.moving_from = tenancy::moving_from(tx).await?;
+                }
+                step.gap = Some(match (newest, step.moving_from) {
+                    (Some(_), _) => StepGap::ProductDraft,
+                    (None, Some(_)) => StepGap::BringProducts,
+                    (None, None) => StepGap::Product,
                 });
             }
         }

@@ -246,6 +246,7 @@ const STAFF_ONLY: &[&str] = &[
     "GET /admin/v1/storefront-token",
     "POST /admin/v1/storefront-token/rotate",
     "POST /admin/v1/stores",
+    "GET /admin/v1/stores/address",
     "GET /admin/v1/subscribers",
     "POST /admin/v1/subscribers/export",
     "POST /admin/v1/subscribers/{id}/unsubscribe",

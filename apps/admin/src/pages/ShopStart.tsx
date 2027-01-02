@@ -25,7 +25,7 @@ import { valueName } from "../components/theme/LookFields.tsx";
 import { PreviewFrame, previewLinkQuery } from "../components/theme/Preview.tsx";
 import { PublishDialog } from "../components/theme/PublishDialog.tsx";
 import { contentLocales, errorMessage, languageName, t } from "../i18n/index.ts";
-import { type ShopStart as Start, useAiUsage, useShopStart } from "../lib/ai.ts";
+import { type ShopStart as Start, useAiUsage, useShopStart, whyWithoutAi } from "../lib/ai.ts";
 import { ApiError, api, type Schemas, submission, tenantHeader, unwrap } from "../lib/api.ts";
 import { tenantKey } from "../lib/me.ts";
 import { useThemePresets, useThemeVersions } from "../lib/queries.ts";
@@ -130,10 +130,9 @@ function Request(props: {
     return status === "failed" ? (error ?? "internal_error") : undefined;
   };
   const without = () => {
-    const now = usage.data;
-    if (now?.provider === "disabled" || failed() === "service_unavailable") return "off";
-    const usedUp = now && now.tokens_used >= now.tokens_quota;
-    return usedUp || failed() === "ai_quota_exceeded" ? "usedUp" : undefined;
+    if (failed() === "service_unavailable") return "off";
+    if (failed() === "ai_quota_exceeded") return "usedUp";
+    return usage.data && whyWithoutAi(usage.data);
   };
   return (
     <Show when={!without()} fallback={<ByHand why={without() ?? "off"} />}>
