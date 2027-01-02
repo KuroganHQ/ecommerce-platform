@@ -311,14 +311,16 @@ async fn locked(tx: &mut TenantTx, id: Uuid) -> Result<Row, Error> {
 
 async fn pictures_of(tx: &mut TenantTx, id: Uuid) -> Result<PictureCount, Error> {
     let n = sqlx::query!(
-        r#"SELECT count(*) FILTER (WHERE status = 'waiting') AS "waiting!",
-                  count(*) FILTER (WHERE status = 'processing'
-                      OR (status = 'done' AND EXISTS (SELECT 1 FROM assets a
-                          WHERE a.id = p.asset_id AND a.status = 'processing'))) AS "processing!",
-                  count(*) FILTER (WHERE status = 'done') AS "done!",
-                  count(*) FILTER (WHERE status = 'failed') AS "failed!",
-                  (array_agg(url ORDER BY id) FILTER (WHERE status = 'failed'))[1:5] AS examples
-           FROM move_pictures p WHERE move_id = $1"#,
+        r#"SELECT count(*) FILTER (WHERE p.status = 'waiting') AS "waiting!",
+                  count(*) FILTER (WHERE p.status = 'processing'
+                      OR (p.status = 'done' AND a.status = 'processing')) AS "processing!",
+                  count(*) FILTER (WHERE p.status = 'done'
+                      AND a.status IS DISTINCT FROM 'processing') AS "done!",
+                  count(*) FILTER (WHERE p.status = 'failed') AS "failed!",
+                  (array_agg(p.url ORDER BY p.id) FILTER (WHERE p.status = 'failed'))[1:5]
+                      AS examples
+           FROM move_pictures p LEFT JOIN assets a ON a.id = p.asset_id
+           WHERE p.move_id = $1"#,
         id
     )
     .fetch_one(&mut **tx)

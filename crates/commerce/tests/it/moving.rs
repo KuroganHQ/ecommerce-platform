@@ -559,6 +559,12 @@ async fn shoptet_files_become_a_shop(owner: PgPool) {
     assert!(deleted.contains("files/customers") && deleted.contains("/records/"));
 
     // Pictures come after the product; one of them is missing in the old shop.
+    let chain = (Uuid::now_v7(), 0);
+    run::pictures_step(&w.db, &w.worker, w.shop.tenant, m.id, chain)
+        .await
+        .unwrap();
+    let state = w.get(m.id).await.pictures;
+    assert_eq!((state.done, state.processing, state.failed), (0, 1, 1));
     w.pictures(m.id).await;
     let mug = w.product("0006-B").await;
     assert_eq!(mug.media.len(), 1);
