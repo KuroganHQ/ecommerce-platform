@@ -232,24 +232,23 @@ async fn an_order_that_exists_is_served_to_its_end(db: PgPool) {
     assert_eq!(status, StatusCode::CREATED, "the same click twice: {again}");
     assert_eq!(again["order_id"], placed["order_id"]);
     assert_eq!(c.order(token).await["status"], "pending");
+    let id = placed["order_id"].as_str().unwrap();
+    let one_more = json!({"add": [{"variant_id": c.shop.variants[1], "quantity": 1}]});
+    let edit = format!("/admin/v1/orders/{id}/edits/preview");
+    let (status, body) = c.staff(Call::post(&edit, one_more)).await;
+    assert_eq!(status, StatusCode::OK, "goods added by staff: {body}");
     let (status, page) = c.fake_pay(&cart, attempt, "succeeded").await;
     assert_eq!(status, StatusCode::OK, "a payment that comes late: {page}");
     let order = c.order(token).await;
     assert_eq!(order["payment"]["status"], "paid");
     assert_eq!(order["status"], "confirmed");
 
-    let id = placed["order_id"].as_str().unwrap();
-    let one_more = json!({"add": [{"variant_id": c.shop.variants[1], "quantity": 1}]});
     for (what, call) in [
         ("the orders", Call::get("/admin/v1/orders")),
         ("the order", Call::get(&format!("/admin/v1/orders/{id}"))),
         ("the products", Call::get("/admin/v1/products")),
         ("the plan", Call::get("/admin/v1/plan")),
         ("billing", Call::get("/admin/v1/billing")),
-        (
-            "goods added to the order",
-            Call::post(&format!("/admin/v1/orders/{id}/edits/preview"), one_more),
-        ),
     ] {
         let (status, body) = c.staff(call).await;
         assert_ne!(body["code"], "shop_closed", "{what}");
