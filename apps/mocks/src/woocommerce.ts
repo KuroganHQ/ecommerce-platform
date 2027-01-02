@@ -11,6 +11,8 @@ import type { Context, Hono } from "hono";
  * - `slow` answers after a second; `busy` refuses every tenth request with 429;
  *   `firewall` answers with a web page; `moved` sends everybody to `shop`;
  *   `silent` lets everybody wait for two minutes.
+ * - `shop-<anything>` is a shop of your own: `PUT /woo/shop-<anything>/entity { route, entity }`
+ *   changes or adds one entity of a list.
  */
 export const KEY = { user: "ck_read", password: "cs_read" };
 /** The key of a user who may not see orders and customers. */
@@ -26,7 +28,18 @@ const MAX_PAGE = 100;
 type Entity = Record<string, unknown> & { id: number | string };
 type Data = Record<string, Entity[] | Record<string, unknown>>;
 
+const OWN = /^shop-[a-z0-9-]{1,40}$/;
+const MAX_CHANGES = 1000;
+const changes: { shop: string; route: string; entity: Entity }[] = [];
 let requests = 0;
+
+function changed(shop: string, route: string, all: Entity[]): Entity[] {
+  const found = new Map(all.map((v) => [String(v.id), v]));
+  for (const c of changes)
+    if (c.shop === shop && c.route === route)
+      found.set(String(c.entity.id), { ...found.get(String(c.entity.id)), ...c.entity });
+  return [...found.values()];
+}
 
 function bigProduct(example: Entity, n: number): Entity {
   const isVariable = n % 10 === 0;
@@ -124,7 +137,9 @@ async function api(c: Context, shop: string, route: string) {
   const data = JSON.parse(DATA.replaceAll("https://obchod.example", self)) as Data;
   const found = find(data, shop, route);
   if (!found) return refuse(c, 404, "rest_no_route");
-  return Array.isArray(found) ? list(c, found, route, isSignedIn) : c.json(found);
+  return Array.isArray(found)
+    ? list(c, changed(shop, route, found), route, isSignedIn)
+    : c.json(found);
 }
 
 export function woocommerceRoutes(app: Hono) {
@@ -134,10 +149,23 @@ export function woocommerceRoutes(app: Hono) {
     return body ? c.body(body, 200, { "content-type": "image/jpeg" }) : c.text("Not found", 404);
   });
 
+  app.put("/woo/:shop/entity", async (c) => {
+    const shop = c.req.param("shop");
+    const body = (await c.req.json().catch(() => null)) as {
+      route?: unknown;
+      entity?: { id?: unknown };
+    } | null;
+    const isValid = typeof body?.route === "string" && typeof body.entity?.id === "number";
+    if (!OWN.test(shop) || !isValid || changes.length >= MAX_CHANGES)
+      return c.json({ error: "expected { route, entity: { id: number } }" }, 400);
+    changes.push({ shop, route: body.route as string, entity: body.entity as Entity });
+    return c.json({ ok: true });
+  });
+
   app.get("/woo/:shop/*", async (c) => {
     const shop = c.req.param("shop");
     const page = (status: 200 | 404) => c.html("<!doctype html><title>Obchod</title>", status);
-    if (!SHOPS.has(shop)) return page(404);
+    if (!SHOPS.has(shop) && !OWN.test(shop)) return page(404);
     if (shop === "firewall") return page(200);
     const { pathname, search, origin } = new URL(c.req.url);
     if (shop === "moved")

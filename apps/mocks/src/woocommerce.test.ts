@@ -60,6 +60,20 @@ test("the big shop has a thousand products with variations of their own", async 
   ]);
 });
 
+test("a shop of one's own can change", async () => {
+  const change = (shop: string, body: object) =>
+    app.request(`/woo/${shop}/entity`, { method: "PUT", body: JSON.stringify(body) });
+  const entity = { id: 131, name: "Taška na léto" };
+  expect((await change("shop", { route: "/wc/v3/products", entity })).status).toBe(400);
+  expect((await change("shop-a", { route: "/wc/v3/products", entity })).status).toBe(200);
+  const names = async (shop: string) => {
+    const res = await get(`${shop}/wp-json/wc/v3/products?per_page=100`, KEY);
+    return ((await res.json()) as { name: string }[]).map((p) => p.name);
+  };
+  expect(await names("shop-a")).toContain("Taška na léto");
+  expect(await names("shop-b")).not.toContain("Taška na léto");
+});
+
 test("pictures of the products are there", async () => {
   const res = await get("shop/wp-json/wc/v3/products?per_page=100", KEY);
   const products = (await res.json()) as { images: { src: string }[] }[];
