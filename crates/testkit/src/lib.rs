@@ -96,6 +96,23 @@ pub async fn tenant(runtime: &PgPool, slug: &str) -> (Uuid, Uuid) {
     (tenant_id, market_id)
 }
 
+pub async fn somebody_waits(owner: &PgPool) {
+    for _ in 0..200 {
+        let waits: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                            WHERE datname = current_database() AND wait_event_type = 'Lock')",
+        )
+        .fetch_one(owner)
+        .await
+        .unwrap();
+        if waits {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("nobody waits for a lock");
+}
+
 /// Puts the tenant on a trial of 30 days, like a shop somebody signed up for.
 pub async fn on_trial(runtime: &PgPool, tenant_id: Uuid) {
     sqlx::query(

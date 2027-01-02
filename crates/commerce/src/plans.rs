@@ -363,10 +363,10 @@ pub async fn limits(tx: &mut TenantTx) -> Result<Option<&'static PlanLimits>, Er
     Ok(state(tx, tenant_id).await?.limits())
 }
 
-async fn room(tx: &mut TenantTx, limit: Limit) -> Result<Option<(i64, i64)>, Error> {
-    let Some(limits) = limits(tx).await? else {
-        return Ok(None);
-    };
+async fn lock(tx: &mut TenantTx, limit: Limit) -> Result<(), Error> {
+    if limit == Limit::Products {
+        crate::pricing::intervals::lock(tx).await?;
+    }
     sqlx::query!(
         "SELECT pg_advisory_xact_lock(hashtextextended('plan:' || $1 || ':' || $2::uuid::text, 0))",
         limit.as_str(),
@@ -374,6 +374,14 @@ async fn room(tx: &mut TenantTx, limit: Limit) -> Result<Option<(i64, i64)>, Err
     )
     .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+async fn room(tx: &mut TenantTx, limit: Limit) -> Result<Option<(i64, i64)>, Error> {
+    let Some(limits) = limits(tx).await? else {
+        return Ok(None);
+    };
+    lock(tx, limit).await?;
     Ok(Some((used(tx, limit).await?, limit.of(limits))))
 }
 
@@ -394,9 +402,9 @@ fn reached(limit: Limit, used: i64, allowed: i64, needed: i64) -> Error {
     let plan = PLANS
         .iter()
         .find(|p| limit.of(&p.limits) >= used + needed)
-        .map(|p| p.plan.as_str());
+        .map(|p| p.plan.as_str().to_owned());
     Error::PlanLimit(PlanRefusal {
-        what: limit.as_str(),
+        what: limit.as_str().to_owned(),
         used: Some(used),
         allowed: Some(allowed),
         needed: Some(needed),
@@ -409,14 +417,14 @@ pub async fn ensure_feature(tx: &mut TenantTx, feature: Feature) -> Result<(), E
         return Ok(());
     }
     Err(Error::PlanFeature(PlanRefusal {
-        what: feature.as_str(),
+        what: feature.as_str().to_owned(),
         used: None,
         allowed: None,
         needed: None,
         plan: PLANS
             .iter()
             .find(|p| feature.of(&p.limits))
-            .map(|p| p.plan.as_str()),
+            .map(|p| p.plan.as_str().to_owned()),
     }))
 }
 
@@ -440,21 +448,16 @@ pub async fn emails_fit(
     needs: i64,
     starts_at: DateTime<Utc>,
 ) -> Result<Result<(), TooManyEmails>, Error> {
-    let Some((mut used, allowed)) = room(tx, Limit::Emails).await? else {
+    let Some(limits) = limits(tx).await? else {
         return Ok(Ok(()));
     };
-    if month_start(starts_at) != month_start(Utc::now()) {
-        used = 0;
+    let allowed = limits.emails;
+    lock(tx, Limit::Emails).await?;
+    let used = if month_start(starts_at) == month_start(Utc::now()) {
+        emails_taken(tx, Some(campaign)).await?
     } else {
-        used += sqlx::query_scalar!(
-            r#"SELECT coalesce(sum(greatest(c.audience
-                   - (SELECT count(*) FROM campaign_sends x WHERE x.campaign_id = c.id), 0)), 0)::bigint AS "n!"
-               FROM campaigns c WHERE c.status = 'sending' AND c.id <> $1"#,
-            campaign
-        )
-        .fetch_one(&mut **tx)
-        .await?;
-    }
+        0
+    };
     if used + needs <= allowed {
         return Ok(Ok(()));
     }
@@ -468,14 +471,30 @@ pub async fn emails_fit(
 
 pub use crate::ai::month_start;
 
+async fn emails_taken(tx: &mut TenantTx, admitting: Option<Uuid>) -> Result<i64, Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT (SELECT count(*) FROM email_messages
+                   WHERE created_at >= $1 AND template IN
+                       ('campaign', 'abandoned_cart', 'review_invite', 'watch_confirm', 'watch_alert'))
+                + coalesce((SELECT sum(greatest(c.audience
+                       - (SELECT count(*) FROM campaign_sends x JOIN subscribers s ON s.id = x.subscriber_id
+                          WHERE x.campaign_id = c.id AND x.status = 'sent'
+                            AND greatest(s.created_at, s.confirmed_at) <= c.started_at), 0))
+                   FROM campaigns c
+                   WHERE $2::uuid IS NOT NULL AND c.status = 'sending' AND c.id <> $2), 0)::bigint AS "n!""#,
+        month_start(Utc::now()),
+        admitting
+    )
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
 async fn used(tx: &mut TenantTx, limit: Limit) -> Result<i64, Error> {
     Ok(match limit {
         Limit::Products => {
-            sqlx::query_scalar!(
-                r#"SELECT count(*) AS "n!" FROM products WHERE status = 'active'"#
-            )
-            .fetch_one(&mut **tx)
-            .await?
+            sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM products WHERE status = 'active'"#)
+                .fetch_one(&mut **tx)
+                .await?
         }
         Limit::Staff => {
             sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM staff_members"#)
@@ -487,16 +506,7 @@ async fn used(tx: &mut TenantTx, limit: Limit) -> Result<i64, Error> {
                 .fetch_one(&mut **tx)
                 .await?
         }
-        Limit::Emails => {
-            sqlx::query_scalar!(
-                r#"SELECT count(*) AS "n!" FROM email_messages
-                   WHERE created_at >= $1 AND template IN
-                       ('campaign', 'abandoned_cart', 'review_invite', 'watch_confirm', 'watch_alert')"#,
-                month_start(Utc::now())
-            )
-            .fetch_one(&mut **tx)
-            .await?
-        }
+        Limit::Emails => emails_taken(tx, None).await?,
     })
 }
 
@@ -674,10 +684,10 @@ mod tests {
             Error::PlanLimit(r) => r.plan,
             other => panic!("{other:?}"),
         };
-        assert_eq!(named(500, 1), Some("grow"));
-        assert_eq!(named(5_000, 1), Some("scale"));
+        assert_eq!(named(500, 1).as_deref(), Some("grow"));
+        assert_eq!(named(5_000, 1).as_deref(), Some("scale"));
         assert_eq!(named(25_000, 1), None);
-        assert_eq!(named(499, 1), Some("launch"));
+        assert_eq!(named(499, 1).as_deref(), Some("launch"));
     }
 
     #[test]

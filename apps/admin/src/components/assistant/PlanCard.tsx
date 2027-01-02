@@ -16,6 +16,8 @@ import { minorToMajor, type Operation, useBulkPlan } from "../../lib/ai.ts";
 import { api, type Schemas, submission, tenantHeader, unwrap } from "../../lib/api.ts";
 import { watchPlan } from "../../lib/assistant.ts";
 import { tenantKey } from "../../lib/me.ts";
+import { planError } from "../../lib/plan.ts";
+import { ErrorText } from "../Plan.tsx";
 import { announceOutcome, ChangeCard, Failure, planFailure, planResult } from "./parts.tsx";
 
 function describe(op: Operation): string {
@@ -260,7 +262,20 @@ export function PlanCard(props: { id: string; awaited: boolean; onAgain?: () => 
             </div>
           </Match>
           <Match when={status() === "applied"}>
-            <Show when={plan.data}>{(p) => <Alert tone="success">{planResult(p())}</Alert>}</Show>
+            <Show when={plan.data}>
+              {(p) => (
+                <>
+                  <Alert tone="success">{planResult(p())}</Alert>
+                  <Show when={p().progress.refusal}>
+                    {(refusal) => (
+                      <Alert tone="warning">
+                        <ErrorText error={planError(refusal())} />
+                      </Alert>
+                    )}
+                  </Show>
+                </>
+              )}
+            </Show>
           </Match>
         </Switch>
       </div>

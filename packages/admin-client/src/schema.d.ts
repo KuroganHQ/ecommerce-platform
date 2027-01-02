@@ -8519,6 +8519,7 @@ export interface components {
         ApplyProgress: {
             /** Format: int64 */
             done?: number;
+            refusal?: components["schemas"]["PlanRefusal"] | null;
             /**
              * Format: int64
              * @description Products deleted meanwhile or no longer valid for a change.
@@ -9019,6 +9020,8 @@ export interface components {
              */
             first_payment_at?: string | null;
             fits?: components["schemas"]["PaidPlan"] | null;
+            /** @description The shop has an account at Stripe, so its invoices are in the portal. */
+            has_account: boolean;
             limits?: components["schemas"]["PlanLimits"] | null;
             /** @description The plans on offer, smallest first. */
             plans: components["schemas"]["PlanOffer"][];

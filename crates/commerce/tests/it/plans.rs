@@ -1,6 +1,7 @@
 //! The newsletter allowance: the whole audience fits into the month or nothing is sent.
 
 use chrono::{DateTime, Duration, Utc};
+use commerce::catalog::products::{self, ProductStatus};
 use commerce::marketing::campaigns::{
     self, Campaign, CampaignInput, CampaignStatus, EmailBlock, LocaleContent, RefusedCampaign,
 };
@@ -85,7 +86,7 @@ fn numbers(e: Error) -> [Option<i64>; 3] {
     let Error::PlanLimit(r) = e else {
         panic!("{e:?}");
     };
-    assert_eq!((r.what, r.plan), ("emails", Some("launch")));
+    assert_eq!((&*r.what, r.plan.as_deref()), ("emails", Some("launch")));
     [r.used, r.allowed, r.needed]
 }
 
@@ -157,6 +158,124 @@ async fn a_campaign_on_its_way_keeps_its_place(db: PgPool) {
         c.schedule(second, None).await.is_ok(),
         "the first one is over"
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn only_mail_to_the_counted_audience_frees_its_place(db: PgPool) {
+    let c = setup(&db).await;
+    let first = c.campaign().await;
+    c.schedule(first, None).await.unwrap();
+    let late = subscribed(&c.runtime, &c.shop, "late@example.com").await;
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query(
+        "UPDATE campaigns SET status = 'sending', audience = 199,
+             started_at = now() - interval '1 minute' WHERE id = $1",
+    )
+    .bind(first)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE subscribers SET created_at = now() - interval '1 day',
+             confirmed_at = now() - interval '1 day' WHERE id <> $1",
+    )
+    .bind(late)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO campaign_sends (tenant_id, campaign_id, subscriber_id, status, skip_reason, token_hash)
+         SELECT s.tenant_id, $1, s.id, CASE WHEN s.id = $2 THEN 'sent' ELSE 'skipped' END,
+                CASE WHEN s.id = $2 THEN NULL ELSE 'no_consent' END,
+                CASE WHEN s.id = $2 THEN sha256('late') END
+         FROM subscribers s",
+    )
+    .bind(first)
+    .bind(late)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    let second = c.campaign().await;
+    let refused = c.schedule(second, None).await.unwrap_err();
+    assert_eq!(numbers(refused), [Some(199), Some(200), Some(4)]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_batch_that_commits_during_an_admission_is_counted_once(db: PgPool) {
+    let c = setup(&db).await;
+    let first = c.campaign().await;
+    let second = c.campaign().await;
+    c.schedule(first, None).await.unwrap();
+    let mut tx = tenant_tx(&c.runtime, c.shop.tenant).await.unwrap();
+    sqlx::query(
+        "UPDATE campaigns SET status = 'sending', audience = 198, started_at = now() WHERE id = $1",
+    )
+    .bind(first)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let mut batch = tenant_tx(&db, c.shop.tenant).await.unwrap();
+    sqlx::query("LOCK TABLE campaign_sends IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *batch)
+        .await
+        .unwrap();
+    for sql in [
+        "SET LOCAL ROLE app_runtime",
+        "INSERT INTO email_messages (tenant_id, stream, template, idempotency_key, to_email, locale, subject)
+         SELECT tenant_id, 'marketing', 'campaign', 'batch:' || id, email, 'cs', 'x' FROM subscribers",
+        "INSERT INTO campaign_sends (tenant_id, campaign_id, subscriber_id, status, token_hash)
+         SELECT s.tenant_id, c.id, s.id, 'sent', sha256(s.email::bytea)
+         FROM subscribers s, campaigns c WHERE c.status = 'sending'",
+    ] {
+        sqlx::query(sql).execute(&mut *batch).await.unwrap();
+    }
+    let admission = async { c.schedule(second, None).await };
+    let commit = async {
+        testkit::somebody_waits(&db).await;
+        batch.commit().await.unwrap();
+    };
+    let (admitted, ()) = tokio::join!(admission, commit);
+    assert_eq!(
+        numbers(admitted.unwrap_err()),
+        [Some(198), Some(200), Some(3)]
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn publishing_waits_for_prices_instead_of_blocking_them(db: PgPool) {
+    let c = setup(&db).await;
+    let tenant = c.shop.tenant;
+    let mut drafts = Vec::new();
+    for sku in ["A", "B"] {
+        let input = products::ProductInput {
+            status: ProductStatus::Draft,
+            ..testkit::catalog::product_input(sku, 1)
+        };
+        let product = testkit::catalog::create(&c.runtime, tenant, &input).await;
+        drafts.push(product.id);
+    }
+    let publish = async |tx: &mut platform::db::TenantTx, id| {
+        products::set_status(tx, "boss", id, ProductStatus::Active).await
+    };
+    let mut prices_first = tenant_tx(&c.runtime, tenant).await.unwrap();
+    commerce::pricing::refresh_category_sales(&mut prices_first)
+        .await
+        .unwrap();
+    let other = async {
+        let mut tx = tenant_tx(&c.runtime, tenant).await.unwrap();
+        publish(&mut tx, drafts[1]).await?;
+        tx.commit().await.map_err(Error::from)
+    };
+    let holder = async {
+        testkit::somebody_waits(&db).await;
+        publish(&mut prices_first, drafts[0]).await?;
+        prices_first.commit().await.map_err(Error::from)
+    };
+    let (other, holder) = tokio::join!(other, holder);
+    assert!(other.is_ok() && holder.is_ok(), "{other:?} {holder:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -39454,6 +39454,17 @@
             "type": "integer",
             "format": "int64"
           },
+          "refusal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlanRefusal",
+                "description": "Some of the skipped products did not fit into the shop's plan."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skipped": {
             "type": "integer",
             "format": "int64",
@@ -41006,6 +41017,7 @@
         "required": [
           "configured",
           "shop",
+          "has_account",
           "checkout_open",
           "usage",
           "plans",
@@ -41042,6 +41054,10 @@
                 "type": "null"
               }
             ]
+          },
+          "has_account": {
+            "type": "boolean",
+            "description": "The shop has an account at Stripe, so its invoices are in the portal."
           },
           "limits": {
             "oneOf": [

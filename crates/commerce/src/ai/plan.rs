@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use chrono::{DateTime, Utc};
 use platform::Error;
 use platform::db::{TenantTx, tenant_tx};
+use platform::error::PlanRefusal;
 use platform::queue::{self, NewJob};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -335,6 +336,9 @@ pub struct ApplyProgress {
     pub skipped: i64,
     #[serde(default)]
     pub total: i64,
+    /// Some of the skipped products did not fit into the shop's plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<PlanRefusal>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -1296,6 +1300,7 @@ async fn apply_items(db: &PgPool, tenant: Uuid, id: Uuid) -> Result<Outcome, Err
             tx.commit().await?;
             return Ok(Outcome::Done);
         };
+        let mut refusal = None;
         let status = match apply_one(&mut tx, &source, &plan, &r, product_id).await {
             Ok(done) => {
                 if done {
@@ -1308,6 +1313,9 @@ async fn apply_items(db: &PgPool, tenant: Uuid, id: Uuid) -> Result<Outcome, Err
                 // Invalid for this product now (validation, a slug clash, ...): skip it in a
                 // fresh transaction, the failed one may be aborted.
                 tracing::info!(plan = %id, product = %product_id, code = e.code(), "bulk plan skipped a product");
+                if let Error::PlanLimit(r) = e {
+                    refusal = Some(r);
+                }
                 tx.rollback().await?;
                 tx = tenant_tx(db, tenant).await?;
                 "skipped"
@@ -1322,7 +1330,8 @@ async fn apply_items(db: &PgPool, tenant: Uuid, id: Uuid) -> Result<Outcome, Err
         )
         .execute(&mut *tx)
         .await?;
-        let progress = progress(&mut tx, id).await?;
+        let mut progress = progress(&mut tx, id).await?;
+        progress.refusal = refusal.or(progress.refusal);
         sqlx::query!(
             "UPDATE ai_bulk_plans SET progress = $2, updated_at = now() WHERE id = $1",
             id,
@@ -1338,7 +1347,8 @@ async fn progress(tx: &mut TenantTx, id: Uuid) -> Result<ApplyProgress, Error> {
     let r = sqlx::query!(
         r#"SELECT count(*) FILTER (WHERE status = 'done') AS "done!",
                   count(*) FILTER (WHERE status = 'skipped') AS "skipped!",
-                  count(*) AS "total!"
+                  count(*) AS "total!",
+                  (SELECT progress -> 'refusal' FROM ai_bulk_plans WHERE id = $1) AS refusal
            FROM ai_bulk_items WHERE plan_id = $1"#,
         id
     )
@@ -1348,6 +1358,7 @@ async fn progress(tx: &mut TenantTx, id: Uuid) -> Result<ApplyProgress, Error> {
         done: r.done,
         skipped: r.skipped,
         total: r.total,
+        refusal: r.refusal.and_then(|v| serde_json::from_value(v).ok()),
     })
 }
 

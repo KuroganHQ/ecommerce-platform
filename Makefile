@@ -117,7 +117,7 @@ admin: ## Superadmin CLI in the api container, e.g. make admin args="create-tena
 
 seed: ## Create the demo shop and publish its theme and checkout; idempotent
 	$(COMPOSE_FULL) exec api /usr/local/bin/api admin seed-demo
-	$(COMPOSE_FULL) exec api /usr/local/bin/api admin sync-plans
+	$(COMPOSE_FULL) exec api /usr/local/bin/api admin sync-plans --stand-in-only
 	$(MAKE) theme-build
 
 logs: ## Follow logs (`make logs s=api` for one service)

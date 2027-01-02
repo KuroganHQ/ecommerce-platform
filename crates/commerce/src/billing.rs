@@ -45,19 +45,23 @@ const PORTAL_MARK: &str = "commerce_plans";
 pub struct Billing {
     stripe: Stripe,
     automatic_tax: bool,
+    stand_in: bool,
 }
 
 impl Billing {
     pub fn new(stripe: Option<&Stripe>, cfg: &BillingConfig) -> Option<Self> {
         let secret = cfg.webhook_secret.as_deref()?;
         let stripe = stripe?.with_webhook_secret(secret);
+        let stand_in = cfg.mock_url.as_ref().filter(|_| stripe.simulator());
         Some(Self {
-            stripe: match &cfg.mock_url {
-                Some(url) if stripe.simulator() => stripe.with_api(url),
-                _ => stripe,
-            },
+            stripe: stand_in.map_or(stripe.clone(), |url| stripe.with_api(url)),
             automatic_tax: cfg.automatic_tax,
+            stand_in: stand_in.is_some(),
         })
+    }
+
+    pub fn is_stand_in(&self) -> bool {
+        self.stand_in
     }
 
     async fn get(&self, path: &str) -> Result<Value, Error> {
@@ -128,6 +132,8 @@ pub struct BillingOverview {
     pub configured: bool,
     pub shop: ShopState,
     pub subscription: Option<Subscription>,
+    /// The shop has an account at Stripe, so its invoices are in the portal.
+    pub has_account: bool,
     /// Checkout was opened and Stripe has not said yet how it ended.
     pub checkout_open: bool,
     /// When the first payment would be taken if the shop subscribed now; absent: at once.
@@ -161,6 +167,7 @@ pub async fn overview(
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
+    let has_account = row.is_some();
     let checkout_open = row
         .as_ref()
         .is_some_and(|r| r.checkout_session_id.is_some());
@@ -187,6 +194,7 @@ pub async fn overview(
         limits: shop.limits().copied(),
         shop,
         subscription,
+        has_account,
         checkout_open,
         fits: plans::smallest_fitting(&usage),
         usage,
@@ -232,10 +240,9 @@ impl FirstPayment {
         let left = ends_at - now;
         if left >= MIN_TRIAL_END {
             Self::At(ends_at)
-        } else if left > Duration::days(1) {
-            Self::AfterDays(2)
         } else {
-            Self::AfterDays(1)
+            let whole = left.num_days();
+            Self::AfterDays(whole + i64::from(left > Duration::days(whole)))
         }
     }
 
@@ -829,6 +836,9 @@ mod tests {
             let ends_at = Some(now + left);
             FirstPayment::of(&ShopState::Trial { ends_at }, now)
         };
+        for minutes in [48 * 60 + 1, 48 * 60 + 30, 49 * 60 - 1] {
+            assert_eq!(at(Duration::minutes(minutes)), FirstPayment::AfterDays(3));
+        }
         for hours in [49, 720] {
             let left = Duration::hours(hours);
             assert_eq!(at(left), FirstPayment::At(now + left));

@@ -35,7 +35,7 @@ export function PlanCards(props: {
   usage: Usage;
   current: Plan["plan"] | undefined;
   fits: Plan["plan"] | null | undefined;
-  action: (plan: Plan) => JSX.Element;
+  action: ((plan: Plan) => JSX.Element) | undefined;
 }) {
   return (
     <div class="flex flex-col gap-4">
@@ -89,7 +89,7 @@ function PlanCard(props: Parameters<typeof PlanCards>[0] & { plan: Plan }) {
           <Show when={props.current === props.plan.plan}>
             <Badge tone="success">{t("billing.current")}</Badge>
           </Show>
-          <Show when={!props.current && props.fits === props.plan.plan}>
+          <Show when={props.fits === props.plan.plan}>
             <Badge tone="info">{t("billing.fits")}</Badge>
           </Show>
         </div>
@@ -112,7 +112,7 @@ function PlanCard(props: Parameters<typeof PlanCards>[0] & { plan: Plan }) {
             : t("billing.withoutVat")}
         </p>
       </div>
-      <div class="flex min-h-control flex-col">{props.action(props.plan)}</div>
+      {props.action?.(props.plan)}
       <dl class="flex flex-col divide-y divide-border text-sm">
         <For each={METERS}>
           {(meter) => (

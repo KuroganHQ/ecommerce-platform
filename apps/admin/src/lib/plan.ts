@@ -1,5 +1,6 @@
 import { createQuery } from "@tanstack/solid-query";
 import { ApiError, api, type Schemas, tenantHeader, tenantId, unwrap } from "./api.ts";
+import type { PlanRefusal } from "./authed-fetch.ts";
 import { tenantKey } from "./me.ts";
 
 export type ShopState = Schemas["ShopState"];
@@ -13,6 +14,9 @@ export function useShopPlan() {
     enabled: tenantId() !== null,
   }));
 }
+
+export const planError = (refusal: PlanRefusal) =>
+  new ApiError(402, "plan_limit_reached", undefined, undefined, refusal);
 
 export const refusalOf = (error: unknown) => (error instanceof ApiError ? error.plan : undefined);
 

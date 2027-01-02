@@ -7758,6 +7758,7 @@ export const en = {
     unpaid: "The last payment did not go through. Pay it and your plan goes on.",
     payNow: "Pay or change the card",
     manage: "Change plan, card or cancel",
+    invoices: "Invoices and card",
     confirming: "We are waiting for Stripe to confirm the payment. This page updates by itself.",
     thanks: "Thank you. Your plan is {{plan}}.",
     usage: "What you use",
@@ -7774,7 +7775,8 @@ export const en = {
     plans: "Plans",
     paysLater: "Choose now and pay first on {{date}}. You can cancel before that.",
     paysNow: "You pay today. You can cancel at any time.",
-    changeNote: "You change the plan at Stripe. The difference in price is settled at once.",
+    changeNote:
+      "Change the plan with the button at the top of the page. The difference in price is settled at once.",
     howOften: "How often to pay",
     monthly: "Monthly",
     yearly: "Yearly",
@@ -7792,7 +7794,6 @@ export const en = {
       scale: "For a large range and several countries.",
     },
     choose: "Choose {{plan}}",
-    change: "Change to {{plan}}",
     youHave: "you have {{used}}",
     rows: {
       products: "Active products",

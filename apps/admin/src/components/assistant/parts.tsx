@@ -47,7 +47,8 @@ export const failureReason = (code: string): string =>
 
 export const planFailure = (code: string): string => `${t("ai.rejected")}. ${failureReason(code)}`;
 
-export const planResult = (plan: BulkPlan): string => t("ai.applied", { ...plan.progress });
+export const planResult = ({ progress: { done = 0, skipped = 0 } }: BulkPlan): string =>
+  t("ai.applied", { done, skipped });
 
 export function Failure(props: {
   code: string;
