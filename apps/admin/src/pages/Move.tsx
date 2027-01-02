@@ -3,6 +3,7 @@ import { A, useSearchParams } from "@solidjs/router";
 import { createMutation, useQueryClient } from "@tanstack/solid-query";
 import { createEffect, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { Files } from "../components/move/Files.tsx";
+import { Keys } from "../components/move/Keys.tsx";
 import { Pictures, Report } from "../components/move/Report.tsx";
 import { NeverMoves, Start } from "../components/move/Start.tsx";
 import { moveError, runError, useMoves } from "../components/move/shared.ts";
@@ -172,6 +173,7 @@ function Open(props: {
     props.editing ||
     (m().status === "failed" && m().failed_step === "reading");
   const canRead = () =>
+    (m().way === "files" || (platform()?.keys ?? []).every((k) => m().access.includes(k.name))) &&
     (Object.values(m().files).some((f) => f.checked) || m().access.length > 0) &&
     !Object.values(m().files).some((f) => f.missing.length);
   const readButton = () => (
@@ -218,7 +220,12 @@ function Open(props: {
         <Match when={files() && platform()}>
           {(p) => (
             <>
-              <Files move={m()} platform={p()} onChange={props.onChange} />
+              <Show
+                when={m().way === "files"}
+                fallback={<Keys move={m()} platform={p()} onChange={props.onChange} />}
+              >
+                <Files move={m()} platform={p()} onChange={props.onChange} />
+              </Show>
               {readButton()}
             </>
           )}

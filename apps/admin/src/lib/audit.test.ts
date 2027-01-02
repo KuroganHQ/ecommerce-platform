@@ -222,9 +222,7 @@ describe("activity log", () => {
       actorName(entry({ actor: "key:1", actor_email: null, actor_key: "Warehouse" }), "u2"),
     ).toBe("Warehouse (API key)");
     expect(actorName(entry({ actor: "payu", actor_email: null }), "u2")).toBe("PayU");
-    expect(actorName(entry({ actor: "move:1", actor_email: null }), "u2")).toBe(
-      "Automatic",
-    );
+    expect(actorName(entry({ actor: "move:1", actor_email: null }), "u2")).toBe("Automatic");
     expect(actorName(entry({ actor: "system:sweeper", actor_email: null }), "u2")).toBe(
       "Automatic",
     );
