@@ -75,6 +75,7 @@ async fn a_move_belongs_to_the_owner_of_one_shop(db: PgPool) {
         (Method::DELETE, at("/files/products"), None),
         (Method::POST, at("/files/products/check"), Some(json!({}))),
         (Method::PUT, at("/access"), Some(json!({ "values": {} }))),
+        (Method::GET, at("/old-shop"), None),
         (Method::POST, at("/read"), Some(json!({}))),
         (Method::POST, at("/write"), None),
         (Method::POST, at("/resume"), None),
