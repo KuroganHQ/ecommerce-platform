@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { admin, type Json, type Shop } from "./mock-shop.ts";
-import { expectAccessible, newShop, run, sql, tooWide } from "./support.ts";
+import { dockerExec, expectAccessible, newShop, run, sql, tooWide } from "./support.ts";
 
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000 - 60_000).toISOString();
 const limits = (products: number, staff: number, markets: number, emails: number, ai: number) => ({
@@ -85,6 +85,11 @@ async function shopWith(page: Page, billing: Json, more: Partial<Shop> = {}, loc
     locale,
   );
 }
+
+test.beforeAll(() => {
+  // The stand-in keeps the prices in its memory only.
+  dockerExec("api", ["/usr/local/bin/api", "admin", "sync-plans"]);
+});
 
 test("a shop tries everything, pays and ends its plan", async ({ browser }) => {
   const slug = `plans-${run}`;
