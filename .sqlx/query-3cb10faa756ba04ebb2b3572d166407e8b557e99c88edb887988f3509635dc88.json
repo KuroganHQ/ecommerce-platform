@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO platform.tenants (id, slug, name, signup_user_id, settings, plan, trial_ends_at)\n         VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::timestamptz IS NULL THEN 'standard' ELSE 'trial' END, $6)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3cb10faa756ba04ebb2b3572d166407e8b557e99c88edb887988f3509635dc88"
+}

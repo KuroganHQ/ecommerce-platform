@@ -541,6 +541,32 @@ test("a bulk change is still followed after the page is loaded again", async () 
   await page.unrouteAll();
 });
 
+test("a bulk change that did not fit into the shop's plan says so and leads to the plans", async () => {
+  const refusal = { what: "products", used: 500, allowed: 500, needed: 1, plan: "grow" };
+  await openProduct();
+  await page.route(/\/admin\/v1\/ai\/bulk-plans\/[^/]+$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = await response.json();
+    if (body.status === "ready")
+      Object.assign(body, {
+        status: "applied",
+        progress: { done: 1, skipped: 2, total: 3, refusal },
+      });
+    return route.fulfill({ response, json: body });
+  });
+  await message().fill("Raise prices of T-shirts by 1 % in SK");
+  await message().press("Enter");
+  await expect(card()).toContainText("Done: 1 products changed, 2 skipped.", { timeout: 30_000 });
+  await expect(card()).toContainText("Your plan allows 500 active products and you have 500.");
+  await expect(card().getByRole("link", { name: "See the plans" })).toHaveAttribute(
+    "href",
+    "/billing",
+  );
+  await expectAccessible(page, "bulk change over the plan");
+  await page.unrouteAll();
+});
+
 test("a prepared bulk change can be discarded", async () => {
   const before = prices();
   await openProduct();

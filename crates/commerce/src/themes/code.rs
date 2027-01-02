@@ -19,6 +19,7 @@ use super::presets;
 use super::revisions::{
     Change, RevisionSummary, active_id, create, open_for_code, revision_source,
 };
+use crate::plans::{self, Feature};
 
 const MAX_MEDIA_BYTES: usize = 2 * 1024 * 1024;
 const MEDIA: [&str; 10] = [
@@ -134,6 +135,7 @@ pub async fn changed_source(
     id: Uuid,
     changes: Vec<FileChange>,
 ) -> Result<Source, Error> {
+    plans::ensure_feature(tx, Feature::ThemeCode).await?;
     open_for_code(tx, id).await?;
     let mut source = revision_source(tx, storage, id).await?;
     apply(&mut source.files, changes)?;

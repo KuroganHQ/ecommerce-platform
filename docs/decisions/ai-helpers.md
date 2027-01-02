@@ -31,9 +31,9 @@ Spec: §2 D21, §12.1, §12.2, §7.7 (`ai_usage`), §14, A9, A12.
 ## Quota
 
 Monthly tokens per tenant (input incl. cache reads/writes + output), default from the plan
-(`AI_PLAN_QUOTAS`, `standard=2000000`), superadmin override
+(`crates/commerce/src/plans.rs`). A shop without a plan has `AI_PLAN_QUOTAS` (`standard=2000000`) or a superadmin override,
 `api admin set-ai-quota --tenant <slug> [--tokens N]` (audited, no `--tokens` = back to the
-plan). Checked when a proposal/plan is requested (`402 ai_quota_exceeded`) and again before
+default). Checked when a proposal/plan is requested (`402 ai_quota_exceeded`) and again before
 each model call in the job. Soft limit: calls that start concurrently may overshoot by one
 call (accepted; reserve tokens up front if that ever matters). A call that produced output
 is metered even when its output is then rejected.

@@ -1,29 +1,28 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE platform.tenants SET ai_monthly_tokens = $2 WHERE slug = $1 RETURNING id",
+  "query": "SELECT tenant_id FROM platform.subscriptions WHERE stripe_customer_id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "tenant_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "platform.tenants",
-            "name": "id"
+            "table": "platform.subscriptions",
+            "name": "tenant_id"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "b01dbac81bdeceff4b63b2ce2912a96cf7efbd9baf314f9ebc6933a583dbef13"
+  "hash": "08926364c125b4ccf2584506ab431469719c952e09e29ec9b08bfe2bd1fa0b35"
 }

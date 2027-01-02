@@ -352,3 +352,19 @@ test("on a phone the code can be read", async () => {
   await expectAccessible(page, "theme code on a phone");
   expect(await tooWide(page)).toEqual([]);
 });
+
+test("without the plan for it the code is read, not changed", async () => {
+  sql(`UPDATE platform.tenants SET plan = 'trial', trial_ends_at = now() WHERE slug = '${slug}'`);
+  sql(`INSERT INTO platform.subscriptions (tenant_id, stripe_customer_id, plan, status)
+       VALUES (${TENANT}, 'cus_${slug}', 'launch', 'active')`);
+  await page.goto("/themes/code");
+  await expect(
+    page.getByText("Your plan does not include changing the code of the theme."),
+  ).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "See the plans" })).toBeVisible();
+  await openFile(CARD);
+  await expect(editor(CARD)).toHaveAttribute("aria-readonly", "true");
+  for (const name of ["New", "Check", "Save as a version", "File actions"])
+    await expect(button(name)).toHaveCount(0);
+  await expectAccessible(page, "theme code without the plan for it");
+});

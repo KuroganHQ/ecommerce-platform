@@ -1,4 +1,5 @@
 //! Tenant staff management. Authorization and audit run in the mutation transaction.
+use crate::plans::{self, Limit};
 use crate::{audit, tenancy::Role, unique_violation};
 use chrono::{DateTime, Utc};
 use platform::{Error, db::TenantTx};
@@ -212,6 +213,7 @@ pub async fn invite(
     // transaction open across the auth-service invite call.
     authorize(actor_role(tx, actor).await?, None, Some(role))?;
     let email = normalize_email(email)?;
+    plans::ensure_room(tx, Limit::Staff).await?;
     let tenant = tx.tenant_id();
     let stored_role = role_name(role);
     let r = sqlx::query!("INSERT INTO staff_members (tenant_id, user_id, email, role) VALUES ($1, $2, $3, $4) RETURNING id, created_at", tenant, user_id, email, stored_role)

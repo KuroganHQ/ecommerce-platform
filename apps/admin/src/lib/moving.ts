@@ -346,6 +346,7 @@ const FORESEEN: readonly string[] = [
   "stock_kept",
   "variant_not_added",
   "deleted_here",
+  "over_plan_limit",
 ] satisfies NoteCode[];
 
 export function resultOf(m: Pick<Move, "report" | "result">): PartReport[] {

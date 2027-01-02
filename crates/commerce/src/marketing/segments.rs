@@ -386,6 +386,16 @@ pub struct Preview {
     pub sample: Vec<SampleMember>,
 }
 
+pub(super) async fn audience(
+    tx: &mut TenantTx,
+    rules: &Rules,
+    now: DateTime<Utc>,
+) -> Result<i64, Error> {
+    let mut qb = members("count(*)", rules, now);
+    qb.push(" AND ").push(subscribers::REACHABLE);
+    Ok(qb.build_query_scalar().fetch_one(&mut **tx).await?)
+}
+
 /// Counts the members of `rules` a campaign would reach and returns a sample.
 pub async fn preview(
     tx: &mut TenantTx,
