@@ -38627,6 +38627,7 @@
           "Webhooks",
           "Apps",
           "Developers",
+          "ShopMove",
           "ShopImport",
           "DataImport",
           "AiSettings"
@@ -60833,6 +60834,9 @@
       },
       "Report": {
         "type": "object",
+        "required": [
+          "parts"
+        ],
         "properties": {
           "parts": {
             "type": "array",

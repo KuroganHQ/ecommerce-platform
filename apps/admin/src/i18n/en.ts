@@ -1,5 +1,8 @@
+import { move } from "./move/en.ts";
+
 /** English UI strings; the source of the dictionary shape (cs and sk must match it). */
 export const en = {
+  move,
   fulfillment: {
     refund: "Refund",
     edit_address: "Edit shipping address",

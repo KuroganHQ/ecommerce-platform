@@ -280,6 +280,18 @@ const STAFF_ONLY: &[&str] = &[
     "POST /admin/v1/webhooks/{id}/rotate-secret",
     "POST /admin/v1/withdrawals/export",
     "POST /admin/v1/withdrawals/{id}/refund",
+    "GET /admin/v1/moves",
+    "POST /admin/v1/moves",
+    "GET /admin/v1/moves/{id}",
+    "POST /admin/v1/moves/{id}/files/{kind}",
+    "DELETE /admin/v1/moves/{id}/files/{kind}",
+    "POST /admin/v1/moves/{id}/files/{kind}/check",
+    "PUT /admin/v1/moves/{id}/access",
+    "POST /admin/v1/moves/{id}/read",
+    "POST /admin/v1/moves/{id}/write",
+    "POST /admin/v1/moves/{id}/resume",
+    "POST /admin/v1/moves/{id}/cancel",
+    "POST /admin/v1/moves/{id}/pictures/retry",
 ];
 
 struct Ctx {

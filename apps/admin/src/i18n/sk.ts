@@ -1,6 +1,8 @@
 import type { Dictionary } from "./en.ts";
+import { move } from "./move/sk.ts";
 
 export const sk: Dictionary = {
+  move,
   fulfillment: {
     refund: "Vrátiť platbu",
     edit_address: "Upraviť doručovaciu adresu",

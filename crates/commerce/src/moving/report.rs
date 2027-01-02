@@ -16,6 +16,7 @@ const MAX_TEXT: usize = 200;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Report {
     #[serde(default)]
+    #[schema(required)]
     pub parts: Vec<PartReport>,
 }
 
