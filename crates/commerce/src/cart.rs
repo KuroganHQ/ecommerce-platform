@@ -25,7 +25,7 @@ use crate::storefront::Context;
 use crate::storefront::cards::{self, StockState};
 use crate::storefront::images::Image;
 use crate::tax::{self, TaxRate};
-use crate::{capability, checkout_access};
+use crate::{capability, checkout_access, plans};
 
 pub const MAX_LINES: i64 = 100;
 pub const MAX_LINE_QUANTITY: i32 = 999;
@@ -137,7 +137,19 @@ fn cart_not_found() -> Error {
 }
 
 /// Creates an empty cart in the context's market and returns it with its shop capability.
+/// `409 shop_closed` in a closed shop.
 pub async fn create(tx: &mut TenantTx, ctx: &Context) -> Result<(Uuid, String), Error> {
+    plans::ensure_open(tx).await?;
+    insert(tx, ctx).await
+}
+
+/// A cart to price goods for an order that exists, also in a closed shop. The caller rolls it
+/// back: it never becomes an order.
+pub(crate) async fn calculation(tx: &mut TenantTx, ctx: &Context) -> Result<Uuid, Error> {
+    Ok(insert(tx, ctx).await?.0)
+}
+
+async fn insert(tx: &mut TenantTx, ctx: &Context) -> Result<(Uuid, String), Error> {
     let minted = capability::mint();
     let id = sqlx::query_scalar!(
         "INSERT INTO carts (tenant_id, market_id, shop_token_hash, locale, currency)
@@ -160,6 +172,7 @@ pub async fn find(tx: &mut TenantTx, ctx: &Context, token: &str) -> Result<CartR
         return Err(cart_not_found());
     }
     checkout_access::fence(tx).await?;
+    plans::ensure_open(tx).await?;
     let row = sqlx::query!(
         "SELECT id, market_id FROM carts
          WHERE shop_token_hash = $1 AND status = 'open' AND last_activity_at > $2

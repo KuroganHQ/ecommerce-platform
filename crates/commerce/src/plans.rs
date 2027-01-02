@@ -320,6 +320,20 @@ pub fn shop_state(s: &Standing, billing_on: bool, now: DateTime<Utc>) -> ShopSta
 }
 
 impl ShopState {
+    /// When the shop stops selling (or stopped) unless somebody pays before.
+    pub fn closes_at(&self) -> Option<DateTime<Utc>> {
+        match *self {
+            Self::Trial { ends_at } => ends_at.map(|end| end + Duration::days(GRACE_DAYS)),
+            Self::Grace { closes_at } => Some(closes_at),
+            Self::Closed { closed_at } => Some(closed_at),
+            Self::Managed | Self::Subscribed { .. } => None,
+        }
+    }
+
+    pub fn is_closed(&self) -> bool {
+        matches!(self, Self::Closed { .. })
+    }
+
     pub fn limits(&self) -> Option<&'static PlanLimits> {
         match self {
             Self::Managed => None,
@@ -356,6 +370,22 @@ pub async fn state(db: &mut PgConnection, tenant_id: Uuid) -> Result<ShopState, 
         BILLING_ON.load(Ordering::Relaxed),
         Utc::now(),
     ))
+}
+
+pub async fn is_closed(tx: &mut TenantTx) -> Result<bool, Error> {
+    let tenant_id = tx.tenant_id();
+    Ok(state(tx, tenant_id).await?.is_closed())
+}
+
+/// May this shop sell now? Asked in the transaction that makes or opens a cart.
+pub async fn ensure_open(tx: &mut TenantTx) -> Result<(), Error> {
+    if is_closed(tx).await? {
+        return Err(Error::Conflict {
+            code: "shop_closed",
+            detail: "the shop is closed and takes no new orders".into(),
+        });
+    }
+    Ok(())
 }
 
 pub async fn limits(tx: &mut TenantTx) -> Result<Option<&'static PlanLimits>, Error> {
@@ -583,6 +613,22 @@ mod tests {
         assert_eq!(at(30), ShopState::Grace { closes_at: day(44) });
         assert_eq!(at(43), ShopState::Grace { closes_at: day(44) });
         assert_eq!(at(44), ShopState::Closed { closed_at: day(44) });
+    }
+
+    #[test]
+    fn the_moment_of_closing_is_known_from_the_first_day() {
+        let trial = standing(None, None);
+        for n in [0, 30, 43, 44, 90] {
+            let state = shop_state(&trial, true, day(n));
+            assert_eq!(state.closes_at(), Some(day(44)), "day {n}");
+            assert_eq!(state.is_closed(), n >= 44, "day {n}");
+        }
+        let paid = shop_state(&standing(Some("active"), None), true, day(90));
+        let managed = shop_state(&Standing::default(), true, day(90));
+        let unbilled = shop_state(&trial, false, day(90));
+        for state in [paid, managed, unbilled] {
+            assert_eq!((state.closes_at(), state.is_closed()), (None, false));
+        }
     }
 
     #[test]

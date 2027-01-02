@@ -23,7 +23,7 @@ use uuid::Uuid;
 use crate::cart::{self, CartRef};
 use crate::storefront::Context;
 use crate::tenancy::{self, CheckoutMode};
-use crate::{audit, capability};
+use crate::{audit, capability, plans};
 
 pub const HANDOFF_SECS: i64 = 60;
 pub const SAME_ORIGIN_IDLE_HOURS: i64 = 24;
@@ -132,7 +132,8 @@ impl Reach {
 }
 
 /// Every condition sits in the locking `WHERE`, so a request queued behind a rotation
-/// re-checks the committed row and finds none.
+/// re-checks the committed row and finds none. An open checkout of a closed shop is
+/// `409 shop_closed`; a converted one still reaches its order.
 async fn guard(
     tx: &mut TenantTx,
     ctx: &Context,
@@ -164,6 +165,9 @@ async fn guard(
     .fetch_optional(&mut **tx)
     .await?
     .ok_or(Error::NotFound)?;
+    if row.open {
+        plans::ensure_open(tx).await?;
+    }
     if reach.refreshes() {
         sqlx::query!(
             "UPDATE carts SET last_activity_at = now() WHERE id = $1",
@@ -186,6 +190,7 @@ pub(crate) async fn bind(
     cart_id: Uuid,
     p: &Policy<'_>,
 ) -> Result<Option<String>, Error> {
+    plans::ensure_open(tx).await?;
     let minted = capability::mint();
     let updated = sqlx::query!(
         "UPDATE carts SET checkout_token_hash = $2, checkout_origin = $3, checkout_generation = $4,
