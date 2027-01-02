@@ -2436,6 +2436,7 @@ export const cs: Dictionary = {
     count_with_address: "S adresou",
     count_lines: "Položky objednávek",
     count_linked_to_customer: "Propojeno se zákaznickým účtem",
+    count_number_taken: "Číslo už má objednávka ze stěhování",
     count_subscribed: "Přihlášeno (se souhlasem)",
     count_pending_not_marketable:
       "Čekají: newslettery dostanou, až se v obchodě přihlásí k odběru newsletteru a potvrdí ho e-mailem",

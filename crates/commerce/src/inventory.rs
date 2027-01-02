@@ -164,7 +164,7 @@ pub async fn get(tx: &mut TenantTx, variant_id: Uuid) -> Result<Level, Error> {
 
 /// Creates the variant's level row if needed and locks it. All stock changes of a variant are
 /// serialized here, so replay, availability and absolute-count checks see settled data.
-async fn lock_level(tx: &mut TenantTx, variant_id: Uuid) -> Result<(), Error> {
+pub(crate) async fn lock_level(tx: &mut TenantTx, variant_id: Uuid) -> Result<(), Error> {
     let tenant_id = tx.tenant_id();
     sqlx::query!(
         "INSERT INTO inventory_levels (tenant_id, variant_id) SELECT $1, id FROM variants WHERE id = $2

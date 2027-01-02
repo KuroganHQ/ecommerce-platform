@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM import_mappings i USING move_pictures p, assets a\n         WHERE p.move_id = $1 AND a.id = p.asset_id AND a.status = 'failed'\n           AND i.source = $2 AND i.entity_type = 'asset' AND i.entity_id = a.id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "072dd7b40b86d1f88c2ab37d2d66b12bae452f4fa83da1a6e9526ae7ebdfee5b"
+}

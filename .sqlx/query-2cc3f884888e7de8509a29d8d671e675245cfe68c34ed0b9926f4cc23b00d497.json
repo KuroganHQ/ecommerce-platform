@@ -1,28 +1,29 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT product_id AS \"id!\" FROM variants WHERE sku = ANY($1)",
+  "query": "SELECT id FROM shop_moves WHERE id = $1 AND turn = $2 AND status = 'reading' FOR UPDATE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id!",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "variants",
-            "name": "product_id"
+            "table": "shop_moves",
+            "name": "id"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "TextArray"
+        "Uuid",
+        "Int4"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "c3af6bc38f9a72ddeda1a873d20a76ccd5ec7213e89797c942b721130248dc04"
+  "hash": "2cc3f884888e7de8509a29d8d671e675245cfe68c34ed0b9926f4cc23b00d497"
 }

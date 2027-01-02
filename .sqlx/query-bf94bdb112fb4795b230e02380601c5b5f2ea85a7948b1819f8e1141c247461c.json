@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT external_id, entity_id AS \"entity_id!\", wrote FROM move_mappings\n               WHERE source_id = $1 AND kind = 'variant' AND external_id = ANY($2)\n                 AND entity_id IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "move_mappings",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "entity_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "move_mappings",
+            "name": "entity_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "wrote",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "move_mappings",
+            "name": "wrote"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "bf94bdb112fb4795b230e02380601c5b5f2ea85a7948b1819f8e1141c247461c"
+}

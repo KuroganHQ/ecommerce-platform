@@ -11,6 +11,8 @@ use super::internal;
 use super::reader::Part;
 use super::record::Record;
 
+const LATE: chrono::Duration = chrono::Duration::hours(1);
+
 pub fn upload_key(tenant: Uuid, id: Uuid, kind: &str) -> Path {
     Path::from(format!("move-uploads/{tenant}/{id}/{kind}"))
 }
@@ -102,6 +104,23 @@ pub async fn records(storage: &Storage, chunk: &Chunk) -> Result<Vec<Record>, Er
         .filter(|line| !line.is_empty())
         .map(|line| serde_json::from_slice(line).map_err(internal))
         .collect()
+}
+
+pub async fn sweep_later(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
+    let tenant = tx.tenant_id();
+    let folders = [
+        format!("moves/{tenant}/{id}/files/"),
+        format!("moves/{tenant}/{id}/records/"),
+        format!("move-uploads/{tenant}/{id}/"),
+    ];
+    let mut job = NewJob::new(
+        crate::privacy::DELETE_OBJECTS_JOB,
+        json!({ "keys": folders }),
+    );
+    job.tenant_id = Some(tenant);
+    job.run_at = Some(chrono::Utc::now() + LATE);
+    queue::enqueue(&mut **tx, &job).await?;
+    Ok(())
 }
 
 pub async fn forget(

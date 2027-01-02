@@ -171,10 +171,11 @@ function Open(props: {
     m().status === "collecting" ||
     props.editing ||
     (m().status === "failed" && m().failed_step === "reading");
+  const unmatched = () => Object.values(m().files).some((f) => f.missing.length);
   const canRead = () =>
     (m().way === "files" || (platform()?.keys ?? []).every((k) => m().access.includes(k.name))) &&
     (Object.values(m().files).some((f) => f.checked) || m().access.length > 0) &&
-    !Object.values(m().files).some((f) => f.missing.length);
+    !unmatched();
   const readButton = () => (
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button
@@ -206,13 +207,17 @@ function Open(props: {
           tone="error"
           title={t("move.failedTitle")}
           actions={
-            <Button size="small" loading={pending("resume")} onClick={() => act.mutate("resume")}>
-              {t("move.resume")}
-            </Button>
+            <Show when={!unmatched()}>
+              <Button size="small" loading={pending("resume")} onClick={() => act.mutate("resume")}>
+                {t("move.resume")}
+              </Button>
+            </Show>
           }
         >
           <p>{runError(m())}</p>
-          <p>{t("move.failedKept")}</p>
+          <Show when={!unmatched()}>
+            <p>{t("move.failedKept")}</p>
+          </Show>
         </Alert>
       </Show>
       <Switch>

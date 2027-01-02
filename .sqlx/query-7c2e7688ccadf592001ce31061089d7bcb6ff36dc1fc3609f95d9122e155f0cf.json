@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE move_sources SET erased = array_append(erased, $2)\n             WHERE id = $1 AND $2 <> ALL (erased)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7c2e7688ccadf592001ce31061089d7bcb6ff36dc1fc3609f95d9122e155f0cf"
+}

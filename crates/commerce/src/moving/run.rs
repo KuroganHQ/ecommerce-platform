@@ -309,10 +309,11 @@ async fn pictures_of(tx: &mut TenantTx, id: Uuid) -> Result<PictureCount, Error>
                   count(*) FILTER (WHERE p.status = 'processing'
                       OR (p.status = 'done' AND a.status = 'processing')) AS "processing!",
                   count(*) FILTER (WHERE p.status = 'done'
-                      AND a.status IS DISTINCT FROM 'processing') AS "done!",
-                  count(*) FILTER (WHERE p.status = 'failed') AS "failed!",
-                  (array_agg(p.url ORDER BY p.id) FILTER (WHERE p.status = 'failed'))[1:5]
-                      AS examples
+                      AND (a.id IS NULL OR a.status = 'ready')) AS "done!",
+                  count(*) FILTER (WHERE p.status = 'failed'
+                      OR (p.status = 'done' AND a.status = 'failed')) AS "failed!",
+                  (array_agg(p.url ORDER BY p.id) FILTER (WHERE p.status = 'failed'
+                      OR (p.status = 'done' AND a.status = 'failed')))[1:5] AS examples
            FROM move_pictures p LEFT JOIN assets a ON a.id = p.asset_id
            WHERE p.move_id = $1"#,
         id
@@ -417,6 +418,22 @@ async fn open_to_change(tx: &mut TenantTx, id: Uuid) -> Result<Row, Error> {
     }
 }
 
+async fn changing(tx: &mut TenantTx, id: Uuid) -> Result<Row, Error> {
+    let r = open_to_change(tx, id).await?;
+    if r.status() != MoveStatus::Collecting {
+        stage::forget(tx, id, []).await?;
+        sqlx::query!(
+            "UPDATE shop_moves SET status = 'collecting', failed_step = NULL, error = NULL,
+                    error_detail = NULL, position = '{}', report = '{}', updated_at = now()
+             WHERE id = $1",
+            id
+        )
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(r)
+}
+
 fn kind_of(r: &Row, kind: &str) -> Result<&'static FileKind, Error> {
     if Way::parse(&r.way) != Way::Files {
         return Err(invalid("invalid_way", "this move takes a key, not files"));
@@ -449,7 +466,7 @@ pub async fn upload(
     kind: &str,
     input: &NewFile,
 ) -> Result<FileUpload, Error> {
-    let r = open_to_change(tx, id).await?;
+    let r = changing(tx, id).await?;
     let kind = kind_of(&r, kind)?;
     if !(1..=tabular::MAX_BYTES).contains(&input.size) {
         return Err(invalid("file_too_large", "a file has 1 byte to 100 MB"));
@@ -533,7 +550,7 @@ pub async fn check(
     kind: &str,
     input: &FileCheck,
 ) -> Result<Move, Error> {
-    let r = open_to_change(tx, id).await?;
+    let r = changing(tx, id).await?;
     let kind = kind_of(&r, kind)?;
     let mut files = r.files()?;
     let file = files.get(kind.name).ok_or(Error::NotFound)?.clone();
@@ -569,7 +586,7 @@ pub async fn check(
 }
 
 pub async fn remove_file(tx: &mut TenantTx, id: Uuid, kind: &str) -> Result<Move, Error> {
-    let r = open_to_change(tx, id).await?;
+    let r = changing(tx, id).await?;
     let kind = kind_of(&r, kind)?;
     let mut files = r.files()?;
     files.remove(kind.name);
@@ -601,7 +618,7 @@ pub async fn set_access(
     id: Uuid,
     input: &Access,
 ) -> Result<Move, Error> {
-    let r = open_to_change(tx, id).await?;
+    let r = changing(tx, id).await?;
     let tenant = tx.tenant_id();
     let (platform, files_way) = (r.platform()?, Way::parse(&r.way) == Way::Files);
     let mut access = opened(Some(secrets), tenant, &r)?;
@@ -691,9 +708,7 @@ async fn start(
     Ok(())
 }
 
-pub async fn read(tx: &mut TenantTx, actor: &str, id: Uuid, input: &Parts) -> Result<Move, Error> {
-    lock_tenant(tx).await?;
-    let r = open_to_change(tx, id).await?;
+fn can_be_read(r: &Row) -> Result<(), Error> {
     let files = r.files()?;
     if Way::parse(&r.way) == Way::Files {
         let given = |name: &String, f: &MoveFile| f.checked || r.access_names.contains(name);
@@ -712,6 +727,13 @@ pub async fn read(tx: &mut TenantTx, actor: &str, id: Uuid, input: &Parts) -> Re
     {
         return Err(conflict("nothing_to_read", "give the key first"));
     }
+    Ok(())
+}
+
+pub async fn read(tx: &mut TenantTx, actor: &str, id: Uuid, input: &Parts) -> Result<Move, Error> {
+    lock_tenant(tx).await?;
+    let r = open_to_change(tx, id).await?;
+    can_be_read(&r)?;
     stage::forget(tx, id, []).await?;
     sqlx::query!(
         "UPDATE shop_moves SET parts = $2, report = '{}', result = '{}', read_at = now()
@@ -746,7 +768,9 @@ pub async fn write(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Err
     start(tx, &r, MoveStatus::Writing, &Position::default()).await?;
     sqlx::query!(
         "UPDATE move_pictures p SET move_id = $1 FROM shop_moves m
-         WHERE m.id = p.move_id AND m.source_id = $2 AND p.status <> 'done'",
+         WHERE m.id = p.move_id AND m.source_id = $2
+           AND (p.status <> 'done' OR EXISTS (SELECT 1 FROM assets a
+                                              WHERE a.id = p.asset_id AND a.status = 'failed'))",
         id,
         r.source_id
     )
@@ -762,7 +786,10 @@ pub async fn resume(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Er
     let r = locked(tx, id).await?;
     let status = match (r.status(), r.failed_step.as_deref()) {
         (MoveStatus::Failed, Some("writing")) => MoveStatus::Writing,
-        (MoveStatus::Failed, _) => MoveStatus::Reading,
+        (MoveStatus::Failed, _) => {
+            can_be_read(&r)?;
+            MoveStatus::Reading
+        }
         _ => return Err(conflict("move_not_failed", "the move did not stop")),
     };
     let position = of(r.position.clone())?;
@@ -781,6 +808,7 @@ pub async fn resume(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Er
 async fn end(tx: &mut TenantTx, r: &Row, status: MoveStatus) -> Result<(), Error> {
     let kinds = source::files(r.platform()?).iter();
     stage::forget(tx, r.id, kinds.map(|k| k.name.to_owned())).await?;
+    stage::sweep_later(tx, r.id).await?;
     sqlx::query!(
         "UPDATE shop_moves SET status = $2, failed_step = NULL, access = NULL, access_names = '{}',
                 files = '{}', turn = turn + 1, waiting_until = NULL, finished_at = now(),
@@ -828,9 +856,20 @@ async fn start_pictures(tx: &mut TenantTx, id: Uuid) -> Result<(), Error> {
 
 pub async fn retry_pictures(tx: &mut TenantTx, actor: &str, id: Uuid) -> Result<Move, Error> {
     let r = locked(tx, id).await?;
+    sqlx::query!(
+        "DELETE FROM import_mappings i USING move_pictures p, assets a
+         WHERE p.move_id = $1 AND a.id = p.asset_id AND a.status = 'failed'
+           AND i.source = $2 AND i.entity_type = 'asset' AND i.entity_id = a.id",
+        r.id,
+        super::ORIGIN
+    )
+    .execute(&mut **tx)
+    .await?;
     let again = sqlx::query!(
-        "UPDATE move_pictures SET status = 'waiting', error = NULL
-         WHERE move_id = $1 AND status = 'failed'",
+        "UPDATE move_pictures p SET status = 'waiting', error = NULL
+         WHERE move_id = $1
+           AND (status = 'failed' OR EXISTS (SELECT 1 FROM assets a
+                                             WHERE a.id = p.asset_id AND a.status = 'failed'))",
         r.id
     )
     .execute(&mut **tx)
@@ -1016,6 +1055,9 @@ async fn fetch_link(
             files.insert(name.clone(), seen);
             if missing {
                 let mut tx = tenant_tx(db, tenant).await?;
+                if !reads(&mut tx, me).await? {
+                    return Ok(true);
+                }
                 save_files(&mut tx, r.id, &files).await?;
                 tx.commit().await?;
                 fail(db, tenant, me, "columns_missing", &name).await?;
@@ -1120,6 +1162,9 @@ async fn read_turn(
         Some(stage::put(&worker.storage, (tenant, id), turn, records).await?)
     };
     let mut tx = tenant_tx(db, tenant).await?;
+    if !reads(&mut tx, (id, turn)).await? {
+        return Ok(());
+    }
     let seen = report.part(part);
     seen.total = batch.total.or(seen.total);
     for n in &batch.skipped {
@@ -1150,11 +1195,10 @@ async fn read_turn(
     position.part = next;
     if next.is_none() {
         sqlx::query!(
-            "UPDATE shop_moves SET status = 'ready', report = $3, turn = turn + 1,
+            "UPDATE shop_moves SET status = 'ready', report = $2, turn = turn + 1,
                     waiting_until = NULL, updated_at = now()
-             WHERE id = $1 AND turn = $2 AND status = 'reading'",
+             WHERE id = $1",
             id,
-            turn,
             to(&report)?
         )
         .execute(&mut *tx)
@@ -1174,6 +1218,17 @@ async fn stop(db: &PgPool, tenant: Uuid, me: (Uuid, i32), e: &ReadError) -> Resu
         e => ("unexpected", e.to_string()),
     };
     fail(db, tenant, me, code, &detail).await
+}
+
+async fn reads(tx: &mut TenantTx, (id, turn): (Uuid, i32)) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM shop_moves WHERE id = $1 AND turn = $2 AND status = 'reading' FOR UPDATE",
+        id,
+        turn
+    )
+    .fetch_optional(&mut **tx)
+    .await?
+    .is_some())
 }
 
 async fn holds(

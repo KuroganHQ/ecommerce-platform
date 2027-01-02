@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 
-use super::{Done, Mapped, Outcome, Wanted, Writer, cut, cut_opt, distinct, exists};
+use super::{Done, Mapped, Outcome, Wanted, Writer, cut, cut_opt, distinct, exists, key};
 use crate::catalog::categories::{self, CategoryTranslation, NewCategory};
 use crate::catalog::parameters::{self, ParameterInput, ParameterKind};
 use crate::catalog::products::{
@@ -21,7 +21,7 @@ use crate::moving::decimal::Decimal;
 use crate::moving::html::{Cleaned, words};
 use crate::moving::internal;
 use crate::moving::record::{
-    Category, CategoryRef, Product, Record, Stock, Text, Tracking, Vat, Visibility,
+    Category, CategoryRef, Data, Product, Record, Stock, Text, Tracking, Vat, Visibility,
 };
 use crate::moving::report::PartReport;
 use crate::pricing::cart::MAX_AMOUNT;
@@ -45,7 +45,7 @@ struct PlannedVariant {
     values: Vec<String>,
     grams: Option<i32>,
     prices: BTreeMap<Uuid, i64>,
-    stock: i32,
+    stock: Option<i32>,
     settings: LevelSettings,
     picture: Option<usize>,
 }
@@ -55,6 +55,50 @@ struct Planned {
     vat: Option<String>,
     publish: bool,
     out: Outcome,
+}
+
+enum Whose {
+    New,
+    Known(Uuid),
+    Ours(Uuid),
+    Nobodys(&'static str),
+}
+
+#[derive(Default)]
+struct Shelf {
+    variants: HashMap<Uuid, (Uuid, String)>,
+    wrote: HashMap<String, (Uuid, Wrote)>,
+    prices: HashMap<(Uuid, Uuid), (i64, Option<i64>)>,
+    stock: HashMap<Uuid, (i32, i32)>,
+}
+
+#[derive(Default)]
+struct Changes {
+    prices: BTreeMap<Uuid, Vec<PriceItem>>,
+    stock: Vec<(Uuid, i32)>,
+    wrote: Vec<(String, Uuid, Wrote)>,
+    missing: Vec<usize>,
+    wider: Option<ProductInput>,
+    notes: Vec<(&'static str, String)>,
+}
+
+impl Changes {
+    fn touch_numbers(&self) -> bool {
+        !self.prices.is_empty() || !self.stock.is_empty()
+    }
+
+    fn outcome(&mut self, done: Done) -> Outcome {
+        let changed = self.touch_numbers() || self.wider.is_some();
+        Outcome {
+            done: if changed && done == Done::Same {
+                Done::Updated
+            } else {
+                done
+            },
+            notes: std::mem::take(&mut self.notes),
+            ..Outcome::default()
+        }
+    }
 }
 
 fn code(text: &str, fallback: &str) -> String {
@@ -316,54 +360,56 @@ impl Writer {
     pub(super) async fn look_at_products(
         &self,
         tx: &mut TenantTx,
-        records: &[&Record],
+        records: &[Record],
         part: &mut PartReport,
     ) -> Result<(), Error> {
         let products: Vec<(&Record, &Product)> = records
             .iter()
             .filter_map(|r| match &r.data {
-                crate::moving::record::Data::Product(p) => Some((*r, p)),
+                Data::Product(p) => Some((r, p)),
                 _ => None,
             })
             .collect();
-        let skus: Vec<String> = products
+        let whose = self.whose(tx, &products).await?;
+        let known: Vec<Uuid> = whose
             .iter()
-            .flat_map(|(_, p)| p.variants.iter().filter_map(|v| v.sku.clone()))
+            .filter_map(|w| match w {
+                Whose::Known(id) | Whose::Ours(id) => Some(*id),
+                _ => None,
+            })
             .collect();
-        let owners: HashMap<String, Uuid> = sqlx::query!(
-            "SELECT sku, product_id FROM variants WHERE sku = ANY($1)",
-            &skus
-        )
-        .fetch_all(&mut **tx)
-        .await?
-        .into_iter()
-        .map(|r| (r.sku, r.product_id))
-        .collect();
-        for (record, product) in products {
-            if product.variants.is_empty() || product.variants.len() > MAX_VARIANTS {
-                part.left_out += 1;
-                part.note(variants_note(product), &super::name(record));
-                continue;
-            }
-            let here: HashSet<Uuid> = product
-                .variants
-                .iter()
-                .filter_map(|v| owners.get(v.sku.as_ref()?).copied())
-                .collect();
+        let ids = products.iter().flat_map(|(_, p)| &p.variants);
+        let ids: Vec<&str> = ids.map(|v| v.id.as_str()).collect();
+        let shelf = self.shelf(tx, &known, &ids).await?;
+        for ((record, product), whose) in products.into_iter().zip(whose) {
+            let title = super::name(record);
             let planned = self.plan(record, product);
-            let mut out = match here.len() {
-                0 => Outcome {
-                    done: Done::Created,
-                    active: planned.publish,
-                    pictures: u32::try_from(product.pictures.len()).unwrap_or(0),
-                    notes: planned.out.notes,
-                },
-                1 => Outcome::of(Done::Adopted),
-                _ => Outcome::left_out("sku_of_several", super::name(record)),
+            let out = match whose {
+                Whose::Nobodys(why) => Outcome::left_out(why, title),
+                Whose::New => {
+                    let mut out = Outcome {
+                        done: Done::Created,
+                        active: planned.publish,
+                        pictures: u32::try_from(product.pictures.len()).unwrap_or(0),
+                        notes: planned.out.notes,
+                    };
+                    if product.pictures.is_empty() {
+                        out.note("no_picture", title);
+                    }
+                    out
+                }
+                Whose::Known(id) | Whose::Ours(id) => {
+                    let done = if matches!(whose, Whose::Known(_)) {
+                        Done::Same
+                    } else {
+                        Done::Adopted
+                    };
+                    let mut changes = self.compare(tx.tenant_id(), &planned, id, &shelf, &title);
+                    self.widen(tx, product, &planned, id, &mut changes, &title)
+                        .await?;
+                    changes.outcome(done)
+                }
             };
-            if here.is_empty() && product.pictures.is_empty() {
-                out.note("no_picture", super::name(record));
-            }
             out.add_to(part);
         }
         Ok(())
@@ -650,70 +696,245 @@ impl Writer {
             .unwrap_or_else(|| format!("M-{}", crate::id::new_id().simple())))
     }
 
+    async fn whose(
+        &self,
+        tx: &mut TenantTx,
+        products: &[(&Record, &Product)],
+    ) -> Result<Vec<Whose>, Error> {
+        let tenant = tx.tenant_id();
+        let ids: Vec<String> = products.iter().map(|(r, _)| key(tenant, &r.id)).collect();
+        let came: HashMap<String, Option<Uuid>> = sqlx::query!(
+            r#"SELECT m.external_id, p.id AS "here?" FROM move_mappings m
+               LEFT JOIN products p ON p.id = m.entity_id
+               WHERE m.source_id = $1 AND m.kind = 'product' AND m.external_id = ANY($2)
+                 AND m.entity_id IS NOT NULL"#,
+            self.source_id,
+            &ids
+        )
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .map(|r| (r.external_id, r.here))
+        .collect();
+        let variants = || products.iter().flat_map(|(_, p)| &p.variants);
+        let of_variants: HashMap<String, Uuid> = sqlx::query!(
+            "SELECT m.external_id, v.product_id FROM move_mappings m
+             JOIN variants v ON v.id = m.entity_id
+             WHERE m.source_id = $1 AND m.kind = 'variant' AND m.external_id = ANY($2)",
+            self.source_id,
+            &variants().map(|v| key(tenant, &v.id)).collect::<Vec<_>>()
+        )
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .map(|r| (r.external_id, r.product_id))
+        .collect();
+        let owners: HashMap<String, (Uuid, bool)> = sqlx::query!(
+            r#"SELECT v.sku, v.product_id,
+                      EXISTS (SELECT 1 FROM move_mappings m
+                              WHERE m.kind = 'product' AND m.entity_id = v.product_id) AS "moved!"
+               FROM variants v WHERE v.sku = ANY($1)"#,
+            &variants().filter_map(|v| v.sku.clone()).collect::<Vec<_>>()
+        )
+        .fetch_all(&mut **tx)
+        .await?
+        .into_iter()
+        .map(|r| (r.sku, (r.product_id, r.moved)))
+        .collect();
+        let whose = |(id, (_, product)): (&String, &(&Record, &Product))| {
+            if let Some(here) = came.get(id) {
+                return here.map_or(Whose::Nobodys("deleted_here"), Whose::Known);
+            }
+            if product.variants.is_empty() || product.variants.len() > MAX_VARIANTS {
+                return Whose::Nobodys(variants_note(product));
+            }
+            let all = || product.variants.iter();
+            let known: BTreeSet<Uuid> = all()
+                .filter_map(|v| of_variants.get(&key(tenant, &v.id)).copied())
+                .collect();
+            let same: BTreeMap<Uuid, bool> = all()
+                .filter_map(|v| owners.get(v.sku.as_ref()?).copied())
+                .collect();
+            match (
+                known.first(),
+                known.len(),
+                same.first_key_value(),
+                same.len(),
+            ) {
+                (Some(id), 1, _, _) => Whose::Known(*id),
+                (None, _, None, _) => Whose::New,
+                (None, _, Some((_, true)), 1) => Whose::Nobodys("sku_taken"),
+                (None, _, Some((id, false)), 1) => Whose::Ours(*id),
+                _ => Whose::Nobodys("sku_of_several"),
+            }
+        };
+        Ok(ids.iter().zip(products).map(whose).collect())
+    }
+
+    async fn shelf(
+        &self,
+        tx: &mut TenantTx,
+        products: &[Uuid],
+        old_variants: &[&str],
+    ) -> Result<Shelf, Error> {
+        let mut shelf = Shelf::default();
+        let rows = sqlx::query!(
+            r#"SELECT v.id, v.product_id, v.sku, l.on_hand AS "on_hand?", l.reserved AS "reserved?"
+               FROM variants v LEFT JOIN inventory_levels l ON l.variant_id = v.id
+               WHERE v.product_id = ANY($1)"#,
+            products
+        );
+        for r in rows.fetch_all(&mut **tx).await? {
+            let level = (r.on_hand.unwrap_or(0), r.reserved.unwrap_or(0));
+            shelf.stock.insert(r.id, level);
+            shelf.variants.insert(r.id, (r.product_id, r.sku));
+        }
+        let rows = sqlx::query!(
+            "SELECT p.variant_id, p.price_list_id, p.amount_minor, p.compare_at_minor
+             FROM variant_prices p JOIN variants v ON v.id = p.variant_id
+             WHERE v.product_id = ANY($1)",
+            products
+        );
+        for r in rows.fetch_all(&mut **tx).await? {
+            let price = (r.amount_minor, r.compare_at_minor);
+            shelf.prices.insert((r.variant_id, r.price_list_id), price);
+        }
+        let tenant = tx.tenant_id();
+        let rows = sqlx::query!(
+            r#"SELECT external_id, entity_id AS "entity_id!", wrote FROM move_mappings
+               WHERE source_id = $1 AND kind = 'variant' AND external_id = ANY($2)
+                 AND entity_id IS NOT NULL"#,
+            self.source_id,
+            &old_variants
+                .iter()
+                .map(|id| key(tenant, id))
+                .collect::<Vec<_>>()
+        );
+        for r in rows.fetch_all(&mut **tx).await? {
+            let wrote = serde_json::from_value(r.wrote).unwrap_or_default();
+            shelf.wrote.insert(r.external_id, (r.entity_id, wrote));
+        }
+        Ok(shelf)
+    }
+
+    fn compare(
+        &self,
+        tenant: Uuid,
+        planned: &Planned,
+        product: Uuid,
+        shelf: &Shelf,
+        title: &str,
+    ) -> Changes {
+        let mut out = Changes::default();
+        let of_product = |id: &Uuid| shelf.variants.get(id).is_some_and(|v| v.0 == product);
+        let by_sku: HashMap<&str, Uuid> = shelf
+            .variants
+            .iter()
+            .filter(|(_, (of, _))| *of == product)
+            .map(|(id, (_, sku))| (sku.as_str(), *id))
+            .collect();
+        for (n, v) in planned.variants.iter().enumerate() {
+            let at = v.sku.clone().unwrap_or_else(|| title.to_owned());
+            let (variant, mut wrote) = match shelf.wrote.get(&key(tenant, &v.id)) {
+                Some((id, _)) if !of_product(id) => {
+                    out.notes.push(("deleted_here", at));
+                    continue;
+                }
+                Some((id, wrote)) => (*id, wrote.clone()),
+                None => match v.sku.as_deref().and_then(|s| by_sku.get(s)) {
+                    Some(id) => (*id, Wrote::default()),
+                    None => {
+                        out.missing.push(n);
+                        continue;
+                    }
+                },
+            };
+            let (mut changes, mut kept) = (false, false);
+            for (list, amount) in &v.prices {
+                let now = shelf.prices.get(&(variant, *list));
+                let write = match (wrote.prices.get(list), now) {
+                    (None, None) => true,
+                    (None, Some(_)) => false,
+                    (Some(last), _) if last == amount => false,
+                    (Some(last), Some((now, crossed)))
+                        if now == last && crossed.is_none_or(|c| c > *amount) =>
+                    {
+                        true
+                    }
+                    (Some(_), _) => {
+                        kept = true;
+                        false
+                    }
+                };
+                if write {
+                    changes = true;
+                    let all = out.prices.entry(*list).or_default();
+                    all.push(item(variant, *amount));
+                    wrote.prices.insert(*list, *amount);
+                }
+            }
+            if changes {
+                out.notes.push(("price_changes", at.clone()));
+            }
+            if kept {
+                out.notes.push(("price_kept", at.clone()));
+            }
+            if let (Some(last), Some(new)) = (wrote.stock, v.stock)
+                && last != new
+            {
+                if shelf.stock.get(&variant) == Some(&(last, 0)) {
+                    out.stock.push((variant, new));
+                    wrote.stock = Some(new);
+                    out.notes.push(("stock_changes", at));
+                } else {
+                    out.notes.push(("stock_kept", at));
+                }
+            }
+            out.wrote.push((v.id.clone(), variant, wrote));
+        }
+        out
+    }
+
+    async fn widen(
+        &self,
+        tx: &mut TenantTx,
+        product: &Product,
+        planned: &Planned,
+        id: Uuid,
+        changes: &mut Changes,
+        title: &str,
+    ) -> Result<(), Error> {
+        if changes.missing.is_empty() {
+            return Ok(());
+        }
+        let missing: Vec<&PlannedVariant> = changes
+            .missing
+            .iter()
+            .map(|n| &planned.variants[*n])
+            .collect();
+        let here = products::get(tx, id).await?;
+        changes.wider = self.with_variants(product, &here, &missing);
+        if changes.wider.is_none() {
+            let at = |v: &&PlannedVariant| v.sku.clone().unwrap_or_else(|| title.to_owned());
+            let notes = missing.iter().map(|v| ("variant_not_added", at(v)));
+            changes.notes.extend(notes);
+        }
+        Ok(())
+    }
+
     pub(super) async fn product(
         &self,
         tx: &mut TenantTx,
         record: &Record,
         product: &Product,
     ) -> Result<Outcome, Error> {
-        let title = super::name(record);
-        if let Some(Mapped {
-            entity: Some(id), ..
-        }) = self.mapped(tx, "product", &record.id).await?
-        {
-            return if exists(tx, "product", id).await? {
-                self.again(tx, record, product, id, Done::Same).await
-            } else {
-                Ok(Outcome::left_out("deleted_here", title))
-            };
-        }
-        if product.variants.is_empty() || product.variants.len() > MAX_VARIANTS {
-            return Ok(Outcome::left_out(variants_note(product), title));
-        }
-        let mut ours = BTreeSet::new();
-        for v in &product.variants {
-            if let Some(id) = self.target(tx, "variant", &v.id).await? {
-                let product =
-                    sqlx::query_scalar!("SELECT product_id FROM variants WHERE id = $1", id);
-                ours.insert(product.fetch_one(&mut **tx).await?);
-            }
-        }
-        let skus: Vec<String> = product
-            .variants
-            .iter()
-            .filter_map(|v| v.sku.clone())
-            .collect();
-        let owners: BTreeSet<Uuid> = sqlx::query_scalar!(
-            r#"SELECT DISTINCT product_id AS "id!" FROM variants WHERE sku = ANY($1)"#,
-            &skus
-        )
-        .fetch_all(&mut **tx)
-        .await?
-        .into_iter()
-        .collect();
-        let (known, done) = match (ours.len(), owners.len()) {
-            (1, _) => (ours.first().copied(), Done::Same),
-            (0, 0) => (None, Done::Created),
-            (0, 1) => (owners.first().copied(), Done::Adopted),
-            _ => return Ok(Outcome::left_out("sku_of_several", title)),
+        let whose = self.whose(tx, &[(record, product)]).await?.pop();
+        let (id, done) = match whose.unwrap_or(Whose::New) {
+            Whose::New => return self.new_product(tx, record, product).await,
+            Whose::Nobodys(why) => return Ok(Outcome::left_out(why, super::name(record))),
+            Whose::Known(id) => (id, Done::Same),
+            Whose::Ours(id) => (id, Done::Adopted),
         };
-        let Some(id) = known else {
-            return self.new_product(tx, record, product).await;
-        };
-        if done == Done::Adopted {
-            let other = sqlx::query_scalar!(
-                r#"SELECT EXISTS (SELECT 1 FROM move_mappings
-                                  WHERE source_id = $1 AND kind = 'product' AND entity_id = $2)
-                   AS "taken!""#,
-                self.source_id,
-                id
-            )
-            .fetch_one(&mut **tx)
-            .await?;
-            if other {
-                return Ok(Outcome::left_out("sku_taken", title));
-            }
-        }
         self.map(tx, "product", &record.id, Some(id), &json!({}))
             .await?;
         self.again(tx, record, product, id, done).await
@@ -884,8 +1105,8 @@ impl Writer {
         if !v.settings.track || v.settings.allow_backorder {
             inventory::update_settings(tx, &self.actor, id, &v.settings).await?;
         }
-        if v.stock != 0 {
-            self.set_stock(tx, id, v.stock).await?;
+        if let Some(pieces) = v.stock.filter(|n| *n != 0) {
+            self.set_stock(tx, id, pieces).await?;
         }
         Ok(())
     }
@@ -903,7 +1124,7 @@ impl Writer {
     async fn remember(&self, tx: &mut TenantTx, v: &PlannedVariant, id: Uuid) -> Result<(), Error> {
         let wrote = Wrote {
             prices: v.prices.clone(),
-            stock: Some(v.stock),
+            stock: Some(v.stock.unwrap_or(0)),
         };
         let wrote = serde_json::to_value(wrote).map_err(internal)?;
         self.map(tx, "variant", &v.id, Some(id), &wrote).await
@@ -933,108 +1154,44 @@ impl Writer {
         id: Uuid,
         done: Done,
     ) -> Result<Outcome, Error> {
-        sqlx::query!("SELECT id FROM products WHERE id = $1 FOR UPDATE", id)
-            .fetch_optional(&mut **tx)
-            .await?;
+        let status =
+            sqlx::query_scalar!("SELECT status FROM products WHERE id = $1 FOR UPDATE", id)
+                .fetch_one(&mut **tx)
+                .await?;
         let title = super::name(record);
+        let tenant = tx.tenant_id();
         let planned = self.plan(record, product);
-        let mut out = Outcome::of(done);
-        let here = products::get(tx, id).await?;
-        if product.visibility != Visibility::Public && here.status == ProductStatus::Active {
+        let old: Vec<&str> = product.variants.iter().map(|v| v.id.as_str()).collect();
+        let shelf = self.shelf(tx, &[id], &old).await?;
+        let mut changes = self.compare(tenant, &planned, id, &shelf, &title);
+        if changes.touch_numbers() {
+            pricing::intervals::lock(tx).await?;
+            for variant in shelf.variants.keys().collect::<BTreeSet<_>>() {
+                inventory::lock_level(tx, *variant).await?;
+            }
+            let shelf = self.shelf(tx, &[id], &old).await?;
+            changes = self.compare(tenant, &planned, id, &shelf, &title);
+        }
+        self.widen(tx, product, &planned, id, &mut changes, &title)
+            .await?;
+        let mut out = changes.outcome(done);
+        if product.visibility != Visibility::Public && status == "active" {
             out.note("hidden_there", title.as_str());
         }
-        let by_sku: HashMap<&str, Uuid> = here
-            .variants
-            .iter()
-            .map(|v| (v.sku.as_str(), v.id))
-            .collect();
-        let mut prices: BTreeMap<Uuid, Vec<PriceItem>> = BTreeMap::new();
-        let mut missing = Vec::new();
-        for v in &planned.variants {
-            let at = v.sku.clone().unwrap_or_else(|| title.clone());
-            let known = self.mapped(tx, "variant", &v.id).await?;
-            let (variant, mut wrote) = match known {
-                Some(Mapped {
-                    entity: Some(variant),
-                    wrote,
-                }) => {
-                    if !here.variants.iter().any(|h| h.id == variant) {
-                        out.note("deleted_here", at);
-                        continue;
-                    }
-                    (variant, serde_json::from_value(wrote).unwrap_or_default())
-                }
-                _ => match v.sku.as_deref().and_then(|s| by_sku.get(s)) {
-                    Some(variant) => (*variant, Wrote::default()),
-                    None => {
-                        missing.push(v);
-                        continue;
-                    }
-                },
-            };
-            let now: HashMap<Uuid, (i64, Option<i64>)> = sqlx::query!(
-                "SELECT price_list_id, amount_minor, compare_at_minor FROM variant_prices
-                 WHERE variant_id = $1",
-                variant
-            )
-            .fetch_all(&mut **tx)
-            .await?
-            .into_iter()
-            .map(|r| (r.price_list_id, (r.amount_minor, r.compare_at_minor)))
-            .collect();
-            for (list, amount) in &v.prices {
-                let (last, now) = (wrote.prices.get(list), now.get(list));
-                let write = match (last, now) {
-                    (None, None) => true,
-                    (None, Some(_)) => false,
-                    (Some(last), _) if last == amount => false,
-                    (Some(last), Some((now, crossed))) => {
-                        now == last && crossed.is_none_or(|c| c > *amount)
-                    }
-                    (Some(_), None) => false,
-                };
-                if write {
-                    prices
-                        .entry(*list)
-                        .or_default()
-                        .push(item(variant, *amount));
-                    wrote.prices.insert(*list, *amount);
-                } else if last.is_some_and(|l| l != amount) {
-                    out.note("price_kept", at.as_str());
-                }
-            }
-            if let Some(last) = wrote.stock.filter(|last| *last != v.stock) {
-                let level = inventory::get(tx, variant).await?;
-                if level.on_hand == last && level.reserved == 0 {
-                    self.set_stock(tx, variant, v.stock).await?;
-                    wrote.stock = Some(v.stock);
-                    out.done = Done::Updated;
-                } else {
-                    out.note("stock_kept", at.as_str());
-                }
-            }
+        for (variant, pieces) in changes.stock {
+            self.set_stock(tx, variant, pieces).await?;
+        }
+        for (old, variant, wrote) in changes.wrote {
             let wrote = serde_json::to_value(wrote).map_err(internal)?;
-            self.map(tx, "variant", &v.id, Some(variant), &wrote)
+            self.map(tx, "variant", &old, Some(variant), &wrote).await?;
+        }
+        self.write_prices(tx, changes.prices).await?;
+        if let Some(input) = changes.wider {
+            let missing = changes.missing.iter().map(|n| &planned.variants[*n]);
+            self.add_variants(tx, id, &input, &missing.collect::<Vec<_>>())
                 .await?;
         }
-        if !prices.is_empty() {
-            if done == Done::Same {
-                out.done = Done::Updated;
-            }
-            self.write_prices(tx, prices).await?;
-        }
-        if !missing.is_empty() && self.add_variants(tx, product, here, &missing).await? {
-            if done == Done::Same {
-                out.done = Done::Updated;
-            }
-        } else if !missing.is_empty() {
-            for v in &missing {
-                let at = v.sku.clone().unwrap_or_else(|| title.clone());
-                out.note("variant_not_added", at);
-            }
-        }
         if done == Done::Adopted {
-            out.done = Done::Adopted;
             let slug = sqlx::query_scalar!(
                 "SELECT slug FROM product_translations WHERE product_id = $1
                  ORDER BY (locale = $2) DESC, locale LIMIT 1",
@@ -1049,18 +1206,17 @@ impl Writer {
         Ok(out)
     }
 
-    async fn add_variants(
+    fn with_variants(
         &self,
-        tx: &mut TenantTx,
         product: &Product,
-        here: products::Product,
+        here: &products::Product,
         missing: &[&PlannedVariant],
-    ) -> Result<bool, Error> {
+    ) -> Option<ProductInput> {
         let locale = product
             .texts
             .first()
             .map_or(self.locale.as_str(), |t| t.locale.as_str());
-        let mut input = products::product_input(&here);
+        let mut input = products::product_input(here);
         let order: Option<Vec<usize>> = input
             .options
             .iter()
@@ -1071,28 +1227,17 @@ impl Writer {
                 })
             })
             .collect();
-        let Some(order) = order.filter(|o| !o.is_empty() && o.len() == product.options.len())
-        else {
-            return Ok(false);
-        };
-        let mut skus = Vec::new();
+        let order = order.filter(|o| !o.is_empty() && o.len() == product.options.len())?;
         for v in missing {
-            let Some(sku) = &v.sku else {
-                return Ok(false);
-            };
+            let sku = v.sku.as_ref()?;
             let mut option_values = BTreeMap::new();
             for (option, theirs) in input.options.iter_mut().zip(&order) {
-                let Some(name) = v.values.get(*theirs).filter(|n| !n.trim().is_empty()) else {
-                    return Ok(false);
-                };
+                let name = v.values.get(*theirs).filter(|n| !n.trim().is_empty())?;
                 option_values.insert(option.code.clone(), value_code(option, locale, name));
             }
-            if input
-                .variants
-                .iter()
-                .any(|x| x.option_values == option_values)
-            {
-                return Ok(false);
+            let mut there = input.variants.iter();
+            if there.any(|x| x.option_values == option_values) {
+                return None;
             }
             input.variants.push(VariantInput {
                 id: None,
@@ -1102,24 +1247,32 @@ impl Writer {
                 weight_g: v.grams,
                 is_default: false,
             });
-            skus.push(sku.clone());
         }
-        if input.validate().is_err() {
-            return Ok(false);
-        }
-        let saved = products::replace(tx, &self.actor, here.id, &input).await?;
+        input.validate().is_ok().then_some(input)
+    }
+
+    async fn add_variants(
+        &self,
+        tx: &mut TenantTx,
+        product: Uuid,
+        input: &ProductInput,
+        missing: &[&PlannedVariant],
+    ) -> Result<(), Error> {
+        let saved = products::replace(tx, &self.actor, product, input).await?;
         let mut prices: BTreeMap<Uuid, Vec<PriceItem>> = BTreeMap::new();
-        for (v, sku) in missing.iter().zip(&skus) {
-            let id = saved.variants.iter().find(|x| x.sku == *sku).map(|x| x.id);
-            let id = id.ok_or(Error::NotFound)?;
+        for v in missing {
+            let made = saved
+                .variants
+                .iter()
+                .find(|x| Some(&x.sku) == v.sku.as_ref());
+            let id = made.ok_or(Error::NotFound)?.id;
             for (list, amount) in &v.prices {
                 prices.entry(*list).or_default().push(item(id, *amount));
             }
             self.first_stock(tx, id, v).await?;
             self.remember(tx, v, id).await?;
         }
-        self.write_prices(tx, prices).await?;
-        Ok(true)
+        self.write_prices(tx, prices).await
     }
 }
 
@@ -1148,32 +1301,34 @@ fn item(variant_id: Uuid, amount_minor: i64) -> PriceItem {
     }
 }
 
-fn stock(stock: Option<&Stock>, codes: &mut BTreeSet<&'static str>) -> (i32, LevelSettings) {
+fn stock(
+    stock: Option<&Stock>,
+    codes: &mut BTreeSet<&'static str>,
+) -> (Option<i32>, LevelSettings) {
     let settings = |track| LevelSettings {
         track,
         allow_backorder: track && stock.is_some_and(|s| s.sell_when_out),
     };
     let pieces = match stock.map(|s| s.tracking) {
-        Some(Tracking::Untracked) => return (0, settings(false)),
+        Some(Tracking::Untracked) => return (None, settings(false)),
         Some(Tracking::Tracked(n)) => {
             if n.whole().is_none() {
                 codes.insert("stock_fraction");
             }
-            let whole = n.whole().or_else(|| {
+            n.whole().or_else(|| {
                 let text = n.to_string();
                 text.split('.').next()?.parse().ok()
-            });
-            whole.unwrap_or(0)
+            })
         }
         Some(Tracking::Shared(_)) => {
             codes.insert("stock_shared");
-            0
+            None
         }
         Some(Tracking::Unknown) | None => {
             codes.insert("stock_unknown");
-            0
+            None
         }
     };
-    let pieces = pieces.clamp(0, i64::from(MAX_QUANTITY));
-    (i32::try_from(pieces).unwrap_or(0), settings(true))
+    let pieces = pieces.map(|n| n.clamp(0, i64::from(MAX_QUANTITY)));
+    (pieces.and_then(|n| i32::try_from(n).ok()), settings(true))
 }

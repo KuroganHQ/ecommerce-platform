@@ -106,6 +106,18 @@ impl Writer {
                 .into_iter()
                 .collect();
         for record in fresh {
+            let person = match &record.data {
+                Data::Customer(c) => email(&c.email),
+                Data::Marketing(m) => email(&m.email),
+                Data::Order(o) => o.email.as_deref().and_then(email),
+                _ => None,
+            };
+            if let Some(person) = person
+                && self.is_erased(&person)?
+            {
+                Outcome::left_out("erased_here", "").add_to(part);
+                continue;
+            }
             let out = match &record.data {
                 Data::Customer(c) => match email(&c.email) {
                     None => Outcome::left_out("customer_without_email", ""),
@@ -146,6 +158,9 @@ impl Writer {
         let Some(email) = email(&c.email) else {
             return Ok(Outcome::left_out("customer_without_email", ""));
         };
+        if self.is_erased(&email)? {
+            return Ok(Outcome::left_out("erased_here", ""));
+        }
         let locale = c.locale.as_ref().and_then(|l| table::locale(l).ok());
         let name = cut_opt(c.name.as_ref(), 200);
         let made = sqlx::query_scalar!(
@@ -198,6 +213,9 @@ impl Writer {
         let Some(email) = email(&m.email) else {
             return Ok(Outcome::left_out("customer_without_email", ""));
         };
+        if self.is_erased(&email)? {
+            return Ok(Outcome::left_out("erased_here", ""));
+        }
         let known = self.mapped(tx, "marketing", &email).await?;
         if let Some(Mapped {
             entity: Some(id), ..
@@ -237,7 +255,7 @@ impl Writer {
                 };
                 (Outcome::of(done), was_refused)
             }
-            Decision::Refused { .. } if was_refused => {
+            Decision::Refused { at: None } if was_refused => {
                 (Outcome::left_out("consent_refused", ""), true)
             }
             Decision::Refused { at } => {
@@ -312,6 +330,9 @@ impl Writer {
         let Some(email) = address else {
             return Ok(Outcome::left_out("order_without_email", o.number.as_str()));
         };
+        if self.is_erased(&email)? {
+            return Ok(Outcome::left_out("erased_here", ""));
+        }
         let mut out = Outcome::of(Done::Created);
         let mut lines: Vec<Value> = o.lines.iter().filter_map(|l| line(l, exponent)).collect();
         if lines.len() < o.lines.len() || lines.len() > MAX_LINES {

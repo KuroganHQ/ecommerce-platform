@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE shop_moves SET status = 'ready', report = $2, turn = turn + 1,\n                    waiting_until = NULL, updated_at = now()\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "23dea67cfa983d57f0cc2f57ed643a1fe484ba698627d07611a24738373c5b0e"
+}
