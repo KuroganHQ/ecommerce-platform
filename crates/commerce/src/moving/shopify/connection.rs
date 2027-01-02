@@ -39,6 +39,7 @@ pub const SCOPES: [&str; 12] = [
     "read_translations",
 ];
 const FIRST_ORDER: i64 = 1001;
+const BLOG: &str = "/blog";
 const OTHER_RULE: &str = "coupon_rule_other";
 const MAX_IDS: usize = 250;
 const FULL: usize = 250;
@@ -1235,7 +1236,19 @@ impl Connection {
 
     /// All at once: one may lead to another, and the last one of such a row is written first.
     async fn redirects(&self) -> Result<Batch, ReadError> {
-        let (mut all, mut after) = (Vec::new(), None);
+        let mut all = match self.client.ask(query!("Blogs"), json!({})).await {
+            Ok(Root::<Blog> { page, .. }) => page
+                .nodes
+                .into_iter()
+                .map(|b| Redirect {
+                    from: format!("/blogs/{}", b.handle),
+                    to: BLOG.into(),
+                })
+                .collect(),
+            Err(ReadError::Scope(_)) => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        let mut after = None;
         loop {
             let (nodes, batch) = self
                 .page(query!("Redirects"), after.as_deref(), |r: &ShopRedirect| {
@@ -1320,7 +1333,10 @@ fn items(list: Vec<Item>, locale: &str) -> Vec<MenuItem> {
             ("PRODUCT", Some(id)) => Target::Product(number(id)),
             ("COLLECTION", Some(id)) => Target::Category(number(id)),
             ("PAGE" | "ARTICLE", Some(id)) => Target::Page(page_id(id)),
-            _ => Target::Url(url),
+            ("HTTP", _) => Target::Url(url),
+            ("BLOG", _) => Target::Url(BLOG.into()),
+            ("SEARCH", _) => Target::Url("/search".into()),
+            (other, _) => Target::Page(other.into()),
         };
         MenuItem {
             labels: BTreeMap::from([(locale.to_owned(), i.title)]),

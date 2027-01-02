@@ -39,6 +39,13 @@
                 "items": []
               },
               {
+                "title": "Všechny produkty",
+                "type": "CATALOG",
+                "url": "/collections/all",
+                "resourceId": null,
+                "items": []
+              },
+              {
                 "title": "Zimní barvy",
                 "type": "ARTICLE",
                 "url": "/blogs/novinky/zimni-glazury",

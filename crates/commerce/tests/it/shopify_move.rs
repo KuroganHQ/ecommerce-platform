@@ -6,17 +6,24 @@ use axum::extract::{OriginalUri, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use commerce::moving::decimal::Decimal;
-use commerce::moving::reader::{Batch, Cursor, Part, ReadError, Reader};
+use commerce::moving::reader::{Batch, Cursor, Part, Platform, ReadError, Reader};
 use commerce::moving::record::{
     Benefit, CategoryRef, Data, Decision, Place, Product, Record, Target, Tracking, Vat, Visibility,
 };
+use commerce::moving::report::Report;
+use commerce::moving::run::{self, Move, MoveStatus, NewMove, Worker};
 use commerce::moving::shopify::{API_VERSION, Access, CUSTOMER_DATA, Connection, FILES, Files};
-use commerce::moving::source::Defaults;
+use commerce::moving::source::{Defaults, Way};
 use commerce::moving::tabular::{self, Columns, MoveFile};
 use object_store::ObjectStoreExt;
 use object_store::path::Path;
+use platform::Error;
+use platform::crypto::SecretBox;
+use platform::db::{TenantTx, tenant_tx};
 use platform::http::SafeClient;
 use serde_json::{Value, json};
+use sqlx::PgPool;
+use testkit::storefront::Shop;
 use uuid::Uuid;
 
 const PRODUCTS: &[u8] = include_bytes!("../../../../fixtures/shopify/products.csv");
@@ -627,7 +634,8 @@ async fn pages_posts_menus_and_redirects_are_read() {
         [
             Target::Home,
             Target::Category("601".into()),
-            Target::Url("/blogs/novinky".into()),
+            Target::Url("/blog".into()),
+            Target::Page("CATALOG".into()),
             Target::Page("article/710".into()),
         ]
     );
@@ -636,7 +644,16 @@ async fn pages_posts_menus_and_redirects_are_read() {
     assert_eq!(below.labels["cs"], "Tričko Basic");
 
     let batch = all(&shop, Part::Redirects).await.unwrap();
-    assert_eq!(batch.records.len(), 3);
+    let led: Vec<_> = batch
+        .records
+        .iter()
+        .map(|r| data!(r, Redirect))
+        .map(|r| (r.from.as_str(), r.to.as_str()))
+        .collect();
+    let blog = led.iter().position(|r| *r == ("/blogs/novinky", "/blog"));
+    let diary = led.iter().position(|r| *r == ("/denik", "/blogs/novinky"));
+    assert!(blog.is_some() && blog < diary, "{led:?}");
+    assert_eq!(led.len(), 4);
 }
 
 #[tokio::test]
@@ -868,4 +885,199 @@ async fn a_check_names_what_the_key_lacks() {
     let lacks = |right: &str| found.missing_rights.iter().any(|r| r == right);
     assert!(!lacks("read_products") && lacks("read_all_orders"));
     assert!(lacks(CUSTOMER_DATA) && found.places.is_empty());
+}
+
+struct Run {
+    db: PgPool,
+    shop: Shop,
+    worker: Worker,
+}
+
+impl Run {
+    async fn new(owner: PgPool, server: &Server) -> Self {
+        let db = testkit::runtime_pool(&owner, 4).await;
+        Self {
+            shop: testkit::storefront::shop(&db, "novy").await,
+            db,
+            worker: Worker {
+                storage: testkit::memory_storage(),
+                fetch: SafeClient::new(["localhost".to_owned()]).unwrap(),
+                secrets: Some(SecretBox::new(&[7; 32])),
+                shopify_url: server.base.clone(),
+            },
+        }
+    }
+
+    async fn tx(&self) -> TenantTx {
+        tenant_tx(&self.db, self.shop.tenant).await.unwrap()
+    }
+
+    async fn open(&self) -> Uuid {
+        let mut tx = self.tx().await;
+        let input = NewMove {
+            platform: Platform::Shopify,
+            way: Way::Connection,
+            address: "juniper.example".into(),
+            market_id: self.shop.cz,
+        };
+        let id = run::create(&mut tx, "owner", &input).await.unwrap().id;
+        tx.commit().await.unwrap();
+        id
+    }
+
+    async fn give(&self, id: Uuid, keys: &[(&str, &str)]) -> Result<Move, Error> {
+        let mut tx = self.tx().await;
+        let values = keys.iter().map(|(k, v)| ((*k).into(), (*v).into()));
+        let keys = run::Access {
+            values: values.collect(),
+        };
+        let secrets = self.worker.secrets.as_ref().unwrap();
+        let fetch = &self.worker.fetch;
+        let given = run::set_access(&mut tx, secrets, fetch, "owner", id, &keys).await?;
+        tx.commit().await?;
+        Ok(given)
+    }
+
+    async fn settle(&self, id: Uuid) -> Move {
+        for _ in 0..60 {
+            let m = run::get(&mut self.tx().await, id).await.unwrap();
+            if !matches!(m.status, MoveStatus::Reading | MoveStatus::Writing) {
+                return m;
+            }
+            let turn = self.one::<i32>("SELECT turn FROM shop_moves WHERE id = $1", id);
+            let (turn, tenant) = (turn.await, self.shop.tenant);
+            run::step(&self.db, &self.worker, tenant, id, turn)
+                .await
+                .unwrap();
+        }
+        panic!("the move never settles");
+    }
+
+    async fn read(&self, id: Uuid) -> Move {
+        let mut tx = self.tx().await;
+        let all = run::Parts::default();
+        run::read(&mut tx, "owner", id, &all).await.unwrap();
+        tx.commit().await.unwrap();
+        self.settle(id).await
+    }
+
+    async fn write(&self, id: Uuid) -> Move {
+        let mut tx = self.tx().await;
+        run::write(&mut tx, "owner", id).await.unwrap();
+        tx.commit().await.unwrap();
+        self.settle(id).await
+    }
+
+    async fn one<T>(&self, query: &'static str, id: Uuid) -> T
+    where
+        T: for<'r> sqlx::Decode<'r, sqlx::Postgres>
+            + sqlx::Type<sqlx::Postgres>
+            + Send
+            + Unpin
+            + 'static,
+    {
+        sqlx::query_scalar(query)
+            .bind(id)
+            .fetch_one(&mut *self.tx().await)
+            .await
+            .unwrap()
+    }
+}
+
+const KEYS: [(&str, &str); 3] = [
+    ("shop", "https://admin.shopify.com/store/juniper"),
+    ("client_id", "id"),
+    ("secret", "s&cret"),
+];
+
+fn counts(report: &Report) -> Vec<(Part, u32, u32, u32)> {
+    let parts = report.parts.iter();
+    parts
+        .map(|p| (p.part, p.created, p.known, p.left_out))
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_connected_shop_moves_once_and_its_secret_goes(db: PgPool) {
+    let server = Server::start().await;
+    let run = Run::new(db, &server).await;
+    let id = run.open().await;
+    let refused = run.give(id, &[("shop", "juniper.example")]).await;
+    assert_eq!(refused.unwrap_err().code(), "invalid_shop_name");
+    let given = run.give(id, &KEYS).await.unwrap();
+    assert_eq!(given.access, ["client_id", "secret", "shop"]);
+    assert!(!serde_json::to_string(&given).unwrap().contains("s&cret"));
+
+    let m = run.read(id).await;
+    assert_eq!((m.status, m.error), (MoveStatus::Ready, None));
+    assert!(m.report.parts.iter().all(|p| p.complete), "{:?}", m.report);
+    let done = run.write(id).await;
+    assert_eq!(done.status, MoveStatus::Done);
+    assert_eq!(
+        counts(&done.result),
+        [
+            (Part::Categories, 2, 0, 1),
+            (Part::Products, 6, 0, 0),
+            (Part::Customers, 5, 0, 0),
+            (Part::Marketing, 1, 0, 3),
+            (Part::Orders, 4, 0, 1),
+            (Part::Pages, 4, 0, 0),
+            (Part::Menus, 2, 0, 0),
+            (Part::Coupons, 4, 0, 0),
+            (Part::Redirects, 3, 0, 1),
+        ]
+    );
+    let menus = done.result.get(Part::Menus).unwrap();
+    assert_eq!(menus.notes[0].examples, ["Všechny produkty"]);
+    let to = "SELECT to_path FROM redirects WHERE from_path = '/denik' AND tenant_id = $1";
+    assert_eq!(run.one::<String>(to, run.shop.tenant).await, "/blog");
+    let sealed = "SELECT access IS NOT NULL OR access_names <> '{}' FROM shop_moves WHERE id = $1";
+    assert!(!run.one::<bool>(sealed, id).await);
+
+    let again = run.open().await;
+    run.give(again, &KEYS).await.unwrap();
+    run.read(again).await;
+    let done = run.write(again).await;
+    assert!(done.result.parts.iter().all(|p| p.created == 0));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn another_shop_forgets_the_chosen_places(db: PgPool) {
+    let server = Server::start().await;
+    let run = Run::new(db, &server).await;
+    let id = run.open().await;
+    run.give(id, &KEYS).await.unwrap();
+    let refused = run.give(id, &[("places", "401,x")]).await.unwrap_err();
+    assert_eq!(refused.code(), "invalid_access");
+    let given = run.give(id, &[("places", "401")]).await.unwrap();
+    assert!(given.access.contains(&"places".to_owned()));
+    let same = run.give(id, &[("shop", "juniper.myshopify.com")]).await;
+    assert!(same.unwrap().access.contains(&"places".to_owned()));
+    let other = run.give(id, &[("shop", "other.myshopify.com")]).await;
+    assert!(!other.unwrap().access.contains(&"places".to_owned()));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_right_that_is_missing_stops_its_part_only(db: PgPool) {
+    let server = Server::start().await;
+    let denied = "Access denied for orders field. Required access: `read_orders` access scope.";
+    server.refuse("Orders", denied, Some("ACCESS_DENIED"));
+    let run = Run::new(db, &server).await;
+    let id = run.open().await;
+    run.give(id, &KEYS).await.unwrap();
+    let m = run.read(id).await;
+    assert_eq!(m.status, MoveStatus::Ready);
+    let orders = m.report.get(Part::Orders).unwrap();
+    let error = orders.error.as_ref().unwrap();
+    assert_eq!(
+        (error.code.as_str(), error.at.as_str(), orders.complete),
+        ("right_missing", "read_orders", false)
+    );
+    assert!(m.report.get(Part::Redirects).unwrap().complete);
+
+    let not_installed = json!({ "error": "app_not_installed" });
+    server.first("token", (400, vec![], not_installed));
+    let m = run.read(id).await;
+    assert_eq!(m.status, MoveStatus::Failed);
+    assert_eq!(m.error.as_deref(), Some("app_not_installed"));
 }

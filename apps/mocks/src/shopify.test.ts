@@ -74,6 +74,7 @@ const CASES: Record<string, object[]> = {
   Menus: [{}],
   Discounts: [START, { range: "id:>=821", first: false }],
   Redirects: [START],
+  Blogs: [{}],
   Translations: [
     english(ENTITIES.collections),
     english(ENTITIES.products.filter((p) => !p.isGiftCard)),

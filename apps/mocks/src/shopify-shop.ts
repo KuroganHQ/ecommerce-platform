@@ -480,6 +480,7 @@ const menus: Entity[] = [
         item("Tričko Basic", "PRODUCT", "/products/tricko-basic", gid("Product", 101)),
       ]),
       item("Blog", "BLOG", "/blogs/novinky", gid("Blog", 720)),
+      item("Všechny produkty", "CATALOG", "/collections/all"),
       item("Zimní barvy", "ARTICLE", "/blogs/novinky/zimni-glazury", gid("Article", 710)),
     ],
   },

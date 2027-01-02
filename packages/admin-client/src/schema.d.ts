@@ -2931,6 +2931,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/moves/{id}/old-shop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asks the connected old shop who it is, what its key may not read and where its stock is. */
+        get: operations["get_old_shop"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/moves/{id}/pictures/retry": {
         parameters: {
             query?: never;
@@ -10150,6 +10167,20 @@ export interface components {
             /** Format: uuid */
             order_id: string;
         };
+        /** @description What a key opens, before anything is read. */
+        Connected: {
+            /** @description Its own domain. */
+            address: string;
+            /**
+             * @description What the key may not read, in the platform's words. `protected_customer_data`: names,
+             *     e-mails, phones and addresses are held back.
+             */
+            missing_rights: string[];
+            /** @description The old shop's name. */
+            name: string;
+            /** @description Where the old shop keeps its stock, when it knows more than one place or names it. */
+            places: components["schemas"]["StockPlace"][];
+        };
         /** @description A choice on the account origin (`/_p/account/consent`) or at checkout placement. */
         ConsentChoice: {
             purposes: components["schemas"]["Purposes"];
@@ -16570,6 +16601,12 @@ export interface components {
         StepNeed: "checkout" | "law" | "recommended";
         /** @enum {string} */
         StockFilter: "out" | "low" | "enough";
+        StockPlace: {
+            /** @description Its pieces count for the stock here. */
+            chosen: boolean;
+            id: string;
+            name: string;
+        };
         /** @enum {string} */
         StockState: "in_stock" | "low_stock" | "backorder" | "out_of_stock";
         /** @enum {string} */
@@ -25539,6 +25576,56 @@ export interface operations {
             };
             /** @description file_is_spreadsheet, file_is_web_page, file_must_be_csv, file_is_empty, file_has_no_header, file_too_large */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_old_shop: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The tenant to act in; the caller must be a member. */
+                "X-Tenant-Id": string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connected"];
+                };
+            };
+            /** @description nothing_to_read, shop_asks_to_wait */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description key_refused, shop_blocks_us or the reason the old shop gives */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
