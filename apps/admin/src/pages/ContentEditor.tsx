@@ -176,7 +176,9 @@ export function PageEditor(props: {
       setEditedSlugs(new Set<string>());
       setLoaded(key);
     } else if (page.data) {
+      const written = page.data.translations.map((tr) => tr.locale);
       load(page.data);
+      setLocale((l) => (written.includes(l) ? l : (written[0] ?? l)));
       setLoaded(key);
     }
     setError(undefined);

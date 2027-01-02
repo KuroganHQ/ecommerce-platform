@@ -79,6 +79,7 @@ const CampaignEditor = lazyPage(() => import("./pages/CampaignEditor.tsx"));
 const Emails = lazyPage(() => import("./pages/Emails.tsx"));
 const Brand = lazyPage(() => import("./pages/Brand.tsx"));
 const EmailBranding = lazyPage(() => import("./pages/EmailBranding.tsx"));
+const MoveShop = lazyPage(() => import("./pages/Move.tsx"));
 const ShopStart = lazyPage(() => import("./pages/ShopStart.tsx"));
 const Themes = lazyPage(() => import("./pages/Themes.tsx"));
 const ThemeGithub = lazyPage(() => import("./pages/ThemeGithub.tsx"));
@@ -180,6 +181,7 @@ export function App() {
           <Route path="/experiments/new" component={NewTest} />
           <Route path="/experiments/new/:chain" component={NewTest} />
           <Route path="/experiments/:id" component={Experiments} />
+          <Route path="/move" component={MoveShop} />
           <Route path="/imports" component={Imports} />
           <Route path="/imports/:id" component={Imports} />
           <Route path="/data/imports" component={DataImports} />

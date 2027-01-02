@@ -5,6 +5,7 @@
 //! - abandoned uploads: `pending` assets older than a day are deleted (objects purged by a
 //!   job); completed assets lose their `uploads/` object once the presigned URL expired;
 //! - expired carts (open, 30 days inactive, never ordered) and spent checkout handoffs;
+//! - moves of a whole shop untouched for 30 days end, and with them their keys and files;
 //! - search indexes of locales no market uses any more.
 
 use object_store::ObjectStoreExt;
@@ -34,6 +35,7 @@ pub struct SweepReport {
     pub carts_deleted: u64,
     pub handoffs_deleted: u64,
     pub indexes_dropped: u64,
+    pub moves_ended: u64,
 }
 
 /// Runs every sweep. Meilisearch is optional (search is a degraded component, A27): without
@@ -57,6 +59,7 @@ pub async fn sweep(
         let (carts, handoffs) = expired_carts(db, tenant).await?;
         report.carts_deleted += carts;
         report.handoffs_deleted += handoffs;
+        report.moves_ended += crate::moving::run::expire(db, tenant).await?;
         if let Some(meili) = meili {
             match stale_indexes(db, meili, tenant).await {
                 Ok(n) => report.indexes_dropped += n,

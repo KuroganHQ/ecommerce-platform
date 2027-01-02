@@ -1226,6 +1226,70 @@ pub(super) const DEEDS: &[(&str, Words)] = &[
         ),
     ),
     (
+        "shop_move.created",
+        words(
+            "Zahájeno stěhování obchodu",
+            "Začaté sťahovanie obchodu",
+            "Started moving a shop here",
+        ),
+    ),
+    (
+        "shop_move.access_changed",
+        words(
+            "Změněn přístup do starého obchodu",
+            "Zmenený prístup do starého obchodu",
+            "Changed the access to the old shop",
+        ),
+    ),
+    (
+        "shop_move.read",
+        words(
+            "Vyžádáno načtení starého obchodu",
+            "Vyžiadané načítanie starého obchodu",
+            "Asked to read the old shop",
+        ),
+    ),
+    (
+        "shop_move.write",
+        words(
+            "Vyžádáno přestěhování dat do obchodu",
+            "Vyžiadané presťahovanie dát do obchodu",
+            "Asked to move the data into the shop",
+        ),
+    ),
+    (
+        "shop_move.resumed",
+        words(
+            "Pokračováno v zastaveném stěhování",
+            "Pokračované v zastavenom sťahovaní",
+            "Went on with a move that stopped",
+        ),
+    ),
+    (
+        "shop_move.cancelled",
+        words(
+            "Ukončeno stěhování obchodu",
+            "Ukončené sťahovanie obchodu",
+            "Ended a move",
+        ),
+    ),
+    (
+        "shop_move.pictures_retried",
+        words(
+            "Znovu vyžádány obrázky ze starého obchodu",
+            "Znova vyžiadané obrázky zo starého obchodu",
+            "Asked again for pictures of the old shop",
+        ),
+    ),
+    (
+        "shop_move.done",
+        words(
+            "Stěhování obchodu dokončeno",
+            "Sťahovanie obchodu dokončené",
+            "Finished moving the shop",
+        ),
+    ),
+    (
         "data_export.created",
         words(
             "Vyžádán export všech dat obchodu",

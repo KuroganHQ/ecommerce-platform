@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE archived_orders SET email = $3, name = NULL, phone = NULL, address = NULL,\n                 details = NULL, customer_id = NULL, updated_at = now()\n             WHERE email = $1 OR customer_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "56b0c7bb8ea3e6f27070010fa45132d5425ac1db8db0f76932ac174f5023f4ee"
+}

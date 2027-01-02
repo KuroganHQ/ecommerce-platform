@@ -398,6 +398,38 @@ pub async fn record_imported_grant(
     Ok(())
 }
 
+pub async fn record_imported_refusal(
+    tx: &mut TenantTx,
+    subject: &Subject,
+    purpose: ConsentPurpose,
+    at: chrono::DateTime<chrono::Utc>,
+) -> Result<(), Error> {
+    let (kind, id) = subject.parts();
+    let recorded = sqlx::query!(
+        "INSERT INTO consent_records (tenant_id, subject_type, subject_id, purpose, granted,
+                                      text_version, source, at)
+         SELECT $1, $2, $3, $4, false, $5, 'import', $6
+         WHERE NOT EXISTS (SELECT 1 FROM consent_records
+                           WHERE subject_type = $2 AND subject_id = $3 AND purpose = $4
+                             AND ((source <> 'import' AND at > $6)
+                                  OR (source = 'import' AND NOT granted AND at = $6)))",
+        tx.tenant_id(),
+        kind,
+        id,
+        purpose.as_str(),
+        crate::portability::import_subscribers::IMPORTED_TEXT_VERSION,
+        at
+    )
+    .execute(&mut **tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if recorded && purpose == ConsentPurpose::EmailMarketing {
+        crate::marketing::subscribers::on_withdrawal(tx, subject).await?;
+    }
+    Ok(())
+}
+
 async fn insert(
     tx: &mut TenantTx,
     subject: &Subject,

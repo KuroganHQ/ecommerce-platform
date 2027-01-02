@@ -1,6 +1,8 @@
 import type { Dictionary } from "./en.ts";
+import { move } from "./move/cs.ts";
 
 export const cs: Dictionary = {
+  move,
   fulfillment: {
     refund: "Vrátit platbu",
     edit_address: "Upravit doručovací adresu",
@@ -2376,6 +2378,15 @@ export const cs: Dictionary = {
     noFile: "Žádný soubor nevybrán",
   },
   data: {
+    old: {
+      shipping: "Doprava",
+      payment: "Platba",
+      discount: "Sleva",
+      refunds: "Vráceno",
+      billing: "Fakturační adresa",
+      delivery: "Doručovací adresa",
+      note: "Poznámka",
+    },
     imports: "Import CSV",
     archive: "Archiv objednávek",
     privacy: "Export a osobní údaje",
@@ -3027,7 +3038,8 @@ export const cs: Dictionary = {
     file_too_large: "Soubor je větší než 20 MB.",
     invalid_ean: "Některý kód EAN má chybnou kontrolní číslici nebo délku.",
     invalid_sku: "SKU musí mít 1–64 viditelných znaků bez mezer.",
-    invalid_slug: "Slug smí obsahovat jen malá písmena, číslice a pomlčky.",
+    invalid_slug: "V adrese použijte jen malá písmena, číslice a pomlčky.",
+    unsupported_country: "V téhle zemi zatím obchod založit nejde. Vyberte jinou.",
     invalid_translation: "Každý vyplněný jazyk potřebuje název a slug.",
     invalid_gpsr: "Každá osoba v GPSR potřebuje jméno, adresu a e-mail nebo web.",
     invalid_unit: "Jednotku a obsah vyplňte společně (obsah nejvýše na 4 desetinná místa).",
@@ -3363,6 +3375,8 @@ export const cs: Dictionary = {
       price_list:
         "Ceny produktů se zapisují do ceníku. Založte ho a zaškrtněte v něm trh, kde prodáváte.",
       product: "Pro začátek stačí jeden: název, fotka, cena a počet kusů.",
+      bring_products:
+        "E-shop už máte jinde, takže nemusíte nic opisovat. Nejdřív uvidíte, co se přenese, teprve pak se něco změní.",
       product_draft: "Produkt už máte, zákazníci ho ale nevidí. Doplňte ho a zveřejněte.",
       product_not_for_sale:
         "Produkt je zveřejněný, ale nejde koupit. Doplňte mu cenu a počet kusů na skladě.",
@@ -3392,6 +3406,7 @@ export const cs: Dictionary = {
     do: {
       price_list: "Založit ceník",
       product: "Přidat produkt",
+      bring_products: "Přenést produkty",
       product_draft: "Dokončit produkt",
       product_not_for_sale: "Doplnit produkt",
       manufacturer: "Doplnit výrobce",
@@ -4297,6 +4312,16 @@ export const cs: Dictionary = {
         created: "Zahájen import z CSV:",
         analyze: "Vyžádána kontrola dat importu z CSV",
         apply: "Vyžádáno provedení importu z CSV",
+      },
+      shop_move: {
+        created: "Zahájeno stěhování obchodu",
+        access_changed: "Změněn přístup do starého obchodu",
+        read: "Vyžádáno načtení starého obchodu",
+        write: "Vyžádáno přestěhování dat do obchodu",
+        resumed: "Pokračováno v zastaveném stěhování",
+        cancelled: "Ukončeno stěhování obchodu",
+        pictures_retried: "Znovu vyžádány obrázky ze starého obchodu",
+        done: "Stěhování obchodu dokončeno",
       },
       data_export: {
         created: "Vyžádán export všech dat obchodu",
@@ -7627,10 +7652,27 @@ export const cs: Dictionary = {
     haveAccount: "Už máte účet? Přihlaste se",
     link: "Jste tu poprvé? Založte si obchod",
     storeTitle: "Založte si obchod",
-    storeLead: "Pojmenujte obchod a zvolte jeho adresu. Vlastní doménu můžete připojit později.",
+    storeLead:
+      "Stačí vyplnit čtyři věci a obchod je na světě. Vlastní doménu můžete připojit později.",
     storeName: "Název obchodu",
     storeSlug: "Adresa obchodu",
     storeSlugHint: "Malá písmena, číslice a pomlčky, například muj-obchod.",
+    addressFree: "Adresa je volná",
+    addressTaken: "Tahle adresa je obsazená. Přidejte k ní slovo, třeba město.",
+    addressRefused: "Tuhle adresu použít nejde. Zvolte jinou.",
+    country: "Země vašeho podnikání",
+    countryGives:
+      "Měna: {{currency}}. Jazyk obchodu: {{language}}. Další země můžete přidat později.",
+    countryHint: "Podle ní obchod dostane měnu, DPH a jazyk.",
+    countryChoose: "Vyberte zemi",
+    haveShop: "Máte už e-shop?",
+    from: {
+      no: "Ne, začínám",
+      shopify: "Shopify",
+      shoptet: "Shoptet",
+      woocommerce: "WooCommerce",
+      other: "Ano, jinde",
+    },
     createStore: "Založit obchod",
   },
   billing: {

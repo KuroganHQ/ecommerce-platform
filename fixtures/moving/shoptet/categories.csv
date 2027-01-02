@@ -1,0 +1,3 @@
+id;parentId;parentUrl;expandInMenu;visible;priority;access;title;linkText;url;topDescription;bottomDescription;metaTitle;metaDescription
+10;;;1;1;1;1;Kuchyně;;kuchyne;;;;
+11;10;kuchyne;0;1;1;1;Hrnky;Hrnky;hrnky;<p>Keramika do kuchyně.</p>;;Hrnky;Ručně glazované hrnky.

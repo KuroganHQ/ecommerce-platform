@@ -13,6 +13,7 @@ import { createQuery } from "@tanstack/solid-query";
 import { createMemo, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { ColumnChart } from "../components/ColumnChart.tsx";
 import { FirstSteps } from "../components/home/FirstSteps.tsx";
+import { OpenMove } from "../components/home/OpenMove.tsx";
 import { TurnBlock } from "../components/home/TurnBlock.tsx";
 import { lateText } from "../components/order/shared.tsx";
 import { ProductThumb } from "../components/ProductThumb.tsx";
@@ -95,6 +96,9 @@ function Today() {
         <p class="text-sm text-muted-foreground">{dateToday()}</p>
       </header>
       <div class="flex flex-col gap-5">
+        <Show when={can("admin")}>
+          <OpenMove />
+        </Show>
         <Show when={firstSteps()}>
           {(steps) => <FirstSteps plan={steps()} offersStart={can("admin")} />}
         </Show>

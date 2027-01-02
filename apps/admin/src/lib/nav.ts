@@ -339,6 +339,13 @@ export const sections: readonly NavSection[] = [
     description: "nav.topics.importDesc",
     pages: [
       {
+        href: "/move",
+        chatPage: "shop_move",
+        label: "move.nav",
+        min: "admin",
+        hint: "move.navHint",
+      },
+      {
         href: "/imports",
         chatPage: "shop_import",
         label: "nav.shopImport",

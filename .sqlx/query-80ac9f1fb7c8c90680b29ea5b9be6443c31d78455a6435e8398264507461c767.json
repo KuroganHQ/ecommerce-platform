@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id!\", tenant_id, type AS \"event_type!\", payload AS \"payload!\"\n           FROM queue.claim_outbox($1)",
+  "query": "SELECT id AS \"id!\", tenant_id, type AS \"event_type!\", payload AS \"payload!\",\n                  origin\n           FROM queue.claim_outbox($1)",
   "describe": {
     "columns": [
       {
@@ -26,6 +26,12 @@
         "name": "payload!",
         "type_info": "Jsonb",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -37,8 +43,9 @@
       null,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "0c696905ddcb245310da0562b87677c65a14482b6c3739ef571c83d9e91cc9d3"
+  "hash": "80ac9f1fb7c8c90680b29ea5b9be6443c31d78455a6435e8398264507461c767"
 }

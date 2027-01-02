@@ -91,6 +91,7 @@ admin_pages! {
     Webhooks "webhooks" "/settings/webhooks" Admin "webhooks for other systems",
     Apps "apps" "/apps" Staff "apps and integrations: what is installed and what can be added",
     Developers "developers" "/settings/developers" Admin "API keys with which other programs work with the shop, and the shop's own apps",
+    ShopMove "shop_move" "/move" Admin "move a whole shop here from another platform",
     ShopImport "shop_import" "/imports" Admin "import from another shop",
     DataImport "data_import" "/data/imports" Admin "CSV import of products, customers and orders",
     AiSettings "ai_settings" "/settings/ai" Staff "AI usage, automatic AI texts and the glossary",

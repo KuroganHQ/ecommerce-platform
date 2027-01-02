@@ -30,7 +30,15 @@ fn off(s: &api::AppState) -> api::AppState {
 async fn signup_routes_are_404_unless_enabled(db: PgPool) {
     let (s, _jwks) = setup(&db).await;
     let (status, body, _) = Call::get("/signup").send(&s).await;
-    assert_eq!((status, body), (StatusCode::OK, json!({ "enabled": true })));
+    assert_eq!((status, &body["enabled"]), (StatusCode::OK, &json!(true)));
+    assert_eq!(body["shop_domain"], "localhost");
+    let countries = body["countries"].as_array().unwrap();
+    let country = |code: &str| countries.iter().find(|c| c["country"] == code);
+    assert_eq!(countries.len(), 27);
+    assert_eq!(
+        country("PL"),
+        Some(&json!({ "country": "PL", "name": "Polska", "currency": "PLN", "locale": "en" }))
+    );
 
     let off = off(&s);
     let token = sign(&claims("someone"));
@@ -38,6 +46,7 @@ async fn signup_routes_are_404_unless_enabled(db: PgPool) {
         Call::get("/signup"),
         Call::post("/signup", json!({ "email": "a@example.test" })),
         Call::post("/admin/v1/stores", json!({ "name": "A", "slug": "a" })).token(&token),
+        Call::get("/admin/v1/stores/address?slug=a").token(&token),
     ] {
         let (status, _, _) = call.send(&off).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
@@ -125,7 +134,7 @@ async fn signup_is_rate_limited_per_client_ip(db: PgPool) {
 async fn create_store(s: &api::AppState, token: &str, slug: &str) -> (StatusCode, Value) {
     let (status, body, _) = Call::post(
         "/admin/v1/stores",
-        json!({ "name": format!("Shop {slug}"), "slug": slug }),
+        json!({ "name": format!("Shop {slug}"), "slug": slug, "country": "CZ" }),
     )
     .token(token)
     .send(s)
@@ -191,6 +200,81 @@ async fn creating_a_store_needs_a_verified_staff_token(db: PgPool) {
     let (status, body) = create_store(&s, &sign(&unverified), "unverified").await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["code"], "email_not_verified");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_store_starts_in_the_country_of_its_owner(db: PgPool) {
+    let (mut s, _jwks) = setup(&db).await;
+    s.domains.shop_domain = "shops.example".into();
+    let token = sign(&claims("merchant"));
+    let store = |country: Value| {
+        let body = json!({ "name": "Sklep", "slug": "sklep", "country": country, "moving_from": "shopify" });
+        Call::post("/admin/v1/stores", body).token(&token)
+    };
+    let (status, body, _) = store(json!("CH")).send(&s).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        (&body["code"], &body["field"]),
+        (&json!("unsupported_country"), &json!("country"))
+    );
+    let (status, body, _) = store(Value::Null).send(&s).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+
+    let (status, body, _) = store(json!("PL")).send(&s).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["hostname"], "sklep.shops.example");
+    let tenant: Uuid = body["tenant_id"].as_str().unwrap().parse().unwrap();
+    let shop = |uri| Call::get(uri).token(&token).tenant(tenant);
+    let (_, markets, _) = shop("/admin/v1/markets").send(&s).await;
+    assert_eq!(markets["items"][0]["currency"], "PLN");
+
+    let (_, todo, _) = shop("/admin/v1/todo").send(&s).await;
+    let first = &todo["first_steps"][0];
+    assert_eq!(
+        (&first["gap"], &first["moving_from"]),
+        (&json!("bring_products"), &json!("shopify"))
+    );
+    testkit::catalog::create(&s.db, tenant, &testkit::catalog::product_input("MUG", 1)).await;
+    let (_, todo, _) = shop("/admin/v1/todo").send(&s).await;
+    let first = &todo["first_steps"][0];
+    assert_eq!(first["gap"], "product_not_for_sale");
+    assert_eq!(first["moving_from"], Value::Null);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_free_address_is_found_before_the_store_exists(db: PgPool) {
+    let (s, _jwks) = setup(&db).await;
+    let look = async |who: &str, slug: &str| {
+        let uri = format!("/admin/v1/stores/address?slug={slug}");
+        let (status, body, _) = Call::get(&uri).token(&sign(&claims(who))).send(&s).await;
+        (status, body)
+    };
+    let (status, _, _) = Call::get("/admin/v1/stores/address?slug=mine")
+        .send(&s)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let free = json!({ "free": true });
+    assert_eq!(look("rival", "mine").await, (StatusCode::OK, free));
+    let (status, _) = create_store(&s, &sign(&claims("owner")), "mine").await;
+    assert_eq!(status, StatusCode::CREATED);
+    let taken = json!({ "free": false });
+    assert_eq!(look("rival", "mine").await, (StatusCode::OK, taken));
+    for (slug, code) in [("checkout", "reserved_slug"), ("No%20Way", "invalid_slug")] {
+        let (status, body) = look("rival", slug).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(body["code"], code);
+    }
+    let (status, body) = look("owner", "other").await;
+    assert_eq!(status, StatusCode::CONFLICT, "only without a store");
+    assert_eq!(body["code"], "store_limit_reached");
+
+    let mut last = StatusCode::OK;
+    for _ in 0..40 {
+        last = look("script", "mine").await.0;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(look("rival", "another").await.0, StatusCode::OK);
 }
 
 async fn store_with_staff(s: &api::AppState) -> Uuid {

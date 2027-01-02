@@ -472,6 +472,9 @@ async fn internal_resolve_needs_the_service_token(db: PgPool) {
             owner_user_id: "u",
             owner_email: "u@example.test",
             signup_user_id: None,
+            home: &commerce::markets::CZECHIA,
+            shop_domain: "localhost",
+            moving_from: None,
         },
     )
     .await

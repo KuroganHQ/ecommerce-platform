@@ -1,6 +1,7 @@
 import type { Role, Schemas } from "./api.ts";
 import { hasRole } from "./api.ts";
 import type { Access } from "./nav.ts";
+import { MOVE_PAGE } from "./signup.ts";
 
 type Step = Schemas["FirstStep"];
 type Gap = NonNullable<Step["gap"]>;
@@ -16,6 +17,8 @@ const DOES: Record<Step["kind"], Role> = {
   test_order: "staff",
 };
 
+const ADMIN_GAPS: readonly Gap[] = ["price_list", "bring_products"];
+
 const inMarket = (path: string, step: Step) =>
   step.market ? `${path}?market=${step.market.id}` : path;
 const product = (step: Step) => `/products/${step.product_id}`;
@@ -23,6 +26,7 @@ const product = (step: Step) => `/products/${step.product_id}`;
 const PLACE: Record<Exclude<Gap, "test_order">, (step: Step) => string> = {
   price_list: () => "/price-lists",
   product: () => "/products/new",
+  bring_products: (step) => MOVE_PAGE[step.moving_from ?? "other"],
   product_draft: product,
   product_not_for_sale: product,
   manufacturer: (step) => `${product(step)}#compliance`,
@@ -52,7 +56,7 @@ export type OpenStep = Extract<PlannedStep, { done: false }>;
 export function plan(steps: readonly Step[], access: Access) {
   const planned = steps.flatMap((step): PlannedStep[] => {
     const { kind, need, gap, market } = step;
-    if (!hasRole(access.role, gap === "price_list" ? "admin" : DOES[kind])) return [];
+    if (!hasRole(access.role, gap && ADMIN_GAPS.includes(gap) ? "admin" : DOES[kind])) return [];
     if (!gap) return [{ kind, need, done: true }];
     const href = gap === "test_order" ? step.shop_url : PLACE[gap](step);
     return href ? [{ kind, need, done: false, gap, href, market: market?.name }] : [];
